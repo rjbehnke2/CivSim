@@ -1,0 +1,359 @@
+# CivSim (working title): Design and Progress
+
+**Last updated:** 2026-12-19
+**Current phase:** Phase 1, simulation core (Milestone 1 complete, Milestone 2 not started)
+
+This is the running document. Update the status snapshot, decisions log, open questions, and changelog at the end of each working session.
+
+---
+
+## 1. Vision
+
+A human civilization simulator where the player is a **storyteller, not a micromanager**. The player adjusts environment variables and nudges conditions, then watches the rise and fall of empires, technologies, religions, and cultures play out from the bottom up.
+
+- **Borrowed from RimWorld (mechanics only, not a clone):** individual contribution to the group, rich personality and traits, needs and mood, a storyteller-style intervention model.
+- **Different from RimWorld:** no control of individual characters, building, or tasks. Scale is centuries and millions of people, not one colony.
+- **Closest precedents:** Dwarf Fortress (Legends mode), Crusader Kings (traits drive history), Songs of Syx, Dominions. The open territory is the combination: RimWorld-depth individuals at civilization scale with an indirect-control player.
+
+**What makes it work or fail:** emergent history that is *believable* (not noise, not the same outcome every time) and *legible* (the player can see why things happened).
+
+---
+
+## 2. Status snapshot
+
+| Area | Status | Notes |
+|---|---|---|
+| Concept and scope | Done | Section 1 |
+| Character and cohort data model | Designed; core fields implemented | Needs, mood, ambitions, roles, relationships, beliefs not yet in code |
+| Promotion sampling | **Implemented and tested** | Milestone 1 |
+| Demotion | Basic (add stats back) | Open question on character changes since promotion (Q-D1) |
+| Cohort splitting and merging | Designed, not implemented | Event-driven and statistical splits |
+| Formative history (backstories) | Designed, not implemented | Next candidate milestone |
+| Seasonal simulation loop | Designed, not implemented | Milestone 2 |
+| Economy / resources / settlements | Not designed in detail | |
+| Ideas system (religion, tech, culture) | Sketched only | Ideas spread through a social network |
+| Polities and conflict | Sketched only | |
+| Chronicle (causal event log) | Sketched only | `Event.causes` field is the key |
+| Player levers (environment variables) | Not designed | Needs a design pass |
+| Unity viewer / UI | Not started | Core is built to be engine-independent first |
+| Headless batch runner (`Sim.Cli`) | Not started | Needed for tuning |
+
+---
+
+## 3. Decisions log
+
+| # | Decision | Rationale |
+|---|---|---|
+| D1 | Hybrid fidelity: **Characters** (individually simulated) plus **Cohorts** (statistical groups) | A civilization has millions of people; cost scales with cohort count, not population |
+| D2 | Time step is **one season** (4 per year); player can fast-forward | Keeps centuries tractable; no real-time tick simulation |
+| D3 | Personality uses **both** continuous axes and discrete traits | Axes aggregate cleanly into cohorts; traits give characters recognizable identity |
+| D4 | Cohorts **start coarse and split only when divergence demands it** | Preserves the performance win; avoids cohort explosion |
+| D5 | Engine: **Unity** (C#) | User knows C#; Unity Personal is free under $200K revenue/funding (verify current terms before shipping) |
+| D6 | Simulation core is an **engine-independent library**; Unity is a viewer | Enables headless tuning runs, engine portability, and fast tests |
+| D7 | Core targets **netstandard2.1, C# 9** | Safe subset for Unity 6 |
+| D8 | Core uses its own **PCG32 RNG**, `double` everywhere, no order-dependent iteration over `Dictionary`/`HashSet` | Deterministic, replayable history across platforms |
+| D9 | **No DOTS/ECS** for now | Seasonal steps plus cohort aggregation make plain classes fast enough |
+| D10 | UI: **UI Toolkit** (planned) | Better fit for data-heavy panels than uGUI |
+| D11 | Save format: Newtonsoft JSON while prototyping; consider MessagePack/MemoryPack later | Readable now, compact later |
+| D12 | Mechanics borrowed from RimWorld are fine; **implementation and content are original** | Mechanics are not copyrightable |
+
+---
+
+## 4. Design
+
+### 4.1 Core principle
+
+Every person is either a **Character** (full fidelity) or a member of a **Cohort** (statistics). Both forms share the same vocabulary (axes, traits, skills, beliefs), so people can move between them without losing coherence.
+
+### 4.2 Character
+
+```
+Character
+  id, name, birth_season, death_season?, location
+  cohort_origin
+  personality: base axes (continuous) + traits (discrete, max ~4) -> effective axes
+  skills: level (0-20) + passion (0/1/2)
+  health, needs, mood, ambitions, roles, influence, wealth     [designed, not built]
+  beliefs: {idea_id -> strength}                                [designed, not built]
+  relationships: sparse capped edges (~20-40), created lazily   [designed, not built]
+  biography: append-only list feeding the chronicle
+```
+
+- Cohort statistics are over **base** axes. Trait modifiers are layered on top to produce **effective** axes (what drives behavior). Keeping these separate keeps demotion math clean.
+- Relationships are sparse. Most "relationships" in a civilization are structural (subject of, member of) and live at group level.
+
+### 4.3 Cohort
+
+```
+CohortKey = (settlement, age_band, occupation, culture, faith)
+Cohort
+  sufficient statistics: per-axis (n, sum, sumsq); per-skill (n, sum, sumsq); per-trait count
+  collective state: needs satisfaction, grievance, wealth, literacy, beliefs, loyalty   [designed, not built]
+  flows: births, deaths, migration, resource output                                     [designed, not built]
+```
+
+- Sufficient statistics make removal (promotion) and re-addition (demotion) exact inverses.
+- Cohort size can be millions at no extra cost.
+
+### 4.4 Promotion (implemented)
+
+Goals: **faithful** (neutral = random cohort member), **conditioned** (triggers shift the draw), **coherent** (axes, traits, skills agree), **conservative** (cohort stats update exactly), **deterministic** (same seed, same result).
+
+Pipeline:
+
+1. A **PromotionRequest** carries the cohort, cause event, season, character id, **temperature**, candidate count K (default 32), and a **profile** (axis weights, skill weights, trait tilts, optional axis pin).
+2. Seed an RNG from `hash(world_seed, cohort_key, season, cause_event_id)`. Each promotion is independent, so replays never diverge.
+3. **Draft K complete candidates** from the cohort's own distributions.
+4. **Score** each against the profile (weighted z-scores of effective axes and skills).
+5. **Pick** one with softmax(score / temperature). This is an exponential tilt of the base distribution.
+6. **Remove** the chosen character's values from the cohort's statistics.
+
+Drafting a candidate:
+
+- **Axes:** correlated Gaussians via Cholesky (`x = L z`), then `base = mean + std * x`.
+- **Axis pin (escape hatch):** to force a deep tail, sample the pinned axis from a truncated normal (inverse-CDF) and shift the rest with exact Gaussian conditioning (`x += R[:,a] * (target - x[a])`). No giant candidate pool needed.
+- **Traits:** independent Bernoulli per trait in a shuffled order. Probability = `max(cohort freq, floor) × affinity × tilt^(1/T)`, respecting exclusion groups and the trait cap. Affinity is `exp(a·x − ½ aᵀRa)` so its mean is 1 and cohort trait frequencies are preserved.
+- **Skills:** Gaussian from cohort mean/std, clamped to [0, 20]; passion odds rise with level.
+- **Age:** uniform within the cohort's age band.
+
+Temperature is the single storytelling knob: high means "an ordinary member of the cohort", low means "a near-perfect archetype". Use high temperatures for appointments, low for dramatic triggers. (Pins are hard conditioning and are not scaled by temperature.)
+
+### 4.5 Formative history (designed, not built)
+
+Each cohort keeps a ring buffer of notable events (famine, plague, conquest, migration, harsh tax). When a character is promoted:
+
+1. Filter events to when the character was roughly 5 to 25.
+2. Weight by relevance to the trigger and severity.
+3. Pick 1 to 3 and write them into the biography.
+4. Apply small nudges (famine survivor leans `hoarder`, conquered child gains grievance toward the conqueror). **Apply nudges before scoring** so history influences who is selected.
+
+This is what links characters to their cohort's past and gives the chronicle real causal chains.
+
+### 4.6 Cohort splitting and merging (designed, not built)
+
+- **Event-driven splits** (cheap, most cases): founding a new idea splits off a followers cohort; leading a migration splits off migrants; conquest or secession splits by polity loyalty.
+- **Statistical splits** (safety net): every N seasons, check divergence (belief prevalence near 50% with strong correlation, or axis variance far above baseline). If triggered, draw ~200 virtual individuals with the *same drafting code as promotion*, run 2-means clustering, create two child cohorts.
+- **Merging:** same key plus statistical distance below epsilon recombines by adding sufficient statistics.
+- Needs **hysteresis** (split threshold above merge threshold) and a **minimum cohort size** to prevent thrash.
+
+### 4.7 Supporting entities (sketched)
+
+```
+Settlement   location, resources, infrastructure, carrying capacity, climate state, cohorts
+Polity       ruler, capital, laws, institutions, treasury, legitimacy, relations
+Idea         kind (belief|tech|custom|ideology), prerequisites, effects, mutation rate,
+             origin character, parent_idea_id   <- schisms and syncretism
+Event        season, type, participants, causes: [event_id], summary   <- "why did this happen"
+```
+
+### 4.8 Seasonal loop (designed, not built)
+
+1. Environment (weather, harvest, disease, **player interventions**)
+2. Cohorts: produce, consume, update needs/grievance/health, births and deaths
+3. Ideas spread (contact, trade, conquest; charismatic characters boost transmission)
+4. Characters: update needs and mood, evaluate ambitions, act via a utility/goal system
+5. Polities resolve collective decisions
+6. Promotion and demotion pass
+7. Chronicle records events with causes
+
+### 4.9 Contribution model
+
+Character output = `skill × role × tools`. Cohort output = `count × mean skill × tech multiplier`. **These must agree in expectation**, or promoting a person will make the economy jump. (Test not yet written; see 6.4.)
+
+### 4.10 Guardrails
+
+- Cap promotions per settlement per season and keep a notable-character budget with an overflow queue (prevents promotion storms).
+- Avoid making every notable person extreme. Real history is full of mediocre people in important seats.
+- Keep relationship generation lazy; it is where character counts explode.
+
+---
+
+## 5. Architecture and tooling
+
+### 5.1 Repo layout
+
+```
+CivSim/
+  Core/             pure C#, no Unity references (netstandard2.1, C# 9)
+    Rng/ Stats/ Definitions/ Cohorts/ Characters/ Promotion/
+    CivSim.Core.asmdef, package.json   (Unity local package)
+    Directory.Build.props              (build output to bin~/ obj~/ so Unity ignores it)
+  Core.Tests/       dependency-free console test runner
+  Sim.Cli/          [planned] headless batch runs for tuning
+  UnityProject/     [planned] viewer; references ../Core as a local package
+```
+
+Unity hookup: `"com.civsim.core": "file:../../CivSim/Core"` in `Packages/manifest.json` (adjust the path to your layout).
+
+### 5.2 Determinism rules
+
+1. Own seeded PRNG only. Never `UnityEngine.Random` or `System.Random` in core.
+2. Derive per-event seeds by hashing identifying values (never `string.GetHashCode`).
+3. Never let iteration order of `Dictionary`/`HashSet` affect results. Use lists or sort by id.
+4. `double` everywhere; no `float`.
+5. A determinism test (same seed twice gives identical state hash) must stay green.
+
+### 5.3 Tuning approach
+
+Run 1,000+ years across hundreds of seeds headlessly and examine the *distributions* of outcomes (empire lifespans, religion counts, collapse frequency). Emergent-system tuning is done with batch statistics, not by watching single runs.
+
+---
+
+## 6. Milestone 1: implementation record
+
+**Status: complete.** Delivered as `CivSim-milestone1.zip`.
+
+### 6.1 What exists
+
+- `Pcg32` + `SeedMix` (stable seed derivation); matches the PCG authors' reference output
+- `RunningStats` (exact add/remove/merge), `NormalMath` (CDF, quantile, truncated tail sampler), `Linear.Cholesky`
+- `WorldDefs` (axes, traits with exclusion groups/affinities/modifiers, skills, correlation matrix) and placeholder `DefaultDefs` (6 axes, 8 traits, 5 skills)
+- `CohortKey`, `Cohort` (sufficient statistics, `CreateSynthetic`, `Add`/`Remove`), `Character`
+- `Promoter` (`Promote`, `Demote`, `Draft`), `PromotionRequest`, `PromotionProfile`, `AxisPin`
+
+### 6.2 Test results (115 checks, all passing)
+
+| Test | What it proves |
+|---|---|
+| PCG reference vector | RNG is correct and portable |
+| Normal CDF/quantile/tail sampler | Math primitives accurate; truncated means match theory |
+| RunningStats add/remove | Exact inverse operations |
+| Neutral (very high temperature) | Promoted people reproduce cohort axis means/stds, skills, trait frequencies, ages, and the 0.4 ambition-aggression correlation |
+| Tail (rebel profile) | Ambition and aggression land in the upper tail; untargeted, uncorrelated axis stays at the mean; defiant trait enriched |
+| Pin | Forced tail respected; correlated axes follow the exact conditional distribution; uncorrelated axes unaffected |
+| Round trip | Promote 200 then demote them: cohort statistics restored, trait counts exact |
+| Conservation | Removing the angriest people leaves a measurably calmer cohort |
+| Determinism | Same seed gives identical history hash; different seed differs |
+| Coherence audit | Eight sample rebel leaders printed for human review |
+
+### 6.3 Changes from the earlier design (found while building)
+
+1. **Temperature now governs trait tilts** (`tilt^(1/T)`). The first design applied tilts regardless of temperature, which broke "high temperature = random person". Caught by the neutral test.
+2. **Trait drafting is independent Bernoulli in shuffled order**, not "sample without replacement by weight". This preserves each trait's cohort frequency; the earlier method would not.
+3. **Affinity is normalized** (`exp(a·x − ½aᵀRa)`) so redistributing traits by personality does not change overall frequency.
+4. **Axes are unbounded standard-score-like values** (cohorts carry their own mean/std), not a 0-1 range.
+5. **Trait counts are signed.** A rare trait drafted from a cohort holding none goes to −1 on removal and back to 0 on return, keeping the round trip exact. `TraitFrequency` clamps to [0, 1].
+6. **No per-person skill age adjustment.** Cohorts are age-banded, so it is already baked into the cohort mean.
+7. **Pins are relative to the cohort's current mean/std**, which drift as people are removed (this is the conservation behavior).
+
+### 6.4 Known limitations and gaps
+
+- Tests run on .NET 8 in a sandbox without NuGet. The core compiles for `netstandard2.1`, but **it has not yet been opened inside Unity**. First action when you hook it up: confirm it compiles there.
+- Test runner is a plain console app; port to NUnit when convenient (each `Test_*` becomes a `[Test]`).
+- Definitions are in code; JSON loading is not implemented.
+- A promoted person is a *draw from* the distribution, not a literal member of the stored statistics. Fine for large cohorts; for very small cohorts variance can clamp at zero.
+- Skill clamping to [0, 20] nudges low-mean skills up slightly (accepted; test tolerance reflects this).
+- One global correlation matrix; per-culture matrices not supported yet.
+- Age bands below adulthood can be promoted; nothing enforces a minimum age yet.
+- **Audit finding:** affinities make contradictory trait/axis combinations unlikely but not impossible (an earlier run produced a Defiant + Craven leader with high aggression). Decide whether to add hard incompatibility rules (Q-D3).
+- **Output-equivalence test not written** (character contribution vs cohort mean contribution); required before the economy exists (see 4.9).
+- Profiles do not yet weight leadership skill, so rebel leaders' best skills are essentially random.
+
+---
+
+## 7. Roadmap
+
+### Phase 1: Simulation core
+- [x] **M1:** RNG, stats, definitions, cohort/character, promotion sampler, tests
+- [ ] **M1.5:** Open the core in Unity and confirm it compiles; set up local-package reference
+- [ ] **M2a:** Formative history (cohort event ring buffer, backstory generation, nudges before scoring)
+- [ ] **M2b:** `Sim.Cli` headless runner plus first **seasonal loop** (cohort births/deaths/needs/grievance, no player input)
+- [ ] **M3:** Demotion rules and character lifecycle (aging, death, descendants inherit tendencies)
+- [ ] **M4:** Cohort splitting and merging (event-driven first, statistical later)
+- [ ] **M5:** Settlements, resources, and economy (cohort output model; output-equivalence test)
+
+### Phase 2: Emergent systems (one at a time)
+- [ ] Ideas system: spread through contact and trade, mutation, schisms, syncretism, conversion
+- [ ] Religion as a use of ideas
+- [ ] Technology emergence from conditions (need, resources, literacy, contact)
+- [ ] Polities, institutions, legitimacy
+- [ ] Conflict and conquest
+- [ ] Character AI: needs/mood, ambitions, utility-based actions, lazy relationships
+
+### Phase 3: Storytelling layer (build early, not last)
+- [ ] Chronicle with causal links (`Event.causes`)
+- [ ] Timeline and "why did this happen" explanations
+- [ ] Character biographies, inspect any person's history
+- [ ] Notable-character budget and promotion-storm caps
+
+### Phase 4: Player agency
+- [ ] Define the lever set (climate, resources, disease, geography, others)
+- [ ] Intervention budget / storyteller model
+- [ ] Interpretable consequences (the player can tell what their action did)
+
+### Phase 5: Unity viewer
+- [ ] World/map view
+- [ ] Time controls and fast-forward
+- [ ] Chronicle, timeline, and character panels (UI Toolkit)
+- [ ] Save/load, JSON-loaded definitions
+
+### Standing work
+- [ ] Batch-run tuning harness (distribution reports across seeds)
+- [ ] Keep determinism test green
+- [ ] Port tests to NUnit
+
+---
+
+## 8. Open questions
+
+Suggested defaults are in *italics*; they are proposals, not decisions.
+
+### Design direction
+- **Q1. Era and time span.** Prehistory to modern, or one era (e.g. bronze to medieval)? *Start with a single era to limit tech-tree and system breadth.*
+- **Q2. World model.** Hex/grid map, or an abstract graph of settlements? *Abstract graph first; it is cheaper and still supports geography effects.*
+- **Q3. Scale targets.** How many settlements, how many total people, how many simultaneous characters? *~50-200 settlements, millions of people, ~500-2,000 notable characters.*
+- **Q4. Goal structure.** Pure sandbox, scenarios with objectives, or both? *Sandbox first.*
+- **Q5. Real versus fictional world.** Real Earth, procedural fantasy-free world, or either? *Procedural.*
+
+### Player agency
+- **Q6. Exact lever set.** Which environment variables can the player change, and how directly (set a value, trigger an event, or both)?
+- **Q7. Constraint model.** Is there a budget (a storyteller-style cost), cooldowns, or unlimited power?
+- **Q8. Rewinding.** Can the player rewind or branch history? (Determinism makes this feasible.) *Decide before the save format hardens.*
+
+### Simulation details
+- **Q-D1. Demotion and character change.** A character's skills, traits, and beliefs may change after promotion. On demotion, what gets folded into the cohort? *Fold the current values; the stats just absorb whatever the person became.*
+- **Q-D2. Demotion triggers.** Influence below threshold for N years? Retirement? Death? How long is "N"?
+- **Q-D3. Contradictory traits.** Add hard incompatibility rules between traits and extreme axis values, or leave it probabilistic?
+- **Q-D4. Needs and mood.** Which needs exist (food, safety, status, belonging, meaning)? How does mood aggregate into cohort grievance?
+- **Q-D5. Ideas representation.** How are beliefs stored per character and per cohort, and how does an idea mutate? This is the next major design problem.
+- **Q-D6. Technology.** Emergent from conditions or partially authored? How much content do we write by hand?
+- **Q-D7. Culture.** Is culture a first-class entity separate from faith? Does it carry its own correlation matrix and trait frequencies?
+- **Q-D8. Family and inheritance.** How do descendants of promoted characters inherit tendencies when they are later promoted?
+- **Q-D9. Split thresholds.** Concrete values for statistical-split triggers, hysteresis margin, and minimum cohort size (needs experimentation).
+
+### Production
+- **Q9. Platform and release target.** PC/Steam only, or also mobile/web?
+- **Q10. Presentation and art.** Map-and-text (Dwarf Fortress/Paradox style) or illustrated? *Map-and-text keeps UI/art costs low.*
+- **Q11. Team.** Solo for now? Any collaborators for art/UI?
+- **Q12. Generated text.** Chronicle text from templates only, or optionally from an LLM? (Templates are deterministic and free; an LLM adds cost, variability, and platform questions.)
+- **Q13. Modding.** Data-driven definitions in JSON make modding easy; is it a goal?
+- **Q14. Name.** Working title only for now.
+
+---
+
+## 9. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Emergent history is noise or repeats | Batch-run distribution tuning from M2b onward; add systems one at a time |
+| Scope creep ("simulate everything") | Single era, abstract map, phased roadmap |
+| Player can't tell why things happened | Build chronicle and causal links early (Phase 3), not last |
+| Interventions feel like random button presses | Define interpretable levers and budget before building the UI |
+| Promotion causes economy discontinuities | Output-equivalence test before M5 |
+| Promotion storms during crises | Per-settlement caps and notable budget |
+| Unity pricing or terms change | Core is engine-independent; re-check terms before shipping |
+| Core hasn't been compiled in Unity yet | M1.5 |
+
+---
+
+## 10. Changelog
+
+| Date | Change |
+|---|---|
+| 2026-12-19 | Concept scoped; precedents reviewed |
+| 2026-12-19 | Character/cohort data model sketched |
+| 2026-12-19 | Decisions D3, D4 made (both personality forms; coarse cohorts that split on demand) |
+| 2026-12-19 | Promotion sampling designed in detail |
+| 2026-12-19 | Engine discussion; Unity chosen (D5); engine-independent core adopted (D6) |
+| 2026-12-19 | Milestone 1 built: RNG, stats, definitions, cohort/character, promoter; 115 checks passing. Design corrections recorded in 6.3 |
+| 2026-12-19 | This running document created |
