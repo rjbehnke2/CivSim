@@ -30,6 +30,13 @@ namespace CivSim.Core.Simulation
         /// <summary>Founded during the run (season and parent settlement), or 0 for the starting settlements.</summary>
         public int FoundedSeason = int.MinValue, FoundedFrom;
         public bool Abandoned;
+        /// <summary>Share-weighted effects of the ideas held here, per axis (updated each spring, M6), and the belief that
+        /// last held a majority (0 = none).</summary>
+        public double[] IdeaEffect;
+        public int MajorityBelief;
+        /// <summary>Ideas that have reached this settlement at least once (a newcomer idea may arrive as a variant, but
+        /// only the first time).</summary>
+        public readonly HashSet<int> SeenIdeas = new HashSet<int>();
         public int AbandonedSeason;
         public double ClimateVolatility;
         /// <summary>Local AR(1) climate state in standard units, updated each spring.</summary>

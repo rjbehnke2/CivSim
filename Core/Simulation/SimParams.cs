@@ -278,6 +278,42 @@ namespace CivSim.Core.Simulation
         /// settlement with probability FactionSpreadRate x access (BranchShare x FactionShare of its adults).</summary>
         public double FactionSpreadStanding = 0.55, FactionSpreadRate = 0.25, BranchShare = 0.5;
 
+        // ---- Ideas (M6) ----
+        /// <summary>Each spring an active notable founds an idea with probability IdeaFoundRate x exp(IdeaFoundCuriosity
+        /// x curiosity z) x (VisionaryBoost if Visionary) x (0.5 + standing); one idea per character. Zealots, the
+        /// orthodox (z > 0.5) and believers found beliefs (a believer's is a schism of their belief); others customs.</summary>
+        public double IdeaFoundRate = 0.01, IdeaFoundCuriosity = 0.8, VisionaryBoost = 3.0;
+        /// <summary>A new idea's effects: IdeaEffectScale x tanh(founder z / 2) per axis, plus noise; beliefs add
+        /// BeliefOrthodoxy to orthodoxy. Appeal = exp(AppealSpread x N(0,1)). Variants and syncretic ideas mix their
+        /// parents' effects and add IdeaMutationNoise.</summary>
+        public double IdeaEffectScale = 0.6, IdeaEffectNoise = 0.15, BeliefOrthodoxy = 0.3, AppealSpread = 0.5, IdeaMutationNoise = 0.2;
+        /// <summary>The founder's first followers: DiscipleShare of their settlement's adults (FactionDiscipleShare of
+        /// their movement's members when they lead one).</summary>
+        public double DiscipleShare = 0.01, FactionDiscipleShare = 0.3;
+        /// <summary>Spread each spring, per cohort: non-holders adopt at IdeaSpreadRate x appeal x h x receptivity, where h
+        /// is the settlement's share of holders plus exposure from neighbours; believers of another faith switch at
+        /// BeliefSwitch x that rate x exp(-its orthodoxy effect); holders drop the idea at IdeaDropRate.
+        /// Receptivity = exp(IdeaOpenness x (curiosity - orthodoxy, holders' effects included)) x (1 + IdeaHardship x
+        /// grievance). In a movement's cohorts the leader's ideas spread FactionIdeaBoost times faster.</summary>
+        public double IdeaSpreadRate = 0.3, IdeaDropRate = 0.08, BeliefSwitch = 0.3, IdeaOpenness = 0.5, IdeaHardship = 1.0, FactionIdeaBoost = 2.0;
+        /// <summary>Exposure from a linked settlement = IdeaContactRate x access x (1 + IdeaTradeWeight x trade intensity)
+        /// x its share of holders. When an idea first reaches a settlement it arrives as a variant with probability
+        /// IdeaVariantChance (a schism without a founder; variants themselves don't vary further).</summary>
+        public double IdeaContactRate = 0.01, IdeaTradeWeight = 1.0, IdeaVariantChance = 0.05;
+        /// <summary>Two beliefs each held by at least SyncretismShare of a settlement merge into a new one with probability
+        /// SyncretismRate a year; SyncretismConvert of each's holders there take it up.</summary>
+        public double SyncretismShare = 0.25, SyncretismRate = 0.005, SyncretismConvert = 0.2;
+        /// <summary>Effects of holders' ideas (settlement-wide share-weighted effects, averaged once the shares add up to
+        /// more than 1): riot temperament + IdeaTemperament x
+        /// (aggression - patience); grievance decay x (1 + IdeaConsolation x patience, if positive: founders are mostly rebels, and an
+        /// impatient creed slowing every grievance's fade raised riots by a fifth); food gifts x
+        /// (1 + IdeaCharity x empathy).</summary>
+        public double IdeaTemperament = 0.5, IdeaConsolation = 0.5, IdeaCharity = 0.5;
+        /// <summary>A belief holding at least MajorityShare of a settlement enters the chronicle (conversion); ideas whose
+        /// peak reached ChronicleIdeaMin holders are chronicled when they die out.</summary>
+        public double MajorityShare = 0.5;
+        public long ChronicleIdeaMin = 1000;
+
         /// <summary>History buffer shared by a settlement's cohorts. Must cover the formative windows of everyone alive.</summary>
         public int HistoryCapacity = 256;
 

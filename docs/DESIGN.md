@@ -24,7 +24,7 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | Area | Status | Notes |
 |---|---|---|
 | Concept and scope | Done | Section 1 |
-| Character and cohort data model | Designed; core fields implemented | Needs, mood, ambitions, roles, relationships, beliefs not yet in code |
+| Character and cohort data model | Designed; core fields implemented | Characters and cohorts hold ideas (M6); needs, mood, ambitions, roles and relationships not yet in code |
 | Promotion sampling | **Implemented and tested** | Milestone 1 |
 | Demotion | **Implemented and tested** | M3: leaders fade back into their cohort with their current values (Q-D1, Q-D2) |
 | Character lifecycle | **Implemented and tested (first pass)** | M3: aging, death, standing, movements, suppression, lazy heirs and houses. Section 4.8 |
@@ -32,7 +32,7 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | Formative history (backstories) | **Implemented and tested** | M2a. Event content is placeholder; the M2b loop records famines, plagues and raids |
 | Seasonal simulation loop | **Implemented and tested (first pass)** | M2b: demography, placeholder food + safety needs, grievance, riots, rebel leaders. M5 adds production by occupation and the flows between settlements. Section 4.8 |
 | Economy / resources / settlements | **Implemented and tested (first pass)** | M5: a map of sites and links (abstract graph), farmers, artisans and soldiers, goods as tools and wealth, trade, migration, founding and abandonment, spreading unrest. Sections 4.7, 4.9 |
-| Ideas system (religion, tech, culture) | Sketched only | Ideas spread through a social network |
+| Ideas system (religion, tech, culture) | **Implemented and tested (first pass)** | M6: beliefs and customs held as shares per cohort; founded by notables, spread by contact, trade, migration and movements; schisms, local variants and blends. Section 6.14. Religion and technology build on it |
 | Polities and conflict | Sketched only | |
 | Chronicle (causal event log) | Sketched only | `Event.causes` field is the key |
 | Player levers (environment variables) | Not designed | Needs a design pass |
@@ -93,6 +93,10 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D45 | **Unrest spreads**: a riot raises linked settlements' adult grievance by 0.1 × access × severity and becomes a citable cause there; a movement whose leader is at standing ≥ 0.55 opens *branches* in linked settlements (chance 0.25 × access a year, half the founding share), led from home | Movements now have reach (Q-D13): ~4 branches per world, 14% of riots cite a neighbour's riot |
 | D46 | **Riot threshold 0.45 → 0.40** | Trade and migration softened hunger and riots fell to 0.42 per settlement per century; 0.40 restores ~0.70 |
 | D47 | **People don't sell their granary reserve for goods**: food paid for goods comes only from stores above 1 year of need (food relief still keeps 0.5). Preventive check retuned to 0.97-1.42 to keep the famine rate | Over 1,000 years, farming towns poor in materials sold their stores down to half a year for tools and starved constantly (67 famines vs 0 in craft towns; famine dispersion 36). With the reserve, famine-prone places are the harsh-climate ones again (dispersion 4.0 over 300 years, 3.8 before M5) |
+| D48 | **Ideas are counts of holders per cohort** (`IdeaSet`): beliefs exclusive (at most one per person), customs independent. Every population operation moves them exactly, like trait counts; a split keeps both sides consistent (no side holds more of an idea, or more beliefs, than it has people) | Gradual adoption, exact under aging, deaths, migration, jobs and group splits, and cheap (a few entries per cohort). Answers Q-D5 for cohorts |
+| D49 | **Notables found ideas**: an active notable founds one idea in a lifetime, more likely if curious or Visionary. Zealots, the orthodox and believers found beliefs (a believer's is a schism of their faith); others found customs. The idea's effects mirror the founder's personality relative to their cohort; appeal is luck (log-normal) | Ties ideas to characters and the chronicle: every founded idea has a founder, a settlement and a cause |
+| D50 | **Spread**: contact with local holders and exposure from linked settlements (0.01 × access, more along busy trade routes); receptivity rises with curiosity, falls with orthodoxy, rises with grievance; holders drop ideas at 8% a year; switching faith is harder against orthodox beliefs; movements spread their leader's ideas 3× faster; children take their parents' ideas. An idea reaching a settlement for the first time arrives as a local variant 5% of the time (variants don't vary further); two beliefs each held by a quarter of a settlement blend at 0.5% a year | Contact 0.05 let one faith take most of the world; 0.01 leaves 1-3 majority faiths per world. Unlimited variants cascaded (1,800 ideas in 100 years) |
+| D51 | **Effects**: a settlement's ideas shift riot temperament (aggression − patience, at half weight), speed the fading of grievance (patient creeds only: *never* slower) and raise food gifts (empathy). Customs past a total share of 1 average rather than stack | Founders are mostly rebels, so ideas lean impatient and aggressive; a two-sided consolation effect raised riots from 0.70 to 0.86. One-sided: 0.71. Stacked customs reached +7 aggression |
 
 ---
 
@@ -598,6 +602,30 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
   - **Jobs and trade:** artisans' p10 rose from 2.6% to 5.8%, specialization stays at a 0.89 correlation with materials, and food trade is 4.9% of the harvest (was 7.0%).
   - **Growth:** world population 1.21× at 300 years (p10 1.04, p90 1.39), with 14 foundings per world.
 - Reference hashes: the 6.7 setup → `727cedc09c1e11da`, the groups reference world → `1726483257679e5f`; both identical under Mono and .NET. 398 checks pass.
+
+### 6.14 M6: Ideas (complete, first pass)
+
+- **What exists:**
+  - `Idea` (kind, name, axis effects, appeal, founder, parents, holders) in `World.Ideas`.
+  - `IdeaSet` per cohort and slice (D48); `Character.Ideas` and `FoundedIdea`.
+  - `IdeaSystem.Step` each spring before the links step, so exposure sees last year's trade: founding, spread, variants, blends, then bookkeeping (holders, extinction, majority beliefs and each settlement's `IdeaEffect`).
+  - Promotion takes a person's ideas out of the cohort counts; returning puts them back. Newborns take their parents' ideas.
+  - Effects in the loop (D51): riot temperament, grievance decay, food gifts.
+  - New chronicle events: IdeaFounded, Schism, Syncretism, Conversion (a belief newly holding a majority), IdeaExtinct (only ideas that peaked at 1,000+ holders).
+  - `civsim run` prints the ideas and the five most held.
+- **Tests:** 421 checks, all passing. They cover exact idea counts through take, absorb, take-all and clamp; both sides of a small split staying consistent; migration conserving holders; settlement effects; blending; and a 150-year world in which ideas are founded, spread, are carried by promoted people and stay consistent, deterministically.
+- **Found while building:**
+  - Local variants cascaded: an idea that arrived as a variant was never "seen" locally, so it varied again every year, and variants varied in turn (46 → 1,825 ideas in 20 years). Now the roll happens once per idea and settlement, and only founded or blended ideas vary.
+  - Summed custom effects grew without bound (aggression +7); they now average once shares pass 1.
+  - Stochastic rounding of a small take could leave more believers than people behind; `IdeaSet.Portion` now bounds both sides.
+  - Rebel founders make ideas impatient; a two-sided consolation effect raised riots by a fifth (D51).
+- **Balance (60 worlds × 300 years, vs 6.13):** famines 1.55 (1.55), riots 0.71 (0.70), raids 7.58 (7.58), famine dispersion 3.95 (4.03), world population 1.22× (1.21×), movements 0.08 per settlement-century (0.07). Ideas (16 worlds): about 14 per world in 300 years (6 beliefs), 3.4 schisms and variants, 1.8 blends, 45 conversions; 56% of people hold a belief, the largest faith holds about half the world, and 1-3 faiths hold a majority somewhere.
+- **Known gaps:**
+  - Idea content is abstract.
+  - Founders are all riot leaders (Q-D16).
+  - Ideas rarely die out.
+  - The seed-7 loop reference has no ideas yet (none are founded in its first 100 years); the groups reference world covers them.
+- Reference hashes: 6.7 setup `727cedc09c1e11da` (unchanged), groups reference world `b4ea5470f573ef1d`; both identical under Mono and .NET.
 ---
 
 ## 7. Roadmap
@@ -612,7 +640,7 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - [x] **M5:** Settlements, resources, and economy (cohort output model; output-equivalence test)
 
 ### Phase 2: Emergent systems (one at a time)
-- [ ] Ideas system: spread through contact and trade, mutation, schisms, syncretism, conversion
+- [x] **M6:** Ideas system: spread through contact and trade, mutation, schisms, syncretism, conversion
 - [ ] Religion as a use of ideas
 - [ ] Technology emergence from conditions (need, resources, literacy, contact)
 - [ ] Polities, institutions, legitimacy
@@ -670,7 +698,8 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 - **Q-D14. Inequality and markets.** Each settlement has one price and no owners, so no rich and poor within it. Add wealth by occupation (artisans, soldiers, landholders), taxes and rents, and let inequality feed grievance? Merchants and markets as places?
 - **Q-D15. Growth.** Worlds grow by founding until free sites run out (about 11 of 25 used in 300 years), then hold. Should technology (an idea) raise yields, should land degrade, and should the map have room to keep expanding?
 - **Q-D10. Formative event content.** The six event kinds and their nudge values are placeholders. Which events matter, and how strong should they be? (Tune with M2b batch runs.)
-- **Q-D5. Ideas representation.** How are beliefs stored per character and per cohort, and how does an idea mutate? This is the next major design problem.
+- ~~**Q-D5. Ideas representation.**~~ First pass in M6 (D48-D51): holder counts per cohort, a list per character, mutation by schism, local variants and blends.
+- **Q-D16. Idea content and founders.** Ideas are abstract (a name and an axis effect); only riot leaders become notables, so founders lean rebellious. Add other routes to notability (priests, sages, merchants) and named content (deities, rites, taboos) with religion? Customs spread almost everywhere (the top customs reach 70% of people) and ideas almost never die out; is that right for customs, and should beliefs need institutions to persist?
 - **Q-D6. Technology.** Emergent from conditions or partially authored? How much content do we write by hand?
 - **Q-D7. Culture.** Is culture a first-class entity separate from faith? Does it carry its own correlation matrix and trait frequencies?
 - ~~**Q-D8. Family and inheritance.**~~ Resolved for now: lazy heirs and houses (D30). Explicit children wait for relationships.
@@ -722,3 +751,4 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-19 | Balance check after M3-M4 (6.11): 60×300 and 20×1,000-year runs and a per-century drift table; balance unchanged except riots +13% (intended); no long-run drift; riots always cite a cause (D36); hashes unchanged |
 | 2026-12-19 | M5 (6.12): map of sites and links, farmers/artisans/soldiers with goods as tools and wealth, trade, migration, founding and abandonment, spreading unrest (D37-D46); output-equivalence test; Q2 resolved, Q-D13 partly answered, Q-D14 and Q-D15 opened; 398 checks; loop hash `3e0bc9bdb5133adc`, groups hash `83a24dc95597819e` (both match Mono) |
 | 2026-12-20 | Balance check after M5 (6.13): famine trap in materials-poor farming towns found over 1,000-year runs and fixed with a granary reserve (D47); preventive check 0.97-1.42; loop hash `727cedc09c1e11da`, groups hash `1726483257679e5f` (both match Mono) |
+| 2026-12-20 | M6 (6.14): ideas system; beliefs and customs as holder counts per cohort, founded by notables, spread by contact, trade, migration and movements, with schisms, variants, blends and conversions (D48-D51); groups hash `b4ea5470f573ef1d` (matches Mono) |

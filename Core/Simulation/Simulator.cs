@@ -63,6 +63,8 @@ namespace CivSim.Core.Simulation
                 var rng = new Pcg32(SeedMix.Of(w.Seed, (ulong)s.Id, (ulong)(uint)w.Season, StreamTag));
                 StepSettlement(w, s, rng);
             }
+            // Ideas see last year's trade, so they run before the links step resets it.
+            if (World.SeasonOfYear(w.Season) == 0) IdeaSystem.Step(w);
             Links.Step(w);
             w.Season++;
         }
@@ -259,12 +261,13 @@ namespace CivSim.Core.Simulation
 
             // ---- 4. Needs ----
             double insecurity = 1 - s.Safety;
+            double consolation = 1 + p.IdeaConsolation * Math.Max(0, IdeaSystem.Effect(s, DefaultDefs.Patience)); // ideas console, never embitter
             for (int b = 0; b < nB; b++)
             {
                 double gain = p.GrievanceAgeFactor[b] * (p.GrievanceFromHunger * hunger + p.GrievanceFromInsecurity * insecurity);
                 foreach (var c in s.Bands[b])
                 {
-                    double decay = p.GrievanceDecay * (IsFaction(w, c) ? p.FactionGrievanceDecay : 1.0);
+                    double decay = p.GrievanceDecay * (IsFaction(w, c) ? p.FactionGrievanceDecay : 1.0) * consolation;
                     c.Grievance = Clamp01(c.Grievance + gain * (1 - c.Grievance) - decay * c.Grievance);
                 }
             }
@@ -296,7 +299,8 @@ namespace CivSim.Core.Simulation
             double S = lead != null ? lead.Standing : 0;
             double threshold = p.RiotThreshold - p.LeaderThresholdDrop * S;
             if (g <= threshold) return;
-            double temperament = Math.Exp(p.RiotTemperament * (agg - pat) / adults);
+            double temperament = Math.Exp(p.RiotTemperament * ((agg - pat) / adults
+                + p.IdeaTemperament * (IdeaSystem.Effect(s, DefaultDefs.Aggression) - IdeaSystem.Effect(s, DefaultDefs.Patience))));
             double riotChance = Math.Min(1.0, p.RiotRate * (g - threshold) / (1 - threshold) * temperament * (1 + p.LeaderRiotBoost * S));
             if (uRiot >= riotChance) return;
 
@@ -366,6 +370,7 @@ namespace CivSim.Core.Simulation
                 InheritAxes = house != null ? house.BaseAxes : null, Heritability = p.Heritability,
             };
             var ch = w.Promoter.Promote(from, req);
+            IdeaSystem.TakeIdeas(w, from, ch, rng);
             ch.Settlement = s.Id;
             ch.RoseSeason = season;
             ch.Standing = ch.PeakStanding = p.LeaderInitialStanding;
@@ -499,7 +504,9 @@ namespace CivSim.Core.Simulation
         /// <summary>Demotion (Q-D2): a faded leader rejoins their current age band with their current values (Q-D1).</summary>
         private static void Return(World w, Settlement s, Character ch)
         {
-            w.Promoter.Demote(GroupCohort(w, s, Band(ch, s.BandCount), 0, ch.CohortOrigin.Occupation), ch);
+            var home = GroupCohort(w, s, Band(ch, s.BandCount), 0, ch.CohortOrigin.Occupation);
+            w.Promoter.Demote(home, ch);
+            IdeaSystem.ReturnIdeas(w, home, ch);
             ch.Status = CharacterStatus.Returned;
             ch.EndSeason = w.Season;
             var ev = w.NewEvent(WorldEventType.Return, s, 0);
@@ -541,6 +548,7 @@ namespace CivSim.Core.Simulation
             var pooled = new Stats.RunningStats[nA];
             for (int i = 0; i < nA; i++) pooled[i] = new Stats.RunningStats();
             var traits = new double[nT]; long parents = 0;
+            var ideas = new IdeaSet();
             for (int b = 0; b < s.BandCount; b++)
             {
                 if (p.FertilityAnnual[b] <= 0) continue;
@@ -548,6 +556,7 @@ namespace CivSim.Core.Simulation
                 {
                     for (int i = 0; i < nA; i++) pooled[i].Merge(c.Axes[i]);
                     for (int t = 0; t < nT; t++) traits[t] += c.TraitCounts[t];
+                    ideas.Merge(c.Ideas);
                     parents += c.Count;
                 }
             }
@@ -560,6 +569,8 @@ namespace CivSim.Core.Simulation
                 double freq = parents > 0 ? Math.Max(0, traits[t]) / parents : 0;
                 slice.TraitCounts[t] = StochasticRound(n * freq, rng);
             }
+            // Children are raised in their parents' beliefs and customs.
+            if (parents > 0 && ideas.Count > 0) { slice.Ideas = ideas.Portion(Math.Min(n, parents), parents, rng); }
             return slice;
         }
 

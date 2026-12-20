@@ -84,7 +84,8 @@ namespace CivSim.Core.Simulation
                 {
                     double price = 0.5 * (Economy.GoodsPrice(w, giver) + Economy.GoodsPrice(w, taker));
                     double paid = Math.Min(f / price, p.PayShare * taker.Goods);
-                    double food = paid * price + (f - paid * price) * p.FoodGiftShare;
+                    double gift = Math.Max(0, Math.Min(1, p.FoodGiftShare * (1 + p.IdeaCharity * IdeaSystem.Effect(giver, DefaultDefs.Empathy))));
+                    double food = paid * price + (f - paid * price) * gift;
                     giver.FoodStores -= food; taker.FoodStores += food * arrive;
                     taker.Goods -= paid; giver.Goods += paid * arrive;
                     giver.FoodTradedYear += food; taker.FoodTradedYear += food; giver.TradeVolume += food; taker.TradeVolume += food;

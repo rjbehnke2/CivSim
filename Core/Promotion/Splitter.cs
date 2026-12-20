@@ -49,6 +49,7 @@ namespace CivSim.Core.Promotion
             double t = Math.Max(temperature, 1e-6);
             for (int i = 0; i < draws; i++) w[i] = Math.Exp((w[i] - best) / t);
             var slice = Estimate(c, drafts, w, k);
+            slice.Ideas = c.Ideas.Portion(k, c.Count, rng);
             slice.Grievance = sliceGrievance;
             c.Carve(slice);
             return slice;
@@ -91,6 +92,7 @@ namespace CivSim.Core.Promotion
                 if (j < nA) slice.Axes[j] = st; else slice.Skills[j - nA] = st;
             }
             double f = (double)k / n;
+            slice.Ideas = c.Ideas.Portion(k, n, rng);
             for (int t = 0; t < nT; t++)
             {
                 double x = Math.Max(0, c.TraitCounts[t]) * f, fl = Math.Floor(x);
@@ -146,6 +148,7 @@ namespace CivSim.Core.Promotion
             var w = new double[draws];
             for (int k = 0; k < draws; k++) w[k] = side[k] ? 1 : 0;
             var slice = Estimate(c, drafts, w, kHigh);
+            slice.Ideas = c.Ideas.Portion(kHigh, c.Count, rng);
             slice.Grievance = c.Grievance;
             c.Carve(slice);
             return slice;

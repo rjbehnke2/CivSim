@@ -36,6 +36,9 @@ namespace CivSim.Core.Characters
         public int HeirOf = -1;
         /// <summary>The faction this character leads (World.Groups id), or -1 (M4).</summary>
         public int FactionGroup = -1;
+        /// <summary>Ideas this character holds (M6), sorted; and the one they founded, or -1.</summary>
+        public List<int> Ideas = new List<int>();
+        public int FoundedIdea = -1;
 
         public bool Alive { get { return Status == CharacterStatus.Active || Status == CharacterStatus.Imprisoned; } }
 

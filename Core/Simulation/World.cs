@@ -24,6 +24,9 @@ namespace CivSim.Core.Simulation
         /// <summary>The map (M5): sites by id (Sites[id - 1]) and every link once.</summary>
         public List<Site> Sites = new List<Site>();
         public List<Edge> Edges = new List<Edge>();
+        /// <summary>Ideas by id (Ideas[id - 1]), M6.</summary>
+        public readonly List<Idea> Ideas = new List<Idea>();
+        public Idea IdeaById(int id) { return Ideas[id - 1]; }
         /// <summary>Riots this season, for contagion to neighbours (cleared by Links.Step).</summary>
         public readonly List<WorldEvent> RiotsThisSeason = new List<WorldEvent>();
 
@@ -182,8 +185,10 @@ namespace CivSim.Core.Simulation
                     foreach (var a in c.Axes) { h = Mix(h, Bits(a.Sum)); h = Mix(h, Bits(a.SumSq)); }
                     foreach (var k in c.Skills) { h = Mix(h, Bits(k.Sum)); h = Mix(h, Bits(k.SumSq)); }
                     foreach (var t in c.TraitCounts) h = Mix(h, (ulong)t);
+                    for (int i = 0; i < c.Ideas.Count; i++) { h = Mix(h, (ulong)c.Ideas.IdAt(i)); h = Mix(h, (ulong)c.Ideas.CountAt(i)); }
                 }
             }
+            foreach (var idea in Ideas) { h = Mix(h, (ulong)idea.Id); h = Mix(h, Bits(idea.Appeal)); h = Mix(h, (ulong)idea.Holders); foreach (var x in idea.Effects) h = Mix(h, Bits(x)); }
             foreach (var e in Chronicle) { h = Mix(h, e.Id); h = Mix(h, (ulong)e.Type); h = Mix(h, Bits(e.Severity)); h = Mix(h, (ulong)e.Deaths); }
             foreach (var ch in Characters)
             {
@@ -192,6 +197,7 @@ namespace CivSim.Core.Simulation
                 foreach (var v in ch.SkillLevels) h = Mix(h, Bits(v));
                 foreach (var v in ch.BaseAxes) h = Mix(h, Bits(v));
                 foreach (var t in ch.Traits) h = Mix(h, (ulong)t);
+                foreach (var t in ch.Ideas) h = Mix(h, (ulong)t);
                 h = Mix(h, (ulong)ch.Backstory.Count);
             }
             return h;

@@ -77,6 +77,9 @@ public static class Program
         Run("Links: founding and abandonment", Test_FoundingAndAbandonment);
         Run("Links: riot contagion", Test_Contagion);
         Run("Loop: economy and links over 200 years", Test_LoopEconomy);
+        Run("Ideas: idea counts move exactly with people", Test_IdeaSet);
+        Run("Ideas: migration carries ideas; effects; syncretism", Test_IdeaMechanics);
+        Run("Ideas: founding and spread over 150 years", Test_LoopIdeas);
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
         return _failures == 0 ? 0 : 1;
@@ -1377,5 +1380,123 @@ public static class Program
         Console.WriteLine("  groups reference world: " + factions + " movements, " + splits + " statistical splits, state hash " + a.StateHash().ToString("x16"));
         Check(factions > 0 && splits > 0, "the reference world exercises both kinds of group");
         Check(a.StateHash() == b.StateHash(), "same seed, same world, groups included");
+    }
+
+    static Idea AddIdea(World w, IdeaKind kind, double[] effects)
+    {
+        var idea = new Idea { Id = w.Ideas.Count + 1, Kind = kind, Name = "test" + (w.Ideas.Count + 1), Effects = effects, Appeal = 1 };
+        w.Ideas.Add(idea);
+        return idea;
+    }
+
+    static bool IdeasConsistent(World w, out string bad)
+    {
+        bad = null;
+        foreach (var s in w.Settlements)
+            foreach (var c in s.AllCohorts)
+            {
+                if (c.Ideas.BeliefTotal() > c.Count) { bad = "beliefs exceed people in " + c.Key; return false; }
+                for (int i = 0; i < c.Ideas.Count; i++)
+                    if (c.Ideas.CountAt(i) <= 0 || c.Ideas.CountAt(i) > c.Count) { bad = "bad count in " + c.Key; return false; }
+            }
+        return true;
+    }
+
+    static void Test_IdeaSet()
+    {
+        var d = Create();
+        var c = MakeCohort(d, 10_000);
+        c.Ideas.Add(1, true, 4_000); c.Ideas.Add(2, true, 5_000); c.Ideas.Add(3, false, 7_000);
+        var rng = new Pcg32(5);
+        long n1 = c.Ideas.Get(1), n3 = c.Ideas.Get(3);
+        var slice = c.Take(2_500, rng);
+        Check(slice.Ideas.Get(1) + c.Ideas.Get(1) == n1 && slice.Ideas.Get(3) + c.Ideas.Get(3) == n3, "take splits holders exactly");
+        Near(slice.Ideas.Get(3), 1_750, 2, "a proportional share of holders goes with the slice");
+        Check(slice.Ideas.BeliefTotal() <= 2_500, "a slice holds at most one belief per person");
+        c.Absorb(slice);
+        Check(c.Ideas.Get(1) == n1 && c.Ideas.Get(3) == n3, "absorbing restores the counts");
+        var tiny = c.Take(3, rng);
+        Check(tiny.Ideas.BeliefTotal() <= 3 && tiny.Ideas.Get(3) <= 3, "a tiny slice can't hold more beliefs than people");
+        c.Absorb(tiny);
+        var all = c.TakeAll();
+        Check(c.Ideas.Count == 0 && all.Ideas.Get(2) == 5_000, "take-all moves every holder");
+        var set = new IdeaSet(); set.Add(1, true, 80); set.Add(2, true, 60); set.Add(3, false, 90);
+        set.Clamp(70);
+        Check(set.BeliefTotal() <= 70 && set.Get(3) == 70, "clamp keeps counts within the population");
+        set.Add(3, false, -70);
+        Check(set.Get(3) == 0 && set.Count == 1, "an idea with no holders is dropped");
+    }
+
+    static void Test_IdeaMechanics()
+    {
+        var w = SmallWorld(31, 12, p => p.MigrationEventMin = 1);
+        int nA = w.Defs.Axes.Length;
+        var patient = new double[nA]; patient[Patience] = 1.0;
+        var A = AddIdea(w, IdeaKind.Belief, patient);
+        var B = AddIdea(w, IdeaKind.Belief, new double[nA]);
+        Settlement a = null;
+        foreach (var s in w.Settlements) { foreach (var _ in Links.Neighbours(w, s)) { a = s; break; } if (a != null) break; }
+        foreach (var c in a.AllCohorts) { c.Ideas.Add(A.Id, true, c.Count * 4 / 10); c.Ideas.Add(B.Id, true, c.Count * 4 / 10); }
+
+        // Migration moves holders between settlements without creating or losing any.
+        a.Prosperity = 0.5; a.Safety = 0.2;
+        foreach (var c in a.AllCohorts) c.Grievance = 0.9;
+        long Holders(int id) { long n = 0; foreach (var s in w.Settlements) foreach (var c in s.AllCohorts) n += c.Ideas.Get(id); return n; }
+        long hA = Holders(A.Id), hB = Holders(B.Id);
+        Links.Migrate(w, new Pcg32(9));
+        Check(Holders(A.Id) == hA && Holders(B.Id) == hB, "migration conserves idea holders");
+        bool carried = false;
+        foreach (var s in w.Settlements) if (s != a) foreach (var c in s.AllCohorts) if (c.Ideas.Get(A.Id) > 0) carried = true;
+        Check(carried, "migrants carry their beliefs to other settlements");
+
+        // Effects: the settlement's share-weighted effect.
+        IdeaSystem.Bookkeeping(w);
+        double share = IdeaSystem.Share(a, A.Id);
+        Near(IdeaSystem.Effect(a, Patience), share, 1e-9, "a settlement's effect is the holders' share times the idea's effect");
+        Check(IdeaSystem.Effect(w.Settlements[w.Settlements.Count - 1], Patience) >= 0, "effects are defined everywhere");
+
+        // Syncretism: two strong beliefs in one place blend.
+        w.Params.SyncretismRate = 1; w.Params.SyncretismShare = 0.2; w.Params.IdeaFoundRate = 0;
+        int start = w.Chronicle.Count, before = w.Ideas.Count;
+        IdeaSystem.Step(w);
+        Idea blend = null;
+        for (int i = before; i < w.Ideas.Count; i++) if (w.Ideas[i].Parents.Count == 2) blend = w.Ideas[i];
+        Check(blend != null && blend.Parents.Contains(A.Id) && blend.Parents.Contains(B.Id), "two strong beliefs blend into a new one");
+        bool ev = false;
+        for (int i = start; i < w.Chronicle.Count; i++) if (w.Chronicle[i].Type == WorldEventType.Syncretism && w.Chronicle[i].Causes.Count == 2) ev = true;
+        Check(ev, "the blend enters the chronicle");
+        Check(blend != null && IdeaSystem.Share(a, blend.Id) > 0, "some believers take up the blend");
+        Check(IdeasConsistent(w, out var bad), "idea counts stay consistent (" + bad + ")");
+    }
+
+    static World IdeasWorld(ulong seed)
+    {
+        var w = SmallWorld(seed, 20, p => { p.IdeaFoundRate = 0.05; });
+        Simulator.Run(w, 4 * 150);
+        return w;
+    }
+
+    static void Test_LoopIdeas()
+    {
+        var w = IdeasWorld(41);
+        int founded = 0, beliefs = 0, schisms = 0; bool spread = false, characterHolds = false;
+        foreach (var idea in w.Ideas)
+        {
+            if (idea.FounderId >= 0) founded++;
+            if (idea.IsBelief) beliefs++;
+            if (idea.PeakSettlements >= 2) spread = true;
+        }
+        foreach (var e in w.Chronicle) if (e.Type == WorldEventType.Schism) schisms++;
+        foreach (var ch in w.Characters) if (ch.Ideas.Count > 0 && ch.FoundedIdea < 0) characterHolds = true;
+        Console.WriteLine("  ideas after 150 years: " + w.Ideas.Count + " (" + founded + " founded, " + beliefs + " beliefs, " + schisms + " schisms)");
+        Check(founded > 0, "notables found ideas");
+        Check(beliefs > 0 && beliefs < w.Ideas.Count, "both beliefs and customs appear");
+        Check(spread, "an idea spreads to a second settlement");
+        Check(characterHolds, "promoted people bring their cohort's ideas with them");
+        Check(IdeasConsistent(w, out var bad), "idea counts stay consistent after 150 years (" + bad + ")");
+        bool founderEvent = false;
+        foreach (var e in w.Chronicle) if (e.Type == WorldEventType.IdeaFounded && e.CharacterId >= 0) founderEvent = true;
+        Check(founderEvent, "a founding enters the chronicle with its founder");
+        Check(IdeasWorld(41).StateHash() == w.StateHash(), "same seed, same ideas");
     }
 }

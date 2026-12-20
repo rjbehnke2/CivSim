@@ -26,6 +26,8 @@ namespace CivSim.Core.Cohorts
 
         /// <summary>Collective discontent, 0..1 (DESIGN 4.3). Driven by unmet needs; drives riots.</summary>
         public double Grievance;
+        /// <summary>Holders of each idea (M6).</summary>
+        public readonly IdeaSet Ideas = new IdeaSet();
 
         public Cohort(WorldDefs defs, CohortKey key, CohortHistory history = null)
         {
@@ -107,9 +109,10 @@ namespace CivSim.Core.Cohorts
                 slice.TraitCounts[t] = m;
                 TraitCounts[t] -= m;
             }
+            slice.Ideas = Ideas.TakeShare(k, n, rng);
             for (int i = 0; i < Axes.Length; i++) slice.Axes[i] = Axes[i].TakeAverage(k);
             for (int i = 0; i < Skills.Length; i++) slice.Skills[i] = Skills[i].TakeAverage(k);
-            if (Count == 0) Array.Clear(TraitCounts, 0, TraitCounts.Length);
+            if (Count == 0) { Array.Clear(TraitCounts, 0, TraitCounts.Length); Ideas.Clear(); }
             return slice;
         }
 
@@ -122,6 +125,7 @@ namespace CivSim.Core.Cohorts
             for (int i = 0; i < Axes.Length; i++) Axes[i].Merge(s.Axes[i]);
             for (int i = 0; i < Skills.Length; i++) Skills[i].Merge(s.Skills[i]);
             for (int t = 0; t < TraitCounts.Length; t++) TraitCounts[t] += s.TraitCounts[t];
+            Ideas.Merge(s.Ideas);
         }
 
         /// <summary>Remove a sub-group whose statistics were estimated elsewhere (a tilted or clustered split): this
@@ -136,7 +140,8 @@ namespace CivSim.Core.Cohorts
             for (int i = 0; i < Axes.Length; i++) Axes[i].Subtract(s.Axes[i]);
             for (int i = 0; i < Skills.Length; i++) Skills[i].Subtract(s.Skills[i]);
             for (int t = 0; t < TraitCounts.Length; t++) TraitCounts[t] -= s.TraitCounts[t];
-            if (Count == 0) { Array.Clear(TraitCounts, 0, TraitCounts.Length); return; }
+            Ideas.Subtract(s.Ideas);
+            if (Count == 0) { Array.Clear(TraitCounts, 0, TraitCounts.Length); Ideas.Clear(); return; }
             double rest = (g * n - s.Grievance * k) / (n - k);
             Grievance = rest < 0 ? 0 : (rest > 1 ? 1 : rest);
         }
@@ -144,7 +149,8 @@ namespace CivSim.Core.Cohorts
         /// <summary>Take everyone (for merging this cohort into another).</summary>
         public PopulationSlice TakeAll()
         {
-            var s = new PopulationSlice { Axes = new RunningStats[Axes.Length], Skills = new RunningStats[Skills.Length], TraitCounts = (long[])TraitCounts.Clone(), Grievance = Grievance };
+            var s = new PopulationSlice { Axes = new RunningStats[Axes.Length], Skills = new RunningStats[Skills.Length], TraitCounts = (long[])TraitCounts.Clone(), Grievance = Grievance, Ideas = Ideas.Clone() };
+            Ideas.Clear();
             for (int i = 0; i < Axes.Length; i++) { s.Axes[i] = Axes[i].Clone(); Axes[i] = new RunningStats(); }
             for (int i = 0; i < Skills.Length; i++) { s.Skills[i] = Skills[i].Clone(); Skills[i] = new RunningStats(); }
             Array.Clear(TraitCounts, 0, TraitCounts.Length);
@@ -165,6 +171,7 @@ namespace CivSim.Core.Cohorts
         public RunningStats[] Skills;
         public long[] TraitCounts;
         public double Grievance;
+        public IdeaSet Ideas = new IdeaSet();
 
         public long Count { get { return Axes.Length > 0 ? Axes[0].N : 0; } }
 

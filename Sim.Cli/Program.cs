@@ -211,6 +211,17 @@ public static class Program
             + w.Chronicle.Count(e => e.Type == WorldEventType.Abandonment && e.Season >= 0) + " abandoned); jobs: farmers " + (farm / work).ToString("P0")
             + ", artisans " + (art / work).ToString("P0") + ", soldiers " + (sol / work).ToString("P0") + "; goods per person " + (goods / Math.Max(1, w.Population)).ToString("F2"));
         Console.WriteLine("Migration: " + w.Settlements.Sum(s => s.MigrantsIn).ToString("N0") + " people moved (" + w.Chronicle.Count(e => e.Type == WorldEventType.Migration && e.Season >= 0) + " chronicled moves)");
+        {
+            long pop = Math.Max(1, alive.Sum(s => s.Population));
+            int Ev(WorldEventType t) => w.Chronicle.Count(e => e.Type == t);
+            var live = w.Ideas.Where(i => !i.Extinct).ToList();
+            Console.WriteLine("Ideas: " + w.Ideas.Count + " (" + live.Count(i => i.IsBelief) + " beliefs and " + live.Count(i => !i.IsBelief) + " customs alive); "
+                + Ev(WorldEventType.Schism) + " schisms, " + Ev(WorldEventType.Syncretism) + " blends, " + Ev(WorldEventType.Conversion) + " conversions, "
+                + Ev(WorldEventType.IdeaExtinct) + " died out; faiths holding a majority somewhere: " + alive.Where(s => s.MajorityBelief > 0).Select(s => s.MajorityBelief).Distinct().Count());
+            foreach (var i in live.OrderByDescending(i => i.Holders).Take(5))
+                Console.WriteLine("  " + i.Name + (i.IsBelief ? " (belief" : " (custom") + (i.FounderId >= 0 ? ", founded by character " + i.FounderId : i.Parents.Count == 2 ? ", a blend" : ", a variant")
+                    + ", year " + (i.FoundedSeason / 4) + "): " + ((double)i.Holders / pop).ToString("P0") + " of people, peak " + i.PeakSettlements + " settlements");
+        }
     }
 
     static int Batch(Dictionary<string, string> o)
