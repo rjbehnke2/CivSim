@@ -1,0 +1,16 @@
+{
+  "name": "CivSim.Runtime",
+  "rootNamespace": "CivSim.Viewer",
+  "references": [
+    "CivSim.Core"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

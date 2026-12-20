@@ -1,0 +1,43 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+  <ui:Style src="Viewer.uss" />
+  <ui:VisualElement name="viewerRoot" class="viewer-root" picking-mode="Ignore">
+    <ui:VisualElement name="topBar" class="top-bar">
+      <ui:Button name="playButton" text="Play" class="bar-button" />
+      <ui:Button name="stepButton" text="Step" class="bar-button" />
+      <ui:SliderInt name="speedSlider" label="Seasons/s" low-value="1" high-value="40" value="4" class="speed-slider" />
+      <ui:Label name="speedLabel" text="4" class="speed-label" />
+      <ui:Toggle name="fastForwardToggle" label="Fast-forward" class="bar-toggle" />
+      <ui:Label name="dateLabel" text="Year 0, Spring" class="date-label" />
+      <ui:VisualElement class="bar-spacer" picking-mode="Ignore" />
+      <ui:TextField name="seedField" label="Seed" value="1" class="seed-field" />
+      <ui:Button name="newWorldButton" text="New world" class="bar-button" />
+    </ui:VisualElement>
+    <ui:VisualElement name="body" class="body" picking-mode="Ignore">
+      <ui:VisualElement name="leftPanel" class="side-panel">
+        <ui:Label name="settlementTitle" text="No settlement selected" class="panel-title" />
+        <ui:Label name="settlementStats" text="Click a settlement on the map." class="panel-text" />
+        <ui:Label text="Notables" class="section-title" />
+        <ui:ScrollView name="notablesList" class="notables-list" />
+        <ui:VisualElement name="characterPanel" class="character-panel hidden">
+          <ui:VisualElement class="character-header">
+            <ui:Label name="characterTitle" text="" class="panel-title character-title" />
+            <ui:Button name="closeCharacterButton" text="Close" class="small-button" />
+          </ui:VisualElement>
+          <ui:ScrollView class="character-scroll">
+            <ui:Label name="characterBody" text="" class="panel-text" />
+          </ui:ScrollView>
+        </ui:VisualElement>
+      </ui:VisualElement>
+      <ui:VisualElement name="mapArea" class="map-area">
+        <ui:Label name="legendLabel" text="green: normal   red: famine   yellow: recent riot   grey: empty site" class="legend-label" picking-mode="Ignore" />
+        <ui:Label name="worldStats" text="" class="world-stats" picking-mode="Ignore" />
+      </ui:VisualElement>
+      <ui:VisualElement name="rightPanel" class="side-panel chronicle-panel">
+        <ui:Label text="Chronicle" class="panel-title" />
+        <ui:Toggle name="chronicleFilterToggle" label="Selected settlement only" class="filter-toggle" />
+        <ui:Label name="chronicleCount" text="" class="panel-hint" />
+        <ui:ListView name="chronicleList" virtualization-method="DynamicHeight" selection-type="Single" class="chronicle-list" />
+      </ui:VisualElement>
+    </ui:VisualElement>
+  </ui:VisualElement>
+</ui:UXML>

@@ -2,7 +2,8 @@
   "name": "CivSim.Editor",
   "rootNamespace": "CivSim.Editor",
   "references": [
-    "CivSim.Core"
+    "CivSim.Core",
+    "CivSim.Runtime"
   ],
   "includePlatforms": [
     "Editor"

@@ -37,7 +37,7 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | Chronicle (causal event log) | Sketched only | `Event.causes` field is the key |
 | Player levers (environment variables) | Not designed | Needs a design pass |
 | Unity project | **Created; Core compiles and runs in Unity** | M1.5. Unity 6000.7.1f1, URP 3D template, editor smoke test only |
-| Unity viewer / UI | Not started | Core is built to be engine-independent first |
+| Unity viewer / UI | **First pass** | Viewer scene: map, time controls, settlement, character and chronicle panels (UI Toolkit). Section 6.16 |
 | Headless batch runner (`Sim.Cli`) | **Implemented** | M2b: `run`, `batch` (distributions across seeds), `people` (biographies with causal chains); `analyze` (balance report, section 6.8) |
 
 ---
@@ -637,6 +637,24 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
   - `Analyze.cs` does single-pass lookups instead of scanning the whole chronicle per character.
   - Result: `analyze` (60 × 300) takes 86 s instead of 193 s. Before M6, 30 × 300 went from 54 s to 17 s.
 - **NUnit:** `Core.Tests.NUnit` (NUnit 4) compiles `Core.Tests/Program.cs` in as a linked file and runs each `Test_*` method as its own test; 52 of 52 pass.
+
+### 6.16 Unity viewer (first pass)
+
+- Built by a parallel agent in its own worktree against the M5 Core, then merged after M6. It uses only Core's public API.
+- **Scene:** `Assets/CivSim/Scenes/Viewer.unity`, with runtime scripts in `Assets/CivSim/Runtime` (asmdef `CivSim.Runtime`):
+  - `ViewerApp`: the world and the seed.
+  - `SimClock`: steps on the main thread with a frame budget of at most 8 seasons a frame (64 in fast-forward) and 25 ms. New worlds are built on a worker thread, since Core has no static mutable state.
+  - `MapView`: discs and links under an orthographic camera. Discs are sized by population and coloured green (normal), red (famine), yellow (recent riot) or grey (empty site); the selection has a ring.
+  - `ViewerUI`: UI Toolkit panels for the settlement, notables, character biography and chronicle (newest first, filterable by settlement). Clicking a chronicle row that names a character opens that character.
+- **Editor tools:**
+  - `CivSim > Build Viewer Scene` (`ViewerSceneBuilder`) builds the scene and its assets from code.
+  - `CivSim > Run Viewer Check` (`ViewerCheck.RunBatch`) runs 22 checks: map objects match sites and links, disc colours, picking, chronicle order and filter, panels, and the clock. It passes on the current Core.
+  - The builder can also make a macOS player, and the player has a `-civsimCapture <png>` screenshot hook.
+- **Known gaps:**
+  - Characters show as "Character #id" (Core never sets `Character.Name`).
+  - The viewer doesn't show ideas yet.
+  - Real mouse input was only tested in code.
+  - A season takes 9-20 ms on this Intel Mac, so fast-forward is about 1-3 seasons a frame.
 ---
 
 ## 7. Roadmap
@@ -670,9 +688,9 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - [ ] Interpretable consequences (the player can tell what their action did)
 
 ### Phase 5: Unity viewer
-- [ ] World/map view
-- [ ] Time controls and fast-forward
-- [ ] Chronicle, timeline, and character panels (UI Toolkit)
+- [x] World/map view (first pass, 6.16)
+- [x] Time controls and fast-forward (first pass)
+- [ ] Chronicle, timeline, and character panels (UI Toolkit): chronicle, settlement and character panels done (first pass); timeline to come
 - [ ] Save/load, JSON-loaded definitions
 
 ### Standing work
@@ -764,3 +782,4 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-20 | Balance check after M5 (6.13): famine trap in materials-poor farming towns found over 1,000-year runs and fixed with a granary reserve (D47); preventive check 0.97-1.42; loop hash `727cedc09c1e11da`, groups hash `1726483257679e5f` (both match Mono) |
 | 2026-12-20 | M6 (6.14): ideas system; beliefs and customs as holder counts per cohort, founded by notables, spread by contact, trade, migration and movements, with schisms, variants, blends and conversions (D48-D51); groups hash `b4ea5470f573ef1d` (matches Mono) |
 | 2026-12-20 | Speed pass and NUnit port (6.15): `analyze` about 2.2x faster with byte-identical output; `Core.Tests.NUnit` |
+| 2026-12-20 | Unity viewer, first pass (6.16): map, time controls, settlement, character and chronicle panels; viewer check |
