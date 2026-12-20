@@ -143,6 +143,9 @@ namespace CivSim.Core.Simulation
         public double RiotRelief = 0.4;
         /// <summary>Events in the settlement within this many seasons are listed as a riot's causes.</summary>
         public int RiotCauseWindow = 8;
+        /// <summary>If nothing falls in the cause window, a riot cites the most recent famine, plague, raid or
+        /// suppression within this longer window (grievance lingers, longer in factions). Chronicle only.</summary>
+        public int RiotMemoryWindow = 16;
         /// <summary>Adult bands considered for riots and rebel leaders (inclusive).</summary>
         public int AdultBandMin = 2, AdultBandMax = 5;
 

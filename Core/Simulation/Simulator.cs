@@ -299,12 +299,22 @@ namespace CivSim.Core.Simulation
             if (uRiot >= riotChance) return;
 
             var riot = w.NewEvent(WorldEventType.Riot, s, g);
+            WorldEvent older = null;
             foreach (var e in s.Recent)
             {
-                bool kind = e.Type != WorldEventType.Riot && e.Type != WorldEventType.Promotion;
+                bool kind = e.Type == WorldEventType.Famine || e.Type == WorldEventType.Plague || e.Type == WorldEventType.Raid
+                         || e.Type == WorldEventType.Suppression;
+                if (!kind) continue;
                 bool recent = e.IsOpen || season - e.EndSeason <= p.RiotCauseWindow;
-                if (kind && recent && !riot.Causes.Contains(e.Id)) riot.Causes.Add(e.Id);
+                if (recent) { if (!riot.Causes.Contains(e.Id)) riot.Causes.Add(e.Id); }
+                else if (season - e.EndSeason <= p.RiotMemoryWindow && (older == null || e.EndSeason >= older.EndSeason)) older = e;
             }
+            // Grievance outlasts the cause window: fall back to the latest older grievance.
+            if (riot.Causes.Count == 0 && older != null) riot.Causes.Add(older.Id);
+            // An established leader's agitation: their previous riot.
+            if (lead != null && S >= p.LeaderMinStanding && season >= 0)
+                for (int i = s.Recent.Count - 1; i >= 0; i--)
+                    if (s.Recent[i].Type == WorldEventType.Riot && s.Recent[i].CharacterId == lead.Id) { riot.Causes.Add(s.Recent[i].Id); break; }
             Remember(s, riot, p);
             s.LastRiotSeason = season;
             double uHeir = crng.NextDouble(), uHouse = crng.NextDouble();
@@ -558,10 +568,17 @@ namespace CivSim.Core.Simulation
             return wsum > 0 ? sum / wsum : 0;
         }
 
+        private static bool IsLivingLeader(Settlement s, int id)
+        {
+            foreach (var n in s.Notables) if (n.Id == id) return true;
+            return false;
+        }
+
         private static void Remember(Settlement s, WorldEvent e, SimParams p)
         {
             s.Recent.Add(e);
-            s.Recent.RemoveAll(x => !x.IsOpen && e.Season - x.EndSeason > p.RiotCauseWindow);
+            s.Recent.RemoveAll(x => !x.IsOpen && e.Season - x.EndSeason > Math.Max(p.RiotCauseWindow, p.RiotMemoryWindow)
+                && !(x.Type == WorldEventType.Riot && x.CharacterId >= 0 && IsLivingLeader(s, x.CharacterId)));
         }
 
         /// <summary>floor(x) plus 1 with probability frac(x): integer counts that are right in expectation. One draw.</summary>

@@ -81,6 +81,7 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D33 | **Movement factions** (the first event-driven split): a leader at standing ≥ 0.55 founds a faction from 6% of each adult band, tilted toward a follower profile (aggressive, impatient) with grievance raised; it recruits 2% a year while the leader is strong, loses members as the leader weakens, goes leaderless when the leader dies or fades, and can be taken over by the settlement's next leader. Members count double in riot grievance and stay angry longer | Uses M3's movements; no ideas, migration or conquest exist yet to drive splits |
 | D34 | **Statistical split on excess spread** (Q-D9): every 10 years, a cohort of ≥ 1,000 whose axis std exceeds 1.5× baseline splits by 2-means on 200 drafts, standardized by the *baseline* std; halves need ≥ 500 people; at most 4 cohorts per band | Cohorts store only means and variances, so excess spread is the only visible sign of mixing. Standardizing by the cohort's own std hid the very axis that triggered the split |
 | D35 | **Merging and hysteresis**: non-main cohorts under 50 people merge into the main cohort; factions under 100 dissolve; split groups re-merge when their axis means are within 0.25 pooled std. A 2-means half of an over-spread axis is ~2.7 std from the other and well under the split ratio, so splits don't thrash | Q-D9's values, chosen by experiment; revisit when beliefs and migration mix populations |
+| D36 | **Riots always say why**: a riot cites famines, plagues, raids and suppressions in the 2-year window; if there are none, the latest within 4 years (grievance lingers, longer in factions); and an established leader's riot also cites their previous riot | After M3-M4, 7-8% of riots cited nothing: they came 2-3.5 years after the last shock, or from a leader's agitation. Chronicle only, so the simulation and hashes are unchanged |
 
 ---
 
@@ -490,6 +491,25 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
   - Newborns of faction members join the main cohort.
   - Statistical splits are idle until populations mix.
   - Drafting 200 people per band per recruitment is the main cost. It is fine at today's scale (~18 s for `analyze`).
+
+### 6.11 Balance check after M3-M4
+
+- Runs: `civsim analyze` with 60 seeds × 300 years (compared with 6.8), 20 seeds × 1,000 years, and a per-century drift table (12 worlds × 1,000 years).
+- **Unchanged since the balance pass (6.8):**
+  - demography (life expectancy 31, rates 35 per 1,000)
+  - famine 1.76, plague 1.51 and raid 7.6 per settlement per century, and their tolls
+  - pandemics (one per ~230 years per world, ~21% of the world dies)
+  - climate → famine links (15% after a very bad harvest, ~0 after a normal one)
+  - variety between settlements (famine dispersion 3.8) and between worlds (population 0.87-1.11× at year 300; lowest points median 0.80×)
+  - recovery from shocks (median 17 years)
+  - leader temperaments (54% Defiant, 8% calmer than their cohort)
+- **Changed on purpose:** riots 0.60 → 0.68 per settlement per century (leaders, martyrs, movements); settlements with 3+ riots in 300 years 29% → 33%.
+- **Long runs (1,000 years):**
+  - No drift: per-century famines 1.4-1.9, riots 0.49-0.68 (shared-climate eras), adult grievance 0.161-0.166, population 1.01-1.06× year 0.
+  - Living notables don't accumulate (2.5 per world at the end), cohorts don't build up (max 14 per settlement), heirs' aggression stays at z 1.7, and no settlement collapses.
+  - Over 1,000 years, 75% of settlements riot 3+ times and 3% never have a famine.
+- **Found and fixed:** 7-8% of riots cited no cause. They came 2-3.5 years after the last shock, just past the 2-year cause window, now that factions keep grievance longer and leaders lower the riot threshold. D36 makes every riot cite its lingering cause or its leader's previous riot: riots citing a cause rose 92% → 100%. Hashes unchanged.
+- **Noted, not changed:** the heir share ramps from 6% in the first century to ~30% after, because no one is promoted during the burn-in, so no houses exist at year 0.
 ---
 
 ## 7. Roadmap
@@ -609,3 +629,4 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-19 | Balance pass (6.8): `civsim analyze`; shared climate (D23), heavy-tailed plague and pandemics (D24), pre-modern demography (D25), rebel temperature 1.2 (D26); 285 checks; loop reference hash `004e2775f649bedd` (matches Mono) |
 | 2026-12-19 | M3 (6.9): character lifecycle: aging, death, standing, movements, suppression, demotion with current values, lazy heirs and houses (D27-D30); Q-D1, Q-D2, Q-D8, Q-D11 resolved, Q-D12 opened; 309 checks; loop reference hash `f29352c24b1cd91a` (matches Mono) |
 | 2026-12-19 | M4 (6.10): several cohorts per band, exact carve-out splits via the promotion sampler, movement factions, statistical 2-means split, merging with hysteresis (D31-D35); Q-D9 given first values, Q-D13 opened; 339 checks; loop hash `5b10b94a3f35529d` and groups hash `e25ef693ad59f223` (both match Mono) |
+| 2026-12-19 | Balance check after M3-M4 (6.11): 60×300 and 20×1,000-year runs and a per-century drift table; balance unchanged except riots +13% (intended); no long-run drift; riots always cite a cause (D36); hashes unchanged |
