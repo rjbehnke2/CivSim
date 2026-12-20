@@ -34,6 +34,8 @@ namespace CivSim.Core.Characters
         public int HouseId = -1;
         /// <summary>The house member this character is heir to, or -1.</summary>
         public int HeirOf = -1;
+        /// <summary>The faction this character leads (World.Groups id), or -1 (M4).</summary>
+        public int FactionGroup = -1;
 
         public bool Alive { get { return Status == CharacterStatus.Active || Status == CharacterStatus.Imprisoned; } }
 

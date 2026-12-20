@@ -44,6 +44,14 @@ namespace CivSim.Core.Stats
 
         public void Merge(RunningStats o) { N += o.N; Sum += o.Sum; SumSq += o.SumSq; }
 
+        /// <summary>Exact inverse of Merge: remove a sub-group's statistics (the caller guarantees it is a sub-group).</summary>
+        public void Subtract(RunningStats o)
+        {
+            if (o.N > N) throw new InvalidOperationException("Cannot subtract more members than the group has.");
+            N -= o.N; Sum -= o.Sum; SumSq -= o.SumSq;
+            if (N == 0) { Sum = 0; SumSq = 0; }
+        }
+
         public RunningStats Clone() { return new RunningStats { N = N, Sum = Sum, SumSq = SumSq }; }
 
         /// <summary>

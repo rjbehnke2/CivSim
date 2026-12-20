@@ -127,6 +127,21 @@ public static class Analyze
             var heirs = L.Where(l => l.Heir).ToList();
             if (heirs.Count > 0) Console.WriteLine($"  heirs' aggression z median {Q(heirs.Select(l => l.Aggression).OrderBy(x => x).ToArray(), .5):F1} vs non-heirs {Q(L.Where(l => !l.Heir).Select(l => l.Aggression).OrderBy(x => x).ToArray(), .5):F1}");
         }
+        Section("I. Cohort groups (M4)");
+        var G = worlds.SelectMany(r => r.Groups).ToList();
+        var F = G.Where(g => g.Kind == GroupKind.Faction).ToList();
+        Console.WriteLine($"  movements founded: {F.Count / settlementYears * 100:F2} per settlement per century; {F.Count / (double)Math.Max(1, L.Count):0%} of leaders founded or took one up"
+            + $" (takeovers {worlds.Sum(r => r.Takeovers)})");
+        if (F.Count > 0)
+        {
+            var peak = F.Select(f => (double)f.PeakSize).OrderBy(x => x).ToArray();
+            var life = F.Where(f => f.Dissolved).Select(f => (f.DissolvedSeason - f.FormedSeason) / 4.0).OrderBy(x => x).ToArray();
+            Console.WriteLine($"  movement peak size: median {Q(peak, .5):N0}, p90 {Q(peak, .9):N0}; lifetime (dissolved ones) median {Q(life, .5):F0} years, p90 {Q(life, .9):F0}");
+            Console.WriteLine($"  while a movement exists, it holds {worlds.Sum(r => r.FactionShareSum) / Math.Max(1, worlds.Sum(r => r.FactionShareSamples)):0.0%} of adults on average");
+            Console.WriteLine($"  riots led by a movement's leader: {worlds.Sum(r => r.FactionRiots) / (double)Math.Max(1, worlds.Sum(r => r.Riots)):0%}");
+        }
+        Console.WriteLine($"  statistical splits: {G.Count(g => g.Kind == GroupKind.Split)} ({G.Count(g => g.Kind == GroupKind.Split && g.Dissolved)} merged back)");
+        Console.WriteLine($"  cohorts per settlement: mean {worlds.Sum(r => r.CohortsSum) / Math.Max(1, worlds.Sum(r => r.CohortsSamples)):F1} (10 = no groups), max {worlds.Max(r => r.CohortsMax)}");
         return 0;
     }
 
@@ -164,7 +179,10 @@ public static class Analyze
     {
         public double PersonYears, Births, Deaths, BaseDeaths, FamineDeaths, PlagueDeaths, RaidDeaths, StartPop, EndPop, LowestPop;
         public double[] AgeShares;
-        public int WorstFamineYear, FaminesInBadYears, FaminesTotal, LivingAtEnd, Dynasties;
+        public int WorstFamineYear, FaminesInBadYears, FaminesTotal, LivingAtEnd, Dynasties, CohortsMax, CohortsSamples, FactionShareSamples;
+        public double CohortsSum, FactionShareSum;
+        public readonly List<CohortGroup> Groups = new List<CohortGroup>();
+        public int Takeovers, FactionRiots, Riots;
         public readonly List<EventResult> Events = new List<EventResult>();
         public readonly List<ClimateYear> ClimateYears = new List<ClimateYear>();
         public readonly List<SettlementResult> Settlements = new List<SettlementResult>();
@@ -206,7 +224,7 @@ public static class Analyze
                 foreach (var s in w.Settlements)
                 {
                     popNow[s.Id] = s.Population;
-                    for (int b = 0; b < s.Cohorts.Length; b++) baseDeaths += s.Cohorts[b].Count * (1 - Math.Pow(1 - p.MortalityAnnual[b], 0.25));
+                    for (int b = 0; b < s.BandCount; b++) baseDeaths += s.CountInBand(b) * (1 - Math.Pow(1 - p.MortalityAnnual[b], 0.25));
                 }
                 long worldBefore = w.Population;
                 Simulator.Step(w);
@@ -214,6 +232,16 @@ public static class Analyze
                 r.PersonYears += w.Population / 4.0;
                 r.BaseDeaths += baseDeaths;
                 r.LowestPop = Math.Min(r.LowestPop, w.Population);
+                if (q == 0)
+                    foreach (var s in w.Settlements)
+                    {
+                        int nc = 0; foreach (var list in s.Bands) nc += list.Count;
+                        r.CohortsMax = Math.Max(r.CohortsMax, nc); r.CohortsSum += nc; r.CohortsSamples++;
+                        long adults = 0, inFaction = 0;
+                        for (int b = p.AdultBandMin; b <= p.AdultBandMax; b++)
+                            foreach (var c in s.Bands[b]) { adults += c.Count; if (Simulator.IsFaction(w, c)) inFaction += c.Count; }
+                        if (inFaction > 0) { r.FactionShareSum += (double)inFaction / Math.Max(1, adults); r.FactionShareSamples++; }
+                    }
                 for (; seen < w.Chronicle.Count; seen++)
                 {
                     var e = w.Chronicle[seen];
@@ -273,7 +301,7 @@ public static class Analyze
         foreach (var ch in w.Characters)
         {
             var eff = ch.EffectiveAxes(w.Defs);
-            var c = w.Settlements[ch.CohortOrigin.Settlement - 1].Cohorts[ch.CohortOrigin.AgeBand];
+            var c = w.Settlements[ch.CohortOrigin.Settlement - 1].Main(ch.CohortOrigin.AgeBand);
             r.Leaders.Add(new LeaderResult
             {
                 Aggression = c.AxisZ(DefaultDefs.Aggression, eff[DefaultDefs.Aggression]),
@@ -287,10 +315,22 @@ public static class Analyze
             });
         }
         r.LivingAtEnd = w.LivingNotables;
+        r.Groups.AddRange(w.Groups.Values);
+        r.Takeovers = w.Characters.Count(c => c.Biography.Any(l => l.Contains("took up the movement")));
+        foreach (var e in w.Chronicle)
+            if (e.Type == WorldEventType.Riot && e.Season >= 0)
+            {
+                r.Riots++;
+                if (e.CharacterId >= 0 && w.CharacterById(e.CharacterId).FactionGroup >= 0)
+                {
+                    var g = w.Groups[w.CharacterById(e.CharacterId).FactionGroup];
+                    if (g.FormedSeason <= e.Season) r.FactionRiots++;
+                }
+            }
         r.Dynasties = w.Characters.Where(c => c.HouseId >= 0).GroupBy(c => (c.Settlement, c.HouseId)).Count(gr => gr.Count() >= 2);
         r.AgeShares = new double[p.AgeBandCount];
         long tot = w.Population;
-        foreach (var s in w.Settlements) for (int b = 0; b < r.AgeShares.Length; b++) r.AgeShares[b] += (double)s.Cohorts[b].Count / tot;
+        foreach (var s in w.Settlements) for (int b = 0; b < r.AgeShares.Length; b++) r.AgeShares[b] += (double)s.CountInBand(b) / tot;
         return r;
     }
 

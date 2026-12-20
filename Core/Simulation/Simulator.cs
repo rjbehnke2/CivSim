@@ -20,7 +20,36 @@ namespace CivSim.Core.Simulation
     /// </summary>
     public static class Simulator
     {
-        private const ulong StreamTag = 0x5EA5, WorldStreamTag = 0xC11A, CharacterStreamTag = 0xC4A2;
+        private const ulong StreamTag = 0x5EA5, WorldStreamTag = 0xC11A, CharacterStreamTag = 0xC4A2, GroupStreamTag = 0x6A0B;
+
+        /// <summary>Adult grievance, weighted by count and militancy: faction members count 1 + FactionMilitancy times.</summary>
+        public static double AdultGrievance(World w, Settlement s)
+        {
+            var p = w.Params;
+            double gw = 0, mw = 0;
+            for (int b = p.AdultBandMin; b <= p.AdultBandMax; b++)
+                foreach (var c in s.Bands[b])
+                {
+                    double m = c.Count * (IsFaction(w, c) ? 1 + p.FactionMilitancy : 1.0);
+                    gw += c.Grievance * m; mw += m;
+                }
+            return mw > 0 ? gw / mw : 0;
+        }
+
+        public static bool IsFaction(World w, Cohort c)
+        {
+            return c.Key.Group != 0 && w.Groups.TryGetValue(c.Key.Group, out var g) && g.Kind == GroupKind.Faction;
+        }
+
+        /// <summary>The cohort of a group in a band, created (empty, sharing the settlement's history) if missing.</summary>
+        public static Cohort GroupCohort(World w, Settlement s, int band, int group)
+        {
+            var c = s.Find(band, group);
+            if (c != null) return c;
+            c = new Cohort(w.Defs, s.Main(band).Key.WithGroup(group), s.History);
+            s.Bands[band].Add(c);
+            return c;
+        }
 
         public static void Step(World w)
         {
@@ -69,7 +98,7 @@ namespace CivSim.Core.Simulation
         public static double AnnualConsumption(Settlement s, SimParams p)
         {
             double c = 0;
-            for (int b = 0; b < s.Cohorts.Length; b++) c += s.Cohorts[b].Count * p.ConsumptionShare[b];
+            for (int b = 0; b < s.BandCount; b++) c += s.CountInBand(b) * p.ConsumptionShare[b];
             return c;
         }
 
@@ -78,7 +107,7 @@ namespace CivSim.Core.Simulation
             var p = w.Params;
             var d = w.Defs;
             int season = w.Season;
-            int nB = s.Cohorts.Length;
+            int nB = s.BandCount;
             long pop = s.Population;
             if (pop <= 0) return;
 
@@ -136,7 +165,7 @@ namespace CivSim.Core.Simulation
             if (World.SeasonOfYear(season) == p.HarvestSeason)
             {
                 double labor = 0;
-                for (int b = 0; b < nB; b++) labor += s.Cohorts[b].Count * p.LaborShare[b];
+                for (int b = 0; b < nB; b++) labor += s.CountInBand(b) * p.LaborShare[b];
                 double prod = p.BaseProductivity * (p.ProductivityFloor + p.ProductivityPerSkill * MeanSkill(s, DefaultDefs.Farming, p.LaborShare));
                 double vol = s.ClimateVolatility;
                 double climate = Math.Exp(vol * s.Climate - 0.5 * vol * vol);
@@ -178,69 +207,82 @@ namespace CivSim.Core.Simulation
             var hazard = new Hazard[nB];
             for (int b = 0; b < nB; b++)
             {
-                var c = s.Cohorts[b];
-                long n = c.Count;
                 double qBase = 1 - Math.Pow(1 - p.MortalityAnnual[b], 0.25);
                 double qHunger = hungerQ * p.HungerVulnerability[b];
                 double qPlague = plagueQ * p.PlagueVulnerability[b];
                 double qRaid = (b >= 1 && b <= p.AdultBandMax) ? raidQ : 0;
                 double q = Math.Min(0.9, qBase + qHunger + qPlague + qRaid);
                 hazard[b] = new Hazard { Base = qBase, Hunger = qHunger, Plague = qPlague, Raid = qRaid, Total = q };
-                long k = StochasticRound(n * q, rng);
-                if (k <= 0) continue;
-                c.Take(k, rng);
-                double extra = qHunger + qPlague + qRaid;
-                if (extra > 0)
+                foreach (var c in s.Bands[b])
                 {
-                    // Attribute the deaths above baseline to their causes, in proportion.
-                    double excess = k * extra / q;
-                    if (s.OpenFamine != null) s.OpenFamine.Deaths += (long)Math.Round(excess * qHunger / extra);
-                    if (plague != null) plague.Deaths += (long)Math.Round(excess * qPlague / extra);
-                    if (raid != null) raid.Deaths += (long)Math.Round(excess * qRaid / extra);
+                    long k = StochasticRound(c.Count * q, rng);
+                    if (k <= 0) continue;
+                    c.Take(k, rng);
+                    double extra = qHunger + qPlague + qRaid;
+                    if (extra > 0)
+                    {
+                        // Attribute the deaths above baseline to their causes, in proportion.
+                        double excess = k * extra / q;
+                        if (s.OpenFamine != null) s.OpenFamine.Deaths += (long)Math.Round(excess * qHunger / extra);
+                        if (plague != null) plague.Deaths += (long)Math.Round(excess * qPlague / extra);
+                        if (raid != null) raid.Deaths += (long)Math.Round(excess * qRaid / extra);
+                    }
                 }
             }
 
             // Births: newborns take the adults' personality distribution and trait frequencies, and childhood skills.
             double births = 0;
-            for (int b = 0; b < nB; b++) births += s.Cohorts[b].Count * p.FertilityAnnual[b] / 4.0;
+            for (int b = 0; b < nB; b++) births += s.CountInBand(b) * p.FertilityAnnual[b] / 4.0;
             births *= Math.Pow(sat, p.FertilityFoodPower);
             double preventive = (s.Prosperity - p.PreventiveLow) / (p.PreventiveHigh - p.PreventiveLow);
             births *= Math.Max(p.PreventiveMin, Math.Min(1.0, preventive));
             long nBorn = StochasticRound(births, rng);
-            if (nBorn > 0) s.Cohorts[0].Absorb(Newborns(s, d, p, nBorn, rng));
+            if (nBorn > 0) s.Main(0).Absorb(Newborns(s, d, p, nBorn, rng));
 
-            // Aging: 1/40 of each band moves up per season (uniform ages within a band), oldest first so nobody moves twice.
+            // Aging: 1/40 of each cohort moves up per season (uniform ages within a band), oldest first so nobody moves
+            // twice. A group's members move into the same group's cohort in the next band (created when needed).
             for (int b = nB - 2; b >= 0; b--)
             {
-                long k = StochasticRound(s.Cohorts[b].Count / (double)(AgeBands.Width * 4), rng);
-                if (k <= 0) continue;
-                var slice = s.Cohorts[b].Take(k, rng);
-                for (int sk = 0; sk < slice.Skills.Length; sk++) slice.Skills[sk].Shift(p.SkillGrowth[b + 1][sk], p.SkillGrowthVar[b + 1][sk]);
-                s.Cohorts[b + 1].Absorb(slice);
+                var list = s.Bands[b];
+                for (int ci = 0; ci < list.Count; ci++)
+                {
+                    var c = list[ci];
+                    long k = StochasticRound(c.Count / (double)(AgeBands.Width * 4), rng);
+                    if (k <= 0) continue;
+                    var slice = c.Take(k, rng);
+                    for (int sk = 0; sk < slice.Skills.Length; sk++) slice.Skills[sk].Shift(p.SkillGrowth[b + 1][sk], p.SkillGrowthVar[b + 1][sk]);
+                    GroupCohort(w, s, b + 1, c.Key.Group).Absorb(slice);
+                }
             }
 
             // ---- 4. Needs ----
             double insecurity = 1 - s.Safety;
             for (int b = 0; b < nB; b++)
             {
-                var c = s.Cohorts[b];
                 double gain = p.GrievanceAgeFactor[b] * (p.GrievanceFromHunger * hunger + p.GrievanceFromInsecurity * insecurity);
-                c.Grievance = Clamp01(c.Grievance + gain * (1 - c.Grievance) - p.GrievanceDecay * c.Grievance);
+                foreach (var c in s.Bands[b])
+                {
+                    double decay = p.GrievanceDecay * (IsFaction(w, c) ? p.FactionGrievanceDecay : 1.0);
+                    c.Grievance = Clamp01(c.Grievance + gain * (1 - c.Grievance) - decay * c.Grievance);
+                }
             }
             s.Safety += (1 - s.Safety) * p.SafetyRecovery;
 
+            // ---- 5. Notables, then cohort groups (factions, statistical splits, merges) ----
+            var crng = new Pcg32(SeedMix.Of(w.Seed, (ulong)s.Id, (ulong)(uint)season, CharacterStreamTag));
+            StepNotables(w, s, hazard, plague, raid, AdultGrievance(w, s), crng);
+            if (s.GroupIds.Count > 0 || s.Notables.Count > 0 || World.SeasonOfYear(season) == 0)
+                Groups.Step(w, s, new Pcg32(SeedMix.Of(w.Seed, (ulong)s.Id, (ulong)(uint)season, GroupStreamTag)));
+
+            // Adults for riots: temperament and the leader draw; the riot grievance g is weighted by militancy.
             double gSum = 0, agg = 0, pat = 0; long adults = 0;
             for (int b = p.AdultBandMin; b <= p.AdultBandMax; b++)
-            {
-                var c = s.Cohorts[b];
-                gSum += c.Grievance * c.Count; adults += c.Count;
-                agg += c.AxisMean(DefaultDefs.Aggression) * c.Count; pat += c.AxisMean(DefaultDefs.Patience) * c.Count;
-            }
-            double g = adults > 0 ? gSum / adults : 0;
-
-            // ---- 5. Notables ----
-            var crng = new Pcg32(SeedMix.Of(w.Seed, (ulong)s.Id, (ulong)(uint)season, CharacterStreamTag));
-            StepNotables(w, s, hazard, plague, raid, g, crng);
+                foreach (var c in s.Bands[b])
+                {
+                    gSum += c.Grievance * c.Count; adults += c.Count;
+                    agg += c.AxisMean(DefaultDefs.Aggression) * c.Count; pat += c.AxisMean(DefaultDefs.Patience) * c.Count;
+                }
+            double g = AdultGrievance(w, s);
 
             // ---- 6. Riots ----
             double uRiot = rng.NextDouble(), uLeader = rng.NextDouble();
@@ -270,7 +312,7 @@ namespace CivSim.Core.Simulation
             // An established leader leads the riot; no one new rises.
             if (lead != null && S >= p.LeaderMinStanding && season >= 0)
             {
-                foreach (var c in s.Cohorts) c.Grievance *= 1 - p.RiotRelief;
+                foreach (var c in s.AllCohorts) c.Grievance *= 1 - p.RiotRelief;
                 riot.CharacterId = lead.Id;
                 lead.RiotsLed++;
                 lead.Standing += p.StandingRiotBoost * (1 - lead.Standing);
@@ -284,14 +326,14 @@ namespace CivSim.Core.Simulation
             // Otherwise a new leader: from an adult cohort, weighted by count x grievance (before the riot vents it).
             Cohort from = null;
             double pick = uLeader * gSum, acc = 0;
-            for (int b = p.AdultBandMin; b <= p.AdultBandMax; b++)
-            {
-                var c = s.Cohorts[b];
-                acc += c.Grievance * c.Count;
-                if (c.Count > 0) from = c;
-                if (pick < acc && c.Count > 0) break;
-            }
-            foreach (var c in s.Cohorts) c.Grievance *= 1 - p.RiotRelief;
+            for (int b = p.AdultBandMin; b <= p.AdultBandMax && !(from != null && pick < acc); b++)
+                foreach (var c in s.Bands[b])
+                {
+                    acc += c.Grievance * c.Count;
+                    if (c.Count > 0) from = c;
+                    if (pick < acc && c.Count > 0) break;
+                }
+            foreach (var c in s.AllCohorts) c.Grievance *= 1 - p.RiotRelief;
 
             if (from == null || w.LivingNotables >= p.NotableBudget || season < 0) return; // no notables in prehistory
             // Lazy heirs: if the settlement remembers a house, the new leader may be its heir.
@@ -328,6 +370,8 @@ namespace CivSim.Core.Simulation
             promo.CharacterId = ch.Id;
             promo.Causes.Add(riot.Id);
             if (house != null) promo.Detail = "heir to house " + house.Id;
+            var taken = Groups.TakeOver(w, s, ch);
+            if (taken != null) promo.Detail = (promo.Detail != null ? promo.Detail + "; " : "") + "takes over the movement of character " + taken.FounderId;
             Suppress(w, s, ch, riot, crng);
         }
 
@@ -339,7 +383,7 @@ namespace CivSim.Core.Simulation
         private static void StepNotables(World w, Settlement s, Hazard[] hazard, WorldEvent plague, WorldEvent raid, double g, Pcg32 crng)
         {
             var p = w.Params;
-            int season = w.Season, nB = s.Cohorts.Length;
+            int season = w.Season, nB = s.BandCount;
             bool spring = World.SeasonOfYear(season) == 0;
             double push = Math.Max(0, (g - p.StandingGrievanceFloor) / (1 - p.StandingGrievanceFloor));
             for (int i = 0; i < s.Notables.Count; i++)
@@ -399,7 +443,7 @@ namespace CivSim.Core.Simulation
         {
             var p = w.Params;
             double u = crng.NextDouble(), uExec = crng.NextDouble(), uYears = crng.NextDouble();
-            var cohort = s.Cohorts[Band(ch, s.Cohorts.Length)];
+            var cohort = s.Main(Band(ch, s.BandCount));
             double aggZ = Math.Max(-3, Math.Min(3, cohort.AxisZ(DefaultDefs.Aggression, ch.EffectiveAxes(w.Defs)[DefaultDefs.Aggression])));
             double chance = Math.Min(0.95, p.SuppressionRate * (0.5 + ch.Standing) * Math.Exp(p.SuppressionAggression * aggZ));
             if (u >= chance) return;
@@ -413,10 +457,7 @@ namespace CivSim.Core.Simulation
                 Die(w, s, ch, ev, "executed aged " + ch.AgeYears);
                 // A martyr: the settlement's adults are angrier.
                 for (int b = p.AdultBandMin; b <= p.AdultBandMax; b++)
-                {
-                    var c = s.Cohorts[b];
-                    c.Grievance = Clamp01(c.Grievance + p.MartyrGrievance * (1 - c.Grievance));
-                }
+                    foreach (var c in s.Bands[b]) c.Grievance = Clamp01(c.Grievance + p.MartyrGrievance * (1 - c.Grievance));
             }
             else
             {
@@ -444,7 +485,7 @@ namespace CivSim.Core.Simulation
         /// <summary>Demotion (Q-D2): a faded leader rejoins their current age band with their current values (Q-D1).</summary>
         private static void Return(World w, Settlement s, Character ch)
         {
-            w.Promoter.Demote(s.Cohorts[Band(ch, s.Cohorts.Length)], ch);
+            w.Promoter.Demote(s.Main(Band(ch, s.BandCount)), ch);
             ch.Status = CharacterStatus.Returned;
             ch.EndSeason = w.Season;
             var ev = w.NewEvent(WorldEventType.Return, s, 0);
@@ -460,6 +501,8 @@ namespace CivSim.Core.Simulation
             var p = w.Params;
             s.Notables.Remove(ch);
             w.LivingNotables--;
+            var faction = Groups.LeadersFaction(w, ch);
+            if (faction != null) faction.LeaderId = -1; // the movement is leaderless; a later leader may take it over
             int id = ch.HouseId >= 0 ? ch.HouseId : ch.Id;
             ch.HouseId = id;
             var house = s.Houses.Find(x => x.Id == id);
@@ -480,13 +523,15 @@ namespace CivSim.Core.Simulation
             var pooled = new Stats.RunningStats[nA];
             for (int i = 0; i < nA; i++) pooled[i] = new Stats.RunningStats();
             var traits = new double[nT]; long parents = 0;
-            for (int b = 0; b < s.Cohorts.Length; b++)
+            for (int b = 0; b < s.BandCount; b++)
             {
                 if (p.FertilityAnnual[b] <= 0) continue;
-                var c = s.Cohorts[b];
-                for (int i = 0; i < nA; i++) pooled[i].Merge(c.Axes[i]);
-                for (int t = 0; t < nT; t++) traits[t] += c.TraitCounts[t];
-                parents += c.Count;
+                foreach (var c in s.Bands[b])
+                {
+                    for (int i = 0; i < nA; i++) pooled[i].Merge(c.Axes[i]);
+                    for (int t = 0; t < nT; t++) traits[t] += c.TraitCounts[t];
+                    parents += c.Count;
+                }
             }
             for (int i = 0; i < nA; i++)
                 slice.Axes[i] = Stats.RunningStats.FromMoments(n, pooled[i].Mean, pooled[i].StdDev);
@@ -504,11 +549,12 @@ namespace CivSim.Core.Simulation
         private static double MeanSkill(Settlement s, int skill, double[] weight)
         {
             double sum = 0, wsum = 0;
-            for (int b = 0; b < s.Cohorts.Length; b++)
-            {
-                double wt = s.Cohorts[b].Count * weight[b];
-                sum += wt * s.Cohorts[b].SkillMean(skill); wsum += wt;
-            }
+            for (int b = 0; b < s.BandCount; b++)
+                foreach (var c in s.Bands[b])
+                {
+                    double wt = c.Count * weight[b];
+                    sum += wt * c.SkillMean(skill); wsum += wt;
+                }
             return wsum > 0 ? sum / wsum : 0;
         }
 
@@ -533,6 +579,14 @@ namespace CivSim.Core.Simulation
     /// <summary>Promotion profiles for the loop's triggers.</summary>
     public static class Profiles
     {
+        /// <summary>A movement's followers: aggressive, impatient, somewhat ambitious (milder than the leader's profile).</summary>
+        public static PromotionProfile Follower(WorldDefs d)
+        {
+            var p = PromotionProfile.Zeros(d);
+            p.AxisWeights[DefaultDefs.Aggression] = 0.6; p.AxisWeights[DefaultDefs.Patience] = -0.4; p.AxisWeights[DefaultDefs.Ambition] = 0.2;
+            return p;
+        }
+
         /// <summary>Riot leader: ambitious, aggressive, impatient; defiant, not craven.</summary>
         public static PromotionProfile Rebel(WorldDefs d)
         {

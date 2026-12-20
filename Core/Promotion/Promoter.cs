@@ -204,7 +204,8 @@ namespace CivSim.Core.Promotion
             return chosen.ToArray();
         }
 
-        private double Score(Cohort cohort, Character ch, PromotionProfile profile)
+        /// <summary>A candidate's score against a profile: weighted cohort-relative z of effective axes and skills.</summary>
+        public double Score(Cohort cohort, Character ch, PromotionProfile profile)
         {
             if (profile == null) return 0.0;
             double score = 0.0;

@@ -62,6 +62,12 @@ public static class Program
         Run("Lifecycle: heir inheritance pulls toward the founder", Test_HeirInheritance);
         Run("Lifecycle: notables age, lead, get suppressed, die or fade back", Test_LoopLifecycle);
         Run("Lifecycle: heirs and houses", Test_LoopHeirs);
+        Run("Groups: carve and subtract are exact", Test_Carve);
+        Run("Groups: a tilted split takes the right people and conserves totals", Test_TakeTilted);
+        Run("Groups: 2-means splits an over-spread cohort, with hysteresis", Test_SplitTwoMeans);
+        Run("Groups: group operations conserve people and statistics", Test_GroupsConserve);
+        Run("Groups: movements form, age, lose members and dissolve", Test_LoopFactions);
+        Run("Groups: determinism and cross-runtime reference hash", Test_GroupsDeterminism);
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
         return _failures == 0 ? 0 : 1;
@@ -609,16 +615,16 @@ public static class Program
             p.HungerMortality = 0; p.PlagueRate = 0; p.RaidRate = 0; p.LandPerPerson = 50; p.BurnInYears = 0;
         });
         long pop0 = w.Population, band0 = 0, band2 = 0;
-        foreach (var s in w.Settlements) band0 += s.Cohorts[0].Count;
-        foreach (var s in w.Settlements) band2 += s.Cohorts[2].Count;
-        double farm2Before = w.Settlements[0].Cohorts[2].SkillMean(Farming);
+        foreach (var s in w.Settlements) band0 += s.CountInBand(0);
+        foreach (var s in w.Settlements) band2 += s.CountInBand(2);
+        double farm2Before = w.Settlements[0].Main(2).SkillMean(Farming);
         Simulator.Run(w, 40);
-        long after0 = 0; foreach (var s in w.Settlements) after0 += s.Cohorts[0].Count;
+        long after0 = 0; foreach (var s in w.Settlements) after0 += s.CountInBand(0);
         Check(w.Population == pop0, "population conserved (" + pop0 + " -> " + w.Population + ")");
         Near(after0 / (double)band0, Math.Pow(1 - 1 / 40.0, 40), 0.02, "band 0 drains at 1/40 per season");
         Check(w.Chronicle.Count == 0, "no events");
         // World generation builds band skills from the same growth table aging applies, so they stay put.
-        Near(w.Settlements[0].Cohorts[2].SkillMean(Farming), farm2Before, 0.05, "aging keeps band 2 farming skill stationary");
+        Near(w.Settlements[0].Main(2).SkillMean(Farming), farm2Before, 0.05, "aging keeps band 2 farming skill stationary");
     }
 
     static void Test_LoopStability()
@@ -943,5 +949,184 @@ public static class Program
         bool remembered = true;
         foreach (var s in w.Settlements) foreach (var h in s.Houses) if (w.Season - h.Season > 4 * w.Params.HouseMemoryYears) remembered = false;
         Check(remembered, "houses are forgotten after the memory window");
+    }
+
+    static double[] Totals(IEnumerable<Cohort> cs, int nT)
+    {
+        var l = new List<double>(); bool first = true;
+        foreach (var c in cs)
+        {
+            int j = 0;
+            void Add(double v) { if (first) l.Add(v); else l[j] += v; j++; }
+            Add(c.Count);
+            foreach (var a in c.Axes) { Add(a.Sum); Add(a.SumSq); }
+            foreach (var k in c.Skills) { Add(k.Sum); Add(k.SumSq); }
+            for (int t = 0; t < nT; t++) Add(c.TraitCounts[t]);
+            Add(c.Grievance * c.Count);
+            first = false;
+        }
+        return l.ToArray();
+    }
+
+    static bool SameTotals(double[] a, double[] b, double rel = 1e-9)
+    {
+        if (a.Length != b.Length) return false;
+        for (int i = 0; i < a.Length; i++) if (Math.Abs(a[i] - b[i]) > rel * Math.Max(1, Math.Abs(a[i]))) return false;
+        return true;
+    }
+
+    static void Test_Carve()
+    {
+        var a = RunningStats.FromMoments(1000, 2, 3); var b = RunningStats.FromMoments(300, -1, 0.5);
+        var m = a.Clone(); m.Merge(b); m.Subtract(b);
+        Near(m.Sum, a.Sum, 1e-9, "subtract undoes merge (sum)"); Near(m.SumSq, a.SumSq, 1e-6, "subtract undoes merge (sum of squares)");
+        Check(m.N == 1000, "subtract undoes merge (count)");
+        var d = Create();
+        var c = MakeCohort(d, 10_000); c.Grievance = 0.3;
+        var before = Totals(new[] { c }, d.Traits.Length);
+        var sl = c.Take(1000, new Pcg32(1)); sl.Grievance = 0.5;
+        // Put the slice back, then carve the same slice out with a different grievance: totals stay exact.
+        c.Absorb(sl);
+        var whole = Totals(new[] { c }, d.Traits.Length);
+        c.Carve(sl);
+        var tmp = new Cohort(d, c.Key.WithGroup(9)); tmp.Absorb(sl);
+        Check(SameTotals(Totals(new[] { c, tmp }, d.Traits.Length), whole), "carved rest + slice = the whole, grievance included");
+    }
+
+    static void Test_TakeTilted()
+    {
+        var d = Create();
+        var promoter = new Promoter(d, 3); var splitter = new Splitter(d, promoter);
+        var c = MakeCohort(d, 50_000); c.Grievance = 0.2;
+        var before = Totals(new[] { c }, d.Traits.Length);
+        double aggMean = c.AxisMean(Aggression), aggStd = c.AxisStd(Aggression);
+        var varBefore = new double[d.Axes.Length]; for (int i = 0; i < varBefore.Length; i++) varBefore[i] = c.AxisStd(i) * c.AxisStd(i);
+        var sl = splitter.TakeTilted(c, 3000, Profiles.Follower(d), 1.0, 400, 200, new Pcg32(5), 0.5);
+        var f = new Cohort(d, c.Key.WithGroup(1)); f.Absorb(sl);
+        Check(f.Count == 3000 && c.Count == 47_000, "sizes 3000 / 47000");
+        Check(SameTotals(Totals(new[] { c, f }, d.Traits.Length), before), "rest + slice = the original exactly (counts, sums, traits, grievance mass)");
+        Check(f.AxisMean(Aggression) > aggMean + 0.3 * aggStd, "followers are more aggressive (" + ((f.AxisMean(Aggression) - aggMean) / aggStd).ToString("F2") + " sd)");
+        Check(f.AxisMean(Patience) < c.AxisMean(Patience), "followers are less patient");
+        Check(Math.Abs(f.Grievance - 0.5) < 1e-12 && c.Grievance < 0.2, "followers carry the higher grievance; the rest's falls");
+        bool valid = true; for (int i = 0; i < varBefore.Length; i++) valid &= c.AxisStd(i) * c.AxisStd(i) >= Splitter.MinRestVariance * varBefore[i];
+        Check(valid, "the rest keeps a valid spread on every axis");
+        // A very high temperature is no tilt: an average slice.
+        var c2 = MakeCohort(d, 50_000);
+        var avg = splitter.TakeTilted(c2, 3000, Profiles.Follower(d), 1e9, 400, 200, new Pcg32(5), 0.2);
+        Near(avg.Axes[Aggression].Mean, c2.AxisMean(Aggression), 0.15 * aggStd, "no tilt: the slice is about average");
+    }
+
+    static void Test_SplitTwoMeans()
+    {
+        var d = Create();
+        var promoter = new Promoter(d, 4); var splitter = new Splitter(d, promoter);
+        var std = (double[])AxisStd.Clone(); std[Curiosity] = 2.0;
+        var c = Cohort.CreateSynthetic(d, new CohortKey(1, 3, 1, 1, 1), 20_000, AxisMean, std, TraitFreq, SkillMean, SkillStd);
+        var before = Totals(new[] { c }, d.Traits.Length);
+        var baseline = new double[d.Axes.Length]; for (int i = 0; i < baseline.Length; i++) baseline[i] = 1.0;
+        double parentStd = c.AxisStd(Curiosity), parentMean = c.AxisMean(Curiosity);
+        var sl = splitter.SplitTwoMeans(c, baseline, 400, 400, 500, new Pcg32(8), out int axis);
+        Check(sl != null && axis == Curiosity, "the over-spread axis (curiosity) triggers the split");
+        var hi = new Cohort(d, c.Key.WithGroup(1)); hi.Absorb(sl);
+        Check(SameTotals(Totals(new[] { c, hi }, d.Traits.Length), before), "halves add up to the original exactly");
+        Check(hi.AxisMean(Curiosity) > parentMean && c.AxisMean(Curiosity) < parentMean, "halves lie on opposite sides");
+        Check(hi.AxisStd(Curiosity) < 0.75 * parentStd && c.AxisStd(Curiosity) < 0.75 * parentStd, "each half is tighter (" + hi.AxisStd(Curiosity).ToString("F2") + ", " + c.AxisStd(Curiosity).ToString("F2") + " vs " + parentStd.ToString("F2") + ")");
+        var p = new SimParams();
+        Check(Groups.Distance(hi, c) > p.MergeDistance, "hysteresis: the halves are too far apart to re-merge (" + Groups.Distance(hi, c).ToString("F2") + ")");
+        Check(hi.AxisStd(Curiosity) / 1.0 < p.SplitStdRatio && c.AxisStd(Curiosity) / 1.0 < p.SplitStdRatio, "hysteresis: neither half triggers another split");
+        var small = Cohort.CreateSynthetic(d, new CohortKey(1, 3, 1, 1, 1), 800, AxisMean, std, TraitFreq, SkillMean, SkillStd);
+        Check(splitter.SplitTwoMeans(small, baseline, 400, 400, 500, new Pcg32(8), out _) == null && small.Count == 800, "no split when a half would be under the minimum size");
+    }
+
+    static void Test_GroupsConserve()
+    {
+        var w = ScarceWorld(81, p => { p.FactionStanding = 0.5; });
+        int checkedSteps = 0; bool ok = true;
+        for (int i = 0; i < 400; i++)
+        {
+            Simulator.Step(w);
+            foreach (var s in w.Settlements)
+            {
+                if (s.GroupIds.Count == 0 && s.Notables.Count == 0) continue;
+                var before = Totals(s.AllCohorts, w.Defs.Traits.Length);
+                Groups.Step(w, s, new Pcg32((ulong)(1000 + i)));
+                if (!SameTotals(Totals(s.AllCohorts, w.Defs.Traits.Length), before, 1e-8)) ok = false;
+                checkedSteps++;
+            }
+        }
+        Check(checkedSteps > 100 && ok, "found, recruit, attrition, merge and dissolve conserve people, statistics, traits and grievance (" + checkedSteps + " steps)");
+    }
+
+    static void Test_LoopFactions()
+    {
+        // MinCohortSize 1 so the few members who age out of the adult bands stay visible as their own cohort.
+        var w = ScarceWorld(91, p => { p.FactionStanding = 0.5; p.MinCohortSize = 1; });
+        bool mainFirst = true, noTiny = true; int samples = 0, aggressive = 0, oldBand = 0;
+        for (int i = 0; i < 1200; i++)
+        {
+            Simulator.Step(w);
+            foreach (var s in w.Settlements)
+                for (int b = 0; b < s.BandCount; b++)
+                {
+                    var list = s.Bands[b];
+                    if (list[0].Key.Group != 0) mainFirst = false;
+                    for (int ci = 1; ci < list.Count; ci++)
+                    {
+                        var c = list[ci];
+                        if (c.Count < w.Params.MinCohortSize) noTiny = false;
+                        if (!Simulator.IsFaction(w, c)) continue;
+                        if (b > w.Params.AdultBandMax) oldBand++;
+                        if (World.SeasonOfYear(w.Season) != 0 || b < w.Params.AdultBandMin || b > w.Params.AdultBandMax) continue;
+                        samples++;
+                        if (c.AxisMean(Aggression) > list[0].AxisMean(Aggression)) aggressive++;
+                    }
+                }
+        }
+        Check(mainFirst, "each band's first cohort is always the main cohort");
+        Check(noTiny, "no non-main cohort lingers below the minimum size after a step");
+        var F = new List<CohortGroup>(); foreach (var g in w.Groups.Values) if (g.Kind == GroupKind.Faction) F.Add(g);
+        Check(F.Count > 3, "movements form (" + F.Count + ")");
+        Check(samples > 20 && aggressive > 0.9 * samples, "faction cohorts are more aggressive than their band's main cohort (" + aggressive + "/" + samples + ")");
+        Check(oldBand > 0, "aging carries faction members into older bands");
+        bool dissolvedClean = true, leaderOk = true;
+        foreach (var g in F)
+        {
+            var s = w.Settlements[g.Settlement - 1];
+            if (g.Dissolved && (Groups.GroupSize(s, g.Id) != 0 || s.GroupIds.Contains(g.Id))) dissolvedClean = false;
+            if (g.LeaderId >= 0 && !g.Dissolved)
+            {
+                var l = w.CharacterById(g.LeaderId);
+                if (!l.Alive || l.FactionGroup != g.Id) leaderOk = false;
+            }
+        }
+        Check(dissolvedClean, "dissolved movements leave no members behind");
+        Check(leaderOk, "a live movement's leader is alive and points back to it (dead or faded leaders hand it on or leave it leaderless)");
+        int ends = 0, endsOk = 0;
+        var byId = new Dictionary<ulong, WorldEvent>(); foreach (var e in w.Chronicle) byId[e.Id] = e;
+        foreach (var e in w.Chronicle) if (e.Type == WorldEventType.FactionEnd) { ends++; if (e.Causes.Count == 1 && byId[e.Causes[0]].Type == WorldEventType.Faction) endsOk++; }
+        Check(ends > 0 && ends == endsOk, "every dissolution cites its movement's founding (" + endsOk + "/" + ends + ")");
+        bool noSplits = true; foreach (var g in w.Groups.Values) if (g.Kind == GroupKind.Split) noSplits = false;
+        Check(noSplits, "ordinary dynamics stay below the statistical split threshold");
+    }
+
+    /// <summary>Reference world for cross-runtime checks of movements and splits (the Unity smoke test mirrors it):
+    /// a scarce 10-settlement world, 100 years, movements at standing 0.5, and statistical splits forced on by a low
+    /// spread threshold.</summary>
+    public static World GroupsReferenceWorld()
+    {
+        var p = new SimParams { Settlements = 10, PopulationPerSettlement = 10_000, LandPerPerson = 0.6, PreventiveLow = 0.6, PreventiveHigh = 0.8,
+                                FactionStanding = 0.5, SplitStdRatio = 0.95, SplitCheckYears = 5 };
+        var w = World.Create(Create(), p, 11);
+        Simulator.Run(w, 400);
+        return w;
+    }
+
+    static void Test_GroupsDeterminism()
+    {
+        var a = GroupsReferenceWorld(); var b = GroupsReferenceWorld();
+        int factions = 0, splits = 0; foreach (var g in a.Groups.Values) { if (g.Kind == GroupKind.Faction) factions++; else splits++; }
+        Console.WriteLine("  groups reference world: " + factions + " movements, " + splits + " statistical splits, state hash " + a.StateHash().ToString("x16"));
+        Check(factions > 0 && splits > 0, "the reference world exercises both kinds of group");
+        Check(a.StateHash() == b.StateHash(), "same seed, same world, groups included");
     }
 }

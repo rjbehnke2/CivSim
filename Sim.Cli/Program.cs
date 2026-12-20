@@ -98,7 +98,7 @@ public static class Program
             var r = new YearStats { Year = w.Year, Population = w.Population, FoodSatisfaction = sat };
             double g = 0; long adults = 0;
             foreach (var s in w.Settlements)
-                for (int b = w.Params.AdultBandMin; b <= w.Params.AdultBandMax; b++) { g += s.Cohorts[b].Grievance * s.Cohorts[b].Count; adults += s.Cohorts[b].Count; }
+                for (int b = w.Params.AdultBandMin; b <= w.Params.AdultBandMax; b++) foreach (var c in s.Bands[b]) { g += c.Grievance * c.Count; adults += c.Count; }
             r.Grievance = adults > 0 ? g / adults : 0;
             for (; seen < w.Chronicle.Count; seen++)
             {
@@ -191,6 +191,11 @@ public static class Program
             + executed.Count + " executed, " + w.Characters.Count(c => c.Status == CharacterStatus.Returned) + " faded back, "
             + w.Characters.Count(c => c.Status == CharacterStatus.Active) + " active, " + w.Characters.Count(c => c.Status == CharacterStatus.Imprisoned) + " in prison;"
             + " riots led by an established leader: " + w.Characters.Sum(c => c.RiotsLed - 1));
+        var factions = w.Groups.Values.Where(gr => gr.Kind == GroupKind.Faction).ToList();
+        Console.WriteLine("Movements: " + factions.Count + " founded (" + factions.Count(f => !f.Dissolved) + " still active), "
+            + w.Characters.Count(c => c.Biography.Any(l => l.Contains("took up the movement"))) + " taken over by a new leader; peak size median "
+            + (factions.Count > 0 ? factions.Select(f => f.PeakSize).OrderBy(x => x).ElementAt(factions.Count / 2).ToString("N0") : "-")
+            + "; statistical splits: " + w.Groups.Values.Count(gr => gr.Kind == GroupKind.Split));
     }
 
     static int Batch(Dictionary<string, string> o)

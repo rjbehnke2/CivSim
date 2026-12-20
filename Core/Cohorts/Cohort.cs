@@ -124,6 +124,33 @@ namespace CivSim.Core.Cohorts
             for (int t = 0; t < TraitCounts.Length; t++) TraitCounts[t] += s.TraitCounts[t];
         }
 
+        /// <summary>Remove a sub-group whose statistics were estimated elsewhere (a tilted or clustered split): this
+        /// cohort keeps exactly the rest. Grievance stays count-weighted: the rest's grievance is solved so that the
+        /// mix of rest and slice equals the old value (clamped to 0..1).</summary>
+        public void Carve(PopulationSlice s)
+        {
+            long n = Count, k = s.Count;
+            if (k <= 0) return;
+            if (k > n) throw new InvalidOperationException("Slice is larger than the cohort.");
+            double g = Grievance;
+            for (int i = 0; i < Axes.Length; i++) Axes[i].Subtract(s.Axes[i]);
+            for (int i = 0; i < Skills.Length; i++) Skills[i].Subtract(s.Skills[i]);
+            for (int t = 0; t < TraitCounts.Length; t++) TraitCounts[t] -= s.TraitCounts[t];
+            if (Count == 0) { Array.Clear(TraitCounts, 0, TraitCounts.Length); return; }
+            double rest = (g * n - s.Grievance * k) / (n - k);
+            Grievance = rest < 0 ? 0 : (rest > 1 ? 1 : rest);
+        }
+
+        /// <summary>Take everyone (for merging this cohort into another).</summary>
+        public PopulationSlice TakeAll()
+        {
+            var s = new PopulationSlice { Axes = new RunningStats[Axes.Length], Skills = new RunningStats[Skills.Length], TraitCounts = (long[])TraitCounts.Clone(), Grievance = Grievance };
+            for (int i = 0; i < Axes.Length; i++) { s.Axes[i] = Axes[i].Clone(); Axes[i] = new RunningStats(); }
+            for (int i = 0; i < Skills.Length; i++) { s.Skills[i] = Skills[i].Clone(); Skills[i] = new RunningStats(); }
+            Array.Clear(TraitCounts, 0, TraitCounts.Length);
+            return s;
+        }
+
         private void Check(Character ch)
         {
             if (ch.BaseAxes.Length != Axes.Length || ch.SkillLevels.Length != Skills.Length)

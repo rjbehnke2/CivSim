@@ -173,6 +173,30 @@ namespace CivSim.Core.Simulation
         public double HeirChance = 0.35, Heritability = 0.4;
         public int HouseMemoryYears = 100;
 
+        // ---- Cohort groups (M4) ----
+        /// <summary>A leader with standing >= FactionStanding founds a faction: FactionShare of each adult band's main
+        /// cohort, drafted with the follower profile at FactionTemperature, grievance + FactionGrievanceBoost x (1 - g).
+        /// Each spring a leader still above FactionStanding recruits FactionRecruitShare more per band, up to
+        /// MaxFactionShare of the band.</summary>
+        public double FactionStanding = 0.55, FactionShare = 0.06, FactionRecruitShare = 0.02, MaxFactionShare = 0.3;
+        public double FactionTemperature = 1.0, FactionGrievanceBoost = 0.3;
+        /// <summary>Per season, members return to the main cohort at FactionAttrition x (1 - standing) with an active
+        /// leader, else FactionLeaderlessAttrition.</summary>
+        public double FactionAttrition = 0.04, FactionLeaderlessAttrition = 0.08;
+        /// <summary>Faction members count 1 + FactionMilitancy times in the riot grievance, and their grievance decays at
+        /// FactionGrievanceDecay x the normal rate.</summary>
+        public double FactionMilitancy = 1.0, FactionGrievanceDecay = 0.5;
+        /// <summary>Non-main cohorts below MinCohortSize merge into the main cohort; a faction below MinFactionSize in
+        /// total dissolves; statistical splits also merge back when within MergeDistance (largest axis-mean gap in pooled
+        /// std units). Each half of a statistical split needs at least MinSplitSize people.</summary>
+        public long MinCohortSize = 50, MinFactionSize = 100, MinSplitSize = 500;
+        public double MergeDistance = 0.25;
+        /// <summary>Statistical split (Q-D9): checked every SplitCheckYears; a cohort with at least 2 x MinSplitSize
+        /// people and an axis std above SplitStdRatio x InitialAxisStd splits by 2-means on SplitDraws drafts.
+        /// At most MaxCohortsPerBand cohorts per band.</summary>
+        public double SplitStdRatio = 1.5;
+        public int SplitCheckYears = 10, SplitDraws = 200, MaxCohortsPerBand = 4;
+
         /// <summary>History buffer shared by a settlement's cohorts. Must cover the formative windows of everyone alive.</summary>
         public int HistoryCapacity = 256;
 

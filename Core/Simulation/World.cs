@@ -29,6 +29,13 @@ namespace CivSim.Core.Simulation
         public int Season;
         public ulong NextEventId = 1;
         public int NextCharacterId = 1;
+        /// <summary>Cohort groups (factions, statistical splits) by id; ids start at 1 (0 = main cohorts).</summary>
+        public readonly Dictionary<int, CohortGroup> Groups = new Dictionary<int, CohortGroup>();
+        public int NextGroupId = 1;
+        public readonly Splitter Splitter;
+
+        /// <summary>Characters are stored in id order (ids start at 1).</summary>
+        public Character CharacterById(int id) { return Characters[id - 1]; }
         /// <summary>Notables alive (active or imprisoned); the notable budget counts these.</summary>
         public int LivingNotables;
 
@@ -36,6 +43,7 @@ namespace CivSim.Core.Simulation
         {
             Defs = defs; Params = p; Seed = seed;
             Promoter = new Promoter(defs, seed);
+            Splitter = new Splitter(defs, Promoter);
         }
 
         public int Year { get { return YearOf(Season); } }
@@ -108,7 +116,7 @@ namespace CivSim.Core.Simulation
                     ClimateState = rng.NextGaussian(),
                     RaidRate = p.RaidRate * (1 + p.RaidRateSpread * (2 * rng.NextDouble() - 1)),
                     History = new CohortHistory(p.HistoryCapacity),
-                    Cohorts = new Cohort[nB],
+                    Bands = new List<Cohort>[nB],
                 };
                 var axisMean = new double[nA];
                 for (int i = 0; i < nA; i++) axisMean[i] = p.CultureSpread * rng.NextGaussian();
@@ -120,7 +128,7 @@ namespace CivSim.Core.Simulation
                     for (int i = 0; i < nA; i++) c.Axes[i] = RunningStats.FromMoments(count, axisMean[i], p.InitialAxisStd[i]);
                     for (int k = 0; k < nS; k++) c.Skills[k] = RunningStats.FromMoments(count, skillMean[b][k], Math.Sqrt(skillVar[b][k]));
                     for (int t = 0; t < c.TraitCounts.Length; t++) c.TraitCounts[t] = (long)Math.Round(p.InitialTraitFreq[t] * count);
-                    s.Cohorts[b] = c;
+                    s.Bands[b] = new List<Cohort> { c };
                 }
                 s.Land = s.Population * p.LandPerPerson;
                 s.Climate = Simulator.MixClimate(w.GlobalClimate, s.ClimateState, p);
@@ -143,9 +151,10 @@ namespace CivSim.Core.Simulation
             {
                 h = Mix(h, Bits(s.FoodStores)); h = Mix(h, Bits(s.Safety)); h = Mix(h, Bits(s.ClimateState));
                 h = Mix(h, (ulong)s.History.Count); h = Mix(h, Bits(s.Climate)); h = Mix(h, (ulong)s.PendingOutbreaks.Count);
-                foreach (var c in s.Cohorts)
+                foreach (var c in s.AllCohorts)
                 {
                     h = Mix(h, (ulong)c.Count); h = Mix(h, Bits(c.Grievance));
+                    if (c.Key.Group != 0) { h = Mix(h, (ulong)c.Key.Group); h = Mix(h, (ulong)c.Key.AgeBand); }
                     foreach (var a in c.Axes) { h = Mix(h, Bits(a.Sum)); h = Mix(h, Bits(a.SumSq)); }
                     foreach (var k in c.Skills) { h = Mix(h, Bits(k.Sum)); h = Mix(h, Bits(k.SumSq)); }
                     foreach (var t in c.TraitCounts) h = Mix(h, (ulong)t);
@@ -155,7 +164,7 @@ namespace CivSim.Core.Simulation
             foreach (var ch in Characters)
             {
                 h = Mix(h, (ulong)ch.Id); h = Mix(h, (ulong)ch.Status); h = Mix(h, Bits(ch.Standing)); h = Mix(h, (ulong)ch.AgeYears);
-                h = Mix(h, (ulong)(uint)ch.HouseId);
+                h = Mix(h, (ulong)(uint)ch.HouseId); h = Mix(h, (ulong)(uint)ch.FactionGroup);
                 foreach (var v in ch.SkillLevels) h = Mix(h, Bits(v));
                 foreach (var v in ch.BaseAxes) h = Mix(h, Bits(v));
                 foreach (var t in ch.Traits) h = Mix(h, (ulong)t);

@@ -28,7 +28,7 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | Promotion sampling | **Implemented and tested** | Milestone 1 |
 | Demotion | **Implemented and tested** | M3: leaders fade back into their cohort with their current values (Q-D1, Q-D2) |
 | Character lifecycle | **Implemented and tested (first pass)** | M3: aging, death, standing, movements, suppression, lazy heirs and houses. Section 4.8 |
-| Cohort splitting and merging | Designed, not implemented | Event-driven and statistical splits |
+| Cohort splitting and merging | **Implemented and tested (first pass)** | M4: several cohorts per band (groups); movement factions (event-driven) and a statistical 2-means safety net; merging with hysteresis. Section 4.6 |
 | Formative history (backstories) | **Implemented and tested** | M2a. Event content is placeholder; the M2b loop records famines, plagues and raids |
 | Seasonal simulation loop | **Implemented and tested (first pass)** | M2b: demography, placeholder food + safety needs, grievance, riots, rebel leaders. Section 4.8 |
 | Economy / resources / settlements | Not designed in detail | |
@@ -76,6 +76,11 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D28 | **Demotion when standing stays below 0.15 for 5 years**, or death (Q-D2). The notable budget counts *living* notables | Leaders whose cause is alive stay notable; faded ones free their place. Median time as a notable is 15 years |
 | D29 | **Demotion folds in current values** (Q-D1) | Cohort statistics stay exactly consistent with the people in them; the character record stays, marked Returned |
 | D30 | **Lazy heirs** (Q-D8): an ended leader leaves a *house* in their settlement for 100 years; a new leader there is an heir with probability 0.35, pulled toward the house's last member: z = 0.4 z_ancestor + sqrt(1 − 0.4²) z_drawn | Dynasties without family trees. Heirs of heirs keep the house id, so houses can span generations. Explicit children wait for relationships |
+| D31 | **Several cohorts per age band**: `CohortKey` gains a `Group` (0 = the main cohort, always first in its band); a group's members age into the same group in the next band | Splits need somewhere to live; keeping the main cohort first keeps worlds without groups bit-identical (M1, M2a hashes unchanged) |
+| D32 | **Splits carve estimated sub-groups out exactly**: draft virtual people with the promotion code, estimate the sub-group's moments, pull them toward the parent per dimension only as far as needed for the rest to keep ≥ 25% of its variance, then subtract the statistics | Conserves people, sums, traits and grievance mass exactly while using the same sampler as promotion (D4). A whole-slice guard flattened splits whenever one noisy dimension failed, hence per dimension |
+| D33 | **Movement factions** (the first event-driven split): a leader at standing ≥ 0.55 founds a faction from 6% of each adult band, tilted toward a follower profile (aggressive, impatient) with grievance raised; it recruits 2% a year while the leader is strong, loses members as the leader weakens, goes leaderless when the leader dies or fades, and can be taken over by the settlement's next leader. Members count double in riot grievance and stay angry longer | Uses M3's movements; no ideas, migration or conquest exist yet to drive splits |
+| D34 | **Statistical split on excess spread** (Q-D9): every 10 years, a cohort of ≥ 1,000 whose axis std exceeds 1.5× baseline splits by 2-means on 200 drafts, standardized by the *baseline* std; halves need ≥ 500 people; at most 4 cohorts per band | Cohorts store only means and variances, so excess spread is the only visible sign of mixing. Standardizing by the cohort's own std hid the very axis that triggered the split |
+| D35 | **Merging and hysteresis**: non-main cohorts under 50 people merge into the main cohort; factions under 100 dissolve; split groups re-merge when their axis means are within 0.25 pooled std. A 2-means half of an over-spread axis is ~2.7 std from the other and well under the split ratio, so splits don't thrash | Q-D9's values, chosen by experiment; revisit when beliefs and migration mix populations |
 
 ---
 
@@ -107,7 +112,7 @@ Character
 ### 4.3 Cohort
 
 ```
-CohortKey = (settlement, age_band, occupation, culture, faith)
+CohortKey = (settlement, age_band, occupation, culture, faith, group)   # group: 0 = main cohort (M4)
 Cohort
   sufficient statistics: per-axis (n, sum, sumsq); per-skill (n, sum, sumsq); per-trait count
   collective state: needs satisfaction, grievance, wealth, literacy, beliefs, loyalty   [designed, not built]
@@ -162,12 +167,13 @@ Placeholder event content: famine (patience+, empathy−, hoarder ×2.5, farming
 
 Since M2b the seasonal loop records famines, plagues and raids (a sixth kind, `raid`: aggression+, patience−, brave/craven ×1.4, combat+, the raider band as other party). A settlement's cohorts share one history (D20), so aging between bands needs no copying. Splits (M4) must still carry history along. "Grievance toward the conqueror" exists only as backstory data until Q-D4 is settled.
 
-### 4.6 Cohort splitting and merging (designed, not built)
+### 4.6 Cohort splitting and merging (implemented, M4)
 
-- **Event-driven splits** (cheap, most cases): founding a new idea splits off a followers cohort; leading a migration splits off migrants; conquest or secession splits by polity loyalty.
-- **Statistical splits** (safety net): every N seasons, check divergence (belief prevalence near 50% with strong correlation, or axis variance far above baseline). If triggered, draw ~200 virtual individuals with the *same drafting code as promotion*, run 2-means clustering, create two child cohorts.
-- **Merging:** same key plus statistical distance below epsilon recombines by adding sufficient statistics.
-- Needs **hysteresis** (split threshold above merge threshold) and a **minimum cohort size** to prevent thrash.
+- **Structure:** a settlement's band holds a list of cohorts; the first is the main cohort (group 0), the others belong to *groups* (`World.Groups`: factions and statistical splits). A group spans bands: its members age into the same group's cohort in the next band. All loop flows (deaths, births, aging, grievance, labor, riots) run over every cohort.
+- **Splitting primitive** (`Splitter`): draft virtual people with the promotion sampler, estimate the sub-group's moments (weighted for a tilt, clustered for 2-means), guard per dimension so the rest stays valid, and carve the sub-group out exactly (`Cohort.Carve`). Grievance mass is conserved.
+- **Event-driven splits:** movement factions (D33). Later: founding an idea splits off followers, leading a migration splits off migrants, conquest or secession splits by loyalty.
+- **Statistical splits** (safety net, D34): excess spread on an axis triggers 2-means on drafts standardized by the baseline spread. With today's dynamics this never fires (populations don't mix); it is there for beliefs and migration.
+- **Merging** (D35): small cohorts merge into the main cohort, factions below their minimum dissolve, split groups re-merge when close. Hysteresis comes from the gap between the split and merge criteria.
 
 ### 4.7 Supporting entities (sketched)
 
@@ -188,7 +194,7 @@ Full design, with what M2b covers in **bold**:
 3. Ideas spread (contact, trade, conquest; charismatic characters boost transmission)
 4. Characters: update needs and mood, evaluate ambitions, act via a utility/goal system
 5. Polities resolve collective decisions
-6. **Promotion** (riot leaders) and **demotion** (faded leaders), plus the notables' lifecycle (M3)
+6. **Promotion** (riot leaders) and **demotion** (faded leaders), plus the notables' lifecycle (M3), then **cohort groups**: movements, merges and statistical splits (M4)
 7. **Chronicle records events with causes**
 
 What `Simulator.Step` does per settlement each season (all tunables in `SimParams`):
@@ -204,6 +210,7 @@ What `Simulator.Step` does per settlement each season (all tunables in `SimParam
 - **Aging:** 1/40 of each band moves up each season. Movers learn (or decline) skills per the growth table: their mean shifts and individual differences add variance.
 - **Grievance:** per cohort, 0-1. It rises with hunger and insecurity (weighted by age, highest for young adults) and decays 8% per season.
 - **Notables (M3):** each living notable faces their age band's death hazard (baseline, hunger, plague, raid; the death cites the famine, plague or raid), ages a year each spring (skills change by the growth table at each band), and updates *standing*: × (1 − 0.03) per season, plus 0.1 × max(0, (g − 0.25) / 0.75) × (1 − standing) with g the adult grievance. Prisoners only decay until release. Standing below 0.15 for 5 years → the leader returns to their current band's cohort with current values (D28, D29). A dead or returned leader leaves a house (D30). Own RNG stream per settlement per season.
+- **Cohort groups (M4):** after the notables, with their own RNG stream: leaders found or grow factions, members drift back (`FactionAttrition` × (1 − standing), or 8% a season when leaderless), small or close cohorts merge, dead groups dissolve, and every 10 years over-spread cohorts split (section 4.6). Riot grievance weights faction members double (D33).
 - **Riots:** when adult grievance passes 0.45 − 0.1 × S (S = the strongest active leader's standing), a per-season chance that rises with grievance, with the settlement's aggression-minus-patience temperament, and × (1 + S) (8-season cooldown). A riot lists the settlement's recent famines, plagues and raids as its causes and vents 40% of grievance. An active leader with S ≥ 0.2 leads it (+0.3 × (1 − S) standing). Otherwise a new **rebel leader** rises from an adult cohort weighted by count × grievance (rebel profile, temperature 1.2 since D26, with a leadership weight), possibly as an heir; the Promotion entry cites the riot. Either way the leader may then be **suppressed**: chance 0.2 × (0.5 + S) × exp(0.3 × aggression z); 35% executions (martyr: adult grievance + 0.15 × (1 − g)), else prison. Past the living-notable budget no one new rises (D27, D28).
 - **Determinism:** one RNG stream per settlement per season (`hash(seed, settlement, season)`) and one world stream per season (shared climate, pandemics), each with a fixed draw order; `World.StateHash()` hashes the full state.
 
@@ -447,6 +454,42 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
   - Leaders don't move between settlements, form groups, or do anything but lead riots.
   - Heirs are any adult with the house's tendencies (no age or kin checks), and drift toward extremes (Q-D12).
   - Personality and traits don't change during a notable's life; only skills and age do.
+
+### 6.10 M4: Cohort splitting and merging (complete, first pass)
+
+- Design answers: movement factions as the event-driven trigger; build the statistical split now. Decisions D31-D35.
+- New:
+  - `CohortKey.Group` (main cohorts hash as before)
+  - `Settlement.Bands` (lists) with `Main`, `Find`, `AllCohorts`, `CountInBand`; `Settlement.GroupIds`
+  - `CohortGroup`, `World.Groups`, `World.CharacterById`
+  - `RunningStats.Subtract`, `Cohort.Carve`/`TakeAll`
+  - `Splitter` (`TakeTilted`, `SplitTwoMeans`)
+  - `Groups` (`Step`, `Found`, `Recruit`, `TakeOver`, `MergeBack`, `StatisticalSplits`, `Distance`)
+  - `Profiles.Follower`
+  - events `Faction`, `FactionEnd`, `Split`, `Merge`
+  - `civsim run` prints a movements line, `people` shows founding and dissolution, and `analyze` has a groups section (I).
+- **Results** (`civsim analyze`, seeds 1-30): 13% of leaders found or take up a movement (0.07 per settlement per century; 12 takeovers). Peak size median 765 (p90 1,086), about 5% of a settlement's adults while it lasts. Lifetime median 10 years (p90 15). 6% of riots are led by a movement's leader. No statistical splits (spread never reaches 1.5× baseline). Other metrics unchanged: riots 0.67 per settlement per century, demography, and leader fates.
+- **Tuning found:**
+  - The first minimum cohort size (200) was larger than a faction's slice of one band in a 20,000-person settlement, so movements dissolved the moment they formed. Separate minimums for cohorts, factions and split halves fixed it.
+  - Sweep of founding standing 0.5-0.6 and recruitment 1-2%: the share of leaders with a movement ran 9-21% while riot rates barely moved. Chose 0.55 / 2%.
+- Example (seed 42): character 4 rises in year 41, founds a movement of 753 followers in year 42, leads another riot and is imprisoned; the movement dissolves while they are in prison.
+- **Reference hashes:** the 6.7 setup → `5b10b94a3f35529d` (was `f29352c24b1cd91a`). A new groups reference world (10 scarce settlements, seed 11, 100 years, movements at standing 0.5, splits forced on by a 0.95 threshold; 815 groups) → `e25ef693ad59f223`. Both are identical under Unity's Mono and .NET 10, and the smoke test asserts both. M1 and M2a hashes unchanged.
+- **Tests:** 339 checks (30 new).
+  - Subtract and carve are exact.
+  - A tilted split takes more aggressive, less patient, angrier people, conserves everything, and keeps the rest valid. No tilt gives an average slice.
+  - 2-means splits an over-spread axis into tighter halves on opposite sides, which neither re-merge nor re-split, and refuses splits below the minimum size.
+  - Group operations conserve people, statistics, traits and grievance over 400 seasons of a scarce world.
+  - In the loop:
+    - The main cohort stays first, and no cohort lingers under the minimum.
+    - Factions are more aggressive than their band's main cohort, and aging carries members into older bands.
+    - Dissolved movements leave nobody behind, and live movements point to a live leader.
+    - Dissolutions cite their founding, and ordinary dynamics never split.
+  - The groups reference world is deterministic.
+- **Limitations:**
+  - Factions are only riot amplifiers. They don't own resources, hold beliefs, migrate or spread between settlements (Q-D13).
+  - Newborns of faction members join the main cohort.
+  - Statistical splits are idle until populations mix.
+  - Drafting 200 people per band per recruitment is the main cost. It is fine at today's scale (~18 s for `analyze`).
 ---
 
 ## 7. Roadmap
@@ -457,7 +500,7 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - [x] **M2a:** Formative history (cohort event ring buffer, backstory generation, nudges before scoring)
 - [x] **M2b:** `Sim.Cli` headless runner plus first **seasonal loop** (cohort births/deaths/needs/grievance, no player input)
 - [x] **M3:** Demotion rules and character lifecycle (aging, death, descendants inherit tendencies)
-- [ ] **M4:** Cohort splitting and merging (event-driven first, statistical later)
+- [x] **M4:** Cohort splitting and merging (event-driven first, statistical later)
 - [ ] **M5:** Settlements, resources, and economy (cohort output model; output-equivalence test)
 
 ### Phase 2: Emergent systems (one at a time)
@@ -515,12 +558,13 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 - **Q-D4. Needs and mood.** Which needs exist (food, safety, status, belonging, meaning)? How does mood aggregate into cohort grievance? How should a character's formative backstory (e.g. a conquest by party X) turn into grievance?
 - ~~**Q-D11. What riot leaders do.**~~ Resolved: movements with standing, repeat riots, and suppression by an abstract authority (D27). Real goals and actions come with character AI; suppression moves to polities.
 - **Q-D12. Heir drift.** Heirs are selected as rebels on top of inheriting a rebel's personality, so houses drift toward extremes (heirs' median aggression z 1.8 vs 1.4; bounded near 2 with heritability 0.4). Keep, weaken (lower heritability or a milder heir profile), or let some heirs reject the family cause?
+- **Q-D13. Movements' reach.** Movements are local and rare (13% of leaders, ~5% of adults while they last) and only change riot odds. Should they spread between settlements, outlive leaders longer, or carry an idea once the ideas system exists?
 - **Q-D10. Formative event content.** The six event kinds and their nudge values are placeholders. Which events matter, and how strong should they be? (Tune with M2b batch runs.)
 - **Q-D5. Ideas representation.** How are beliefs stored per character and per cohort, and how does an idea mutate? This is the next major design problem.
 - **Q-D6. Technology.** Emergent from conditions or partially authored? How much content do we write by hand?
 - **Q-D7. Culture.** Is culture a first-class entity separate from faith? Does it carry its own correlation matrix and trait frequencies?
 - ~~**Q-D8. Family and inheritance.**~~ Resolved for now: lazy heirs and houses (D30). Explicit children wait for relationships.
-- **Q-D9. Split thresholds.** Concrete values for statistical-split triggers, hysteresis margin, and minimum cohort size (needs experimentation).
+- ~~**Q-D9. Split thresholds.**~~ First values chosen (D34, D35): min cohort 50, min faction 100, min split half 500, split at 1.5× baseline spread, merge within 0.25 pooled std, checks every 10 years, at most 4 cohorts per band. Retune once beliefs and migration exist.
 
 ### Production
 - **Q9. Platform and release target.** PC/Steam only, or also mobile/web?
@@ -564,3 +608,4 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-19 | Startup transient fixed: equilibrium start + 60-year burn-in (D22); IsOpen sentinel bug fixed; 272 checks; new loop reference hash `8cdedf23eaf658f5` (matches Mono) |
 | 2026-12-19 | Balance pass (6.8): `civsim analyze`; shared climate (D23), heavy-tailed plague and pandemics (D24), pre-modern demography (D25), rebel temperature 1.2 (D26); 285 checks; loop reference hash `004e2775f649bedd` (matches Mono) |
 | 2026-12-19 | M3 (6.9): character lifecycle: aging, death, standing, movements, suppression, demotion with current values, lazy heirs and houses (D27-D30); Q-D1, Q-D2, Q-D8, Q-D11 resolved, Q-D12 opened; 309 checks; loop reference hash `f29352c24b1cd91a` (matches Mono) |
+| 2026-12-19 | M4 (6.10): several cohorts per band, exact carve-out splits via the promotion sampler, movement factions, statistical 2-means split, merging with hysteresis (D31-D35); Q-D9 given first values, Q-D13 opened; 339 checks; loop hash `5b10b94a3f35529d` and groups hash `e25ef693ad59f223` (both match Mono) |
