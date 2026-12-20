@@ -4,6 +4,9 @@ using CivSim.Core.Definitions;
 
 namespace CivSim.Core.Characters
 {
+    /// <summary>Where a notable is in their life (M3). Returned = folded back into their cohort (demoted).</summary>
+    public enum CharacterStatus { Active, Imprisoned, Returned, Dead }
+
     /// <summary>A fully simulated individual. Cohort statistics are over BaseAxes; trait modifiers are layered on top.</summary>
     public sealed class Character
     {
@@ -12,6 +15,27 @@ namespace CivSim.Core.Characters
         public int AgeYears;
         public int BirthSeason;
         public CohortKey CohortOrigin;
+
+        // ---- Lifecycle (M3) ----
+        public int Settlement;
+        /// <summary>Season of promotion.</summary>
+        public int RoseSeason;
+        public CharacterStatus Status = CharacterStatus.Active;
+        /// <summary>0..1: the following a leader commands. Grows with grievance and riots led, decays when things are quiet.</summary>
+        public double Standing, PeakStanding;
+        /// <summary>Consecutive seasons with standing below the fade threshold.</summary>
+        public int QuietSeasons;
+        public int RiotsLed;
+        /// <summary>Season an imprisoned character is released.</summary>
+        public int ReleaseSeason;
+        /// <summary>Season of death or return; meaningful once Status is Dead or Returned.</summary>
+        public int EndSeason;
+        /// <summary>Dynasty: the house this character belongs to (the founding character's id), or -1.</summary>
+        public int HouseId = -1;
+        /// <summary>The house member this character is heir to, or -1.</summary>
+        public int HeirOf = -1;
+
+        public bool Alive { get { return Status == CharacterStatus.Active || Status == CharacterStatus.Imprisoned; } }
 
         public double[] BaseAxes;
         public int[] Traits;          // sorted trait indices

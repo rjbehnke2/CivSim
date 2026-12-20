@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace CivSim.Core.Simulation
 {
-    public enum WorldEventType { Famine, Plague, Raid, Riot, Promotion, Pandemic }
+    public enum WorldEventType { Famine, Plague, Raid, Riot, Promotion, Pandemic, Suppression, Death, Return }
 
     /// <summary>
     /// A chronicle entry (DESIGN 4.7). Settlement 0 means the whole world (pandemics). Causes link to earlier entries: "why did this happen".
@@ -21,17 +21,20 @@ namespace CivSim.Core.Simulation
         public double Severity;
         /// <summary>Raider band for raids; -1 otherwise.</summary>
         public int OtherParty = -1;
-        /// <summary>The promoted character for Promotion events; -1 otherwise.</summary>
+        /// <summary>The character involved (promoted, leading a riot, suppressed, dead, returned); -1 otherwise.</summary>
         public int CharacterId = -1;
         public long Deaths;
         public List<ulong> Causes = new List<ulong>();
+        /// <summary>Short text for character events (e.g. "executed", "imprisoned 7 years", "aged 61").</summary>
+        public string Detail;
 
         public override string ToString()
         {
             string when = "Y" + World.YearOf(Season) + "S" + World.SeasonOfYear(Season);
             string s = when + " #" + Id + " " + Type + (Settlement > 0 ? " in settlement " + Settlement : " (world)");
             if (Type == WorldEventType.Famine) s += IsOpen ? " (ongoing)" : " (" + (EndSeason - Season + 1) + " seasons)";
-            if (Type != WorldEventType.Promotion) s += ", severity " + Severity.ToString("F2");
+            if (Type != WorldEventType.Promotion && Type != WorldEventType.Death && Type != WorldEventType.Return) s += ", severity " + Severity.ToString("F2");
+            if (Detail != null) s += ", " + Detail;
             if (OtherParty >= 0) s += ", by raider band " + OtherParty;
             if (CharacterId >= 0) s += ", character " + CharacterId;
             if (Deaths > 0) s += ", " + Deaths + " dead";

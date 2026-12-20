@@ -48,14 +48,29 @@ namespace CivSim.Core.Promotion
             for (int k = 0; k < w.Length; k++) { acc += w[k]; if (r < acc) { pick = k; break; } }
 
             var chosen = drafts[pick];
+            if (req.InheritAxes != null) Inherit(cohort, chosen, req.InheritAxes, req.Heritability);
             WriteFormativeBiography(chosen, req.Profile, temp, rng);
             chosen.Biography.Add("Season " + req.Season + ": rose from " + cohort.Key + " (cause event " + req.CauseEventId + ").");
             cohort.Remove(chosen);
             return chosen;
         }
 
-        /// <summary>Demotion: return a character to the statistical population.</summary>
+        /// <summary>Demotion: return a character to the statistical population, with their current values (Q-D1).</summary>
         public void Demote(Cohort cohort, Character ch) { cohort.Add(ch); }
+
+        /// <summary>Pull a drawn person's base axes toward an ancestor's, in cohort-relative z. Keeps unit variance when
+        /// both z-scores are standard: Var = h^2 + (1 - h^2). The ancestor's z is clamped to +-4.</summary>
+        private static void Inherit(Cohort cohort, Character ch, double[] ancestor, double h)
+        {
+            h = Math.Max(0, Math.Min(1, h));
+            double rest = Math.Sqrt(1 - h * h);
+            for (int i = 0; i < ch.BaseAxes.Length; i++)
+            {
+                double zf = Math.Max(-4, Math.Min(4, cohort.AxisZ(i, ancestor[i])));
+                double zh = cohort.AxisZ(i, ch.BaseAxes[i]);
+                ch.BaseAxes[i] = cohort.AxisMean(i) + cohort.AxisStd(i) * (h * zf + rest * zh);
+            }
+        }
 
         /// <summary>Draw one complete, internally coherent person from the cohort. Public so tests and the
         /// future split-detection code can reuse the exact same sampler.</summary>

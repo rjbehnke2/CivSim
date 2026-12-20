@@ -1,4 +1,5 @@
 using System;
+using CivSim.Core.Characters;
 using CivSim.Core.Cohorts;
 using CivSim.Core.Definitions;
 using CivSim.Core.Promotion;
@@ -12,12 +13,14 @@ namespace CivSim.Core.Simulation
     ///   2. food: harvest (once a year), consumption, spoilage, famine episodes
     ///   3. demography: deaths (baseline, hunger, plague, raid), births, aging between bands
     ///   4. needs: safety recovery, cohort grievance from hunger and insecurity
-    ///   5. riots, and a rebel leader promoted from the angriest adult cohort
-    /// Settlements are independent and stepped in list order, each with its own RNG stream per season.
+    ///   5. notables (M3): aging, death, standing, release from prison, fading back into the cohort
+    ///   6. riots, led by an active leader or a newly promoted one (possibly an heir), and suppression
+    /// Settlements are independent and stepped in list order, each with its own RNG streams per season
+    /// (one for the population, one for notables).
     /// </summary>
     public static class Simulator
     {
-        private const ulong StreamTag = 0x5EA5, WorldStreamTag = 0xC11A;
+        private const ulong StreamTag = 0x5EA5, WorldStreamTag = 0xC11A, CharacterStreamTag = 0xC4A2;
 
         public static void Step(World w)
         {
@@ -172,6 +175,7 @@ namespace CivSim.Core.Simulation
             double hungerQ = p.HungerMortality * Math.Pow(hunger, p.HungerMortalityPower);
             double plagueQ = plague != null ? p.PlagueMortality * plague.Severity : 0;
             double raidQ = raid != null ? p.RaidDeathRate * raid.Severity : 0;
+            var hazard = new Hazard[nB];
             for (int b = 0; b < nB; b++)
             {
                 var c = s.Cohorts[b];
@@ -181,6 +185,7 @@ namespace CivSim.Core.Simulation
                 double qPlague = plagueQ * p.PlagueVulnerability[b];
                 double qRaid = (b >= 1 && b <= p.AdultBandMax) ? raidQ : 0;
                 double q = Math.Min(0.9, qBase + qHunger + qPlague + qRaid);
+                hazard[b] = new Hazard { Base = qBase, Hunger = qHunger, Plague = qPlague, Raid = qRaid, Total = q };
                 long k = StochasticRound(n * q, rng);
                 if (k <= 0) continue;
                 c.Take(k, rng);
@@ -224,9 +229,6 @@ namespace CivSim.Core.Simulation
             }
             s.Safety += (1 - s.Safety) * p.SafetyRecovery;
 
-            // ---- 5. Riots ----
-            double uRiot = rng.NextDouble(), uLeader = rng.NextDouble();
-            if (season - s.LastRiotSeason < p.RiotCooldownSeasons) return;
             double gSum = 0, agg = 0, pat = 0; long adults = 0;
             for (int b = p.AdultBandMin; b <= p.AdultBandMax; b++)
             {
@@ -234,11 +236,24 @@ namespace CivSim.Core.Simulation
                 gSum += c.Grievance * c.Count; adults += c.Count;
                 agg += c.AxisMean(DefaultDefs.Aggression) * c.Count; pat += c.AxisMean(DefaultDefs.Patience) * c.Count;
             }
+            double g = adults > 0 ? gSum / adults : 0;
+
+            // ---- 5. Notables ----
+            var crng = new Pcg32(SeedMix.Of(w.Seed, (ulong)s.Id, (ulong)(uint)season, CharacterStreamTag));
+            StepNotables(w, s, hazard, plague, raid, g, crng);
+
+            // ---- 6. Riots ----
+            double uRiot = rng.NextDouble(), uLeader = rng.NextDouble();
+            if (season - s.LastRiotSeason < p.RiotCooldownSeasons) return;
             if (adults <= 0) return;
-            double g = gSum / adults;
-            if (g <= p.RiotThreshold) return;
+            Character lead = null;
+            foreach (var n in s.Notables)
+                if (n.Status == CharacterStatus.Active && (lead == null || n.Standing > lead.Standing)) lead = n;
+            double S = lead != null ? lead.Standing : 0;
+            double threshold = p.RiotThreshold - p.LeaderThresholdDrop * S;
+            if (g <= threshold) return;
             double temperament = Math.Exp(p.RiotTemperament * (agg - pat) / adults);
-            double riotChance = Math.Min(1.0, p.RiotRate * (g - p.RiotThreshold) / (1 - p.RiotThreshold) * temperament);
+            double riotChance = Math.Min(1.0, p.RiotRate * (g - threshold) / (1 - threshold) * temperament * (1 + p.LeaderRiotBoost * S));
             if (uRiot >= riotChance) return;
 
             var riot = w.NewEvent(WorldEventType.Riot, s, g);
@@ -250,8 +265,23 @@ namespace CivSim.Core.Simulation
             }
             Remember(s, riot, p);
             s.LastRiotSeason = season;
+            double uHeir = crng.NextDouble(), uHouse = crng.NextDouble();
 
-            // Leader: from an adult cohort, weighted by count x grievance (before the riot vents it).
+            // An established leader leads the riot; no one new rises.
+            if (lead != null && S >= p.LeaderMinStanding && season >= 0)
+            {
+                foreach (var c in s.Cohorts) c.Grievance *= 1 - p.RiotRelief;
+                riot.CharacterId = lead.Id;
+                lead.RiotsLed++;
+                lead.Standing += p.StandingRiotBoost * (1 - lead.Standing);
+                lead.PeakStanding = Math.Max(lead.PeakStanding, lead.Standing);
+                lead.QuietSeasons = 0;
+                lead.Biography.Add("Season " + season + ": led another riot in settlement " + s.Id + " (event " + riot.Id + ").");
+                Suppress(w, s, lead, riot, crng);
+                return;
+            }
+
+            // Otherwise a new leader: from an adult cohort, weighted by count x grievance (before the riot vents it).
             Cohort from = null;
             double pick = uLeader * gSum, acc = 0;
             for (int b = p.AdultBandMin; b <= p.AdultBandMax; b++)
@@ -263,18 +293,183 @@ namespace CivSim.Core.Simulation
             }
             foreach (var c in s.Cohorts) c.Grievance *= 1 - p.RiotRelief;
 
-            if (from == null || w.Characters.Count >= p.NotableBudget || season < 0) return; // no notables in prehistory
+            if (from == null || w.LivingNotables >= p.NotableBudget || season < 0) return; // no notables in prehistory
+            // Lazy heirs: if the settlement remembers a house, the new leader may be its heir.
+            House house = null;
+            if (s.Houses.Count > 0 && uHeir < p.HeirChance)
+            {
+                double tot = 0;
+                foreach (var hh in s.Houses) tot += hh.PeakStanding + 1e-9;
+                double pickH = uHouse * tot, accH = 0;
+                foreach (var hh in s.Houses) { accH += hh.PeakStanding + 1e-9; house = hh; if (pickH < accH) break; }
+            }
             var req = new PromotionRequest
             {
                 CohortKey = from.Key, CauseEventId = riot.Id, Season = season, CharacterId = w.NextCharacterId++,
                 Temperature = p.RebelTemperature, Candidates = p.RebelCandidates, Profile = Profiles.Rebel(d),
+                InheritAxes = house != null ? house.BaseAxes : null, Heritability = p.Heritability,
             };
             var ch = w.Promoter.Promote(from, req);
+            ch.Settlement = s.Id;
+            ch.RoseSeason = season;
+            ch.Standing = ch.PeakStanding = p.LeaderInitialStanding;
+            ch.RiotsLed = 1;
+            if (house != null)
+            {
+                ch.HouseId = house.Id; ch.HeirOf = house.LastMember;
+                ch.Biography.Add("Heir to the house of character " + house.Id + (house.LastMember != house.Id ? " (after character " + house.LastMember + ")" : "") + ".");
+            }
             ch.Biography.Add("Season " + season + ": led a riot in settlement " + s.Id + " (event " + riot.Id + ").");
             w.Characters.Add(ch);
+            s.Notables.Add(ch);
+            w.LivingNotables++;
+            riot.CharacterId = ch.Id;
             var promo = w.NewEvent(WorldEventType.Promotion, s, 0);
             promo.CharacterId = ch.Id;
             promo.Causes.Add(riot.Id);
+            if (house != null) promo.Detail = "heir to house " + house.Id;
+            Suppress(w, s, ch, riot, crng);
+        }
+
+        /// <summary>A notable's mortality hazard this season, by cause.</summary>
+        private struct Hazard { public double Base, Hunger, Plague, Raid, Total; }
+
+        /// <summary>Notables living here: death (same hazards as their age band), aging and skills (each spring), prison
+        /// release, standing, and fading back into the cohort. Fixed draw order: two draws per notable, in promotion order.</summary>
+        private static void StepNotables(World w, Settlement s, Hazard[] hazard, WorldEvent plague, WorldEvent raid, double g, Pcg32 crng)
+        {
+            var p = w.Params;
+            int season = w.Season, nB = s.Cohorts.Length;
+            bool spring = World.SeasonOfYear(season) == 0;
+            double push = Math.Max(0, (g - p.StandingGrievanceFloor) / (1 - p.StandingGrievanceFloor));
+            for (int i = 0; i < s.Notables.Count; i++)
+            {
+                var ch = s.Notables[i];
+                double uDeath = crng.NextDouble(), uCause = crng.NextDouble();
+                var hz = hazard[Band(ch, nB)];
+                if (uDeath < hz.Total)
+                {
+                    // Cause in proportion to the hazard terms.
+                    double x = uCause * (hz.Base + hz.Hunger + hz.Plague + hz.Raid);
+                    WorldEvent cause = null; string how = "died aged " + ch.AgeYears;
+                    if (x >= hz.Base)
+                    {
+                        x -= hz.Base;
+                        if (x < hz.Hunger) { cause = s.OpenFamine; how = "died of hunger aged " + ch.AgeYears; }
+                        else if (x < hz.Hunger + hz.Plague) { cause = plague; how = "died of plague aged " + ch.AgeYears; }
+                        else { cause = raid; how = "killed in a raid aged " + ch.AgeYears; }
+                        if (cause != null) cause.Deaths++;
+                    }
+                    Die(w, s, ch, cause, how);
+                    i--;
+                    continue;
+                }
+                if (spring)
+                {
+                    int before = Band(ch, nB);
+                    ch.AgeYears++;
+                    int after = Band(ch, nB);
+                    if (after != before)
+                        for (int k = 0; k < ch.SkillLevels.Length; k++)
+                            ch.SkillLevels[k] = Math.Max(0, Math.Min(w.Defs.SkillMax, ch.SkillLevels[k] + p.SkillGrowth[after][k]));
+                }
+                if (ch.Status == CharacterStatus.Imprisoned)
+                {
+                    ch.Standing *= 1 - p.StandingDecay;
+                    if (season < ch.ReleaseSeason) continue;
+                    ch.Status = CharacterStatus.Active;
+                    ch.QuietSeasons = 0;
+                    ch.Biography.Add("Season " + season + ": released from prison.");
+                }
+                ch.Standing = ch.Standing * (1 - p.StandingDecay) + p.StandingGain * push * (1 - ch.Standing);
+                ch.PeakStanding = Math.Max(ch.PeakStanding, ch.Standing);
+                ch.QuietSeasons = ch.Standing < p.DemoteStanding ? ch.QuietSeasons + 1 : 0;
+                if (ch.QuietSeasons >= 4 * p.DemoteQuietYears)
+                {
+                    Return(w, s, ch);
+                    i--;
+                }
+            }
+        }
+
+        private static int Band(Character ch, int nB) { return Math.Max(0, Math.Min(nB - 1, ch.AgeYears / AgeBands.Width)); }
+
+        /// <summary>After a riot: the authorities may suppress its leader (execution or prison).</summary>
+        private static void Suppress(World w, Settlement s, Character ch, WorldEvent riot, Pcg32 crng)
+        {
+            var p = w.Params;
+            double u = crng.NextDouble(), uExec = crng.NextDouble(), uYears = crng.NextDouble();
+            var cohort = s.Cohorts[Band(ch, s.Cohorts.Length)];
+            double aggZ = Math.Max(-3, Math.Min(3, cohort.AxisZ(DefaultDefs.Aggression, ch.EffectiveAxes(w.Defs)[DefaultDefs.Aggression])));
+            double chance = Math.Min(0.95, p.SuppressionRate * (0.5 + ch.Standing) * Math.Exp(p.SuppressionAggression * aggZ));
+            if (u >= chance) return;
+            var ev = w.NewEvent(WorldEventType.Suppression, s, ch.Standing);
+            ev.CharacterId = ch.Id;
+            ev.Causes.Add(riot.Id);
+            Remember(s, ev, p);
+            if (uExec < p.ExecutionShare)
+            {
+                ev.Detail = "executed";
+                Die(w, s, ch, ev, "executed aged " + ch.AgeYears);
+                // A martyr: the settlement's adults are angrier.
+                for (int b = p.AdultBandMin; b <= p.AdultBandMax; b++)
+                {
+                    var c = s.Cohorts[b];
+                    c.Grievance = Clamp01(c.Grievance + p.MartyrGrievance * (1 - c.Grievance));
+                }
+            }
+            else
+            {
+                int years = p.PrisonYearsMin + (int)Math.Floor(uYears * (p.PrisonYearsMax - p.PrisonYearsMin + 1));
+                years = Math.Min(years, p.PrisonYearsMax);
+                ch.Status = CharacterStatus.Imprisoned;
+                ch.ReleaseSeason = w.Season + 4 * years;
+                ev.Detail = "imprisoned " + years + " years";
+                ch.Biography.Add("Season " + w.Season + ": imprisoned for " + years + " years (event " + ev.Id + ").");
+            }
+        }
+
+        private static void Die(World w, Settlement s, Character ch, WorldEvent cause, string how)
+        {
+            ch.Status = CharacterStatus.Dead;
+            ch.EndSeason = w.Season;
+            var ev = w.NewEvent(WorldEventType.Death, s, 0);
+            ev.CharacterId = ch.Id;
+            ev.Detail = how;
+            if (cause != null) ev.Causes.Add(cause.Id);
+            ch.Biography.Add("Season " + w.Season + ": " + how + " (event " + ev.Id + ").");
+            End(w, s, ch);
+        }
+
+        /// <summary>Demotion (Q-D2): a faded leader rejoins their current age band with their current values (Q-D1).</summary>
+        private static void Return(World w, Settlement s, Character ch)
+        {
+            w.Promoter.Demote(s.Cohorts[Band(ch, s.Cohorts.Length)], ch);
+            ch.Status = CharacterStatus.Returned;
+            ch.EndSeason = w.Season;
+            var ev = w.NewEvent(WorldEventType.Return, s, 0);
+            ev.CharacterId = ch.Id;
+            ev.Detail = "faded back into the population aged " + ch.AgeYears;
+            ch.Biography.Add("Season " + w.Season + ": " + ev.Detail + " (event " + ev.Id + ").");
+            End(w, s, ch);
+        }
+
+        /// <summary>A leader's story ends: off the living list, and their house is remembered for later heirs.</summary>
+        private static void End(World w, Settlement s, Character ch)
+        {
+            var p = w.Params;
+            s.Notables.Remove(ch);
+            w.LivingNotables--;
+            int id = ch.HouseId >= 0 ? ch.HouseId : ch.Id;
+            ch.HouseId = id;
+            var house = s.Houses.Find(x => x.Id == id);
+            if (house == null) { house = new House { Id = id }; s.Houses.Add(house); }
+            else { s.Houses.Remove(house); s.Houses.Add(house); }
+            house.LastMember = ch.Id;
+            house.Season = w.Season;
+            house.BaseAxes = (double[])ch.BaseAxes.Clone();
+            house.PeakStanding = Math.Max(house.PeakStanding, ch.PeakStanding);
+            s.Houses.RemoveAll(x => w.Season - x.Season > 4 * p.HouseMemoryYears);
         }
 
         private static PopulationSlice Newborns(Settlement s, WorldDefs d, SimParams p, long n, Pcg32 rng)

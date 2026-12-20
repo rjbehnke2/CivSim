@@ -26,7 +26,8 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | Concept and scope | Done | Section 1 |
 | Character and cohort data model | Designed; core fields implemented | Needs, mood, ambitions, roles, relationships, beliefs not yet in code |
 | Promotion sampling | **Implemented and tested** | Milestone 1 |
-| Demotion | Basic (add stats back) | Open question on character changes since promotion (Q-D1) |
+| Demotion | **Implemented and tested** | M3: leaders fade back into their cohort with their current values (Q-D1, Q-D2) |
+| Character lifecycle | **Implemented and tested (first pass)** | M3: aging, death, standing, movements, suppression, lazy heirs and houses. Section 4.8 |
 | Cohort splitting and merging | Designed, not implemented | Event-driven and statistical splits |
 | Formative history (backstories) | **Implemented and tested** | M2a. Event content is placeholder; the M2b loop records famines, plagues and raids |
 | Seasonal simulation loop | **Implemented and tested (first pass)** | M2b: demography, placeholder food + safety needs, grievance, riots, rebel leaders. Section 4.8 |
@@ -71,6 +72,10 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D24 | **Heavy-tailed plague** (Pareto severity, index 1.6, capped at 1) plus rare **pandemics** (world event, ~1 per 240 years per world, reaching ~75% of settlements within a year) | Before, the worst plague in 9,000 world-years killed 17% of one settlement. History has rare catastrophes; now a pandemic kills ~21% of a world (max ~34%) and local outbreaks reach 50%+ at p99. Outbreaks cite the pandemic as their cause |
 | D25 | **Pre-modern demography**: life expectancy at birth ~31, about 54% reach age 10, crude birth and death rates ~35 per 1,000; preventive check retuned to 1.0-1.45 (floor 0.2) to keep famine rates where they were | The first pass (life expectancy 44, rates ~25) looked like a well-off early-modern village. Rough reference ranges for agrarian societies: life expectancy 25-35, rates 35-45 |
 | D26 | **Rebel selection temperature 1.2** (was 0.6) | At 0.6, 91% of rebel leaders were Defiant and 98% more aggressive than their cohort, against guardrail 4.10. Now 54% Defiant, 10% less aggressive than their cohort, median aggression z 1.3 |
+| D27 | **Leaders lead movements and can be suppressed** (Q-D11) | A leader's *standing* (0-1) grows with adult grievance and with riots led, and decays when things are quiet. The strongest active leader lowers the riot threshold and raises the riot chance, and leads the next riot instead of a new person rising. After each riot the authorities may suppress the leader: execution (a martyr, raising grievance) or prison for 3-12 years. Abstract authority for now; polities replace it later |
+| D28 | **Demotion when standing stays below 0.15 for 5 years**, or death (Q-D2). The notable budget counts *living* notables | Leaders whose cause is alive stay notable; faded ones free their place. Median time as a notable is 15 years |
+| D29 | **Demotion folds in current values** (Q-D1) | Cohort statistics stay exactly consistent with the people in them; the character record stays, marked Returned |
+| D30 | **Lazy heirs** (Q-D8): an ended leader leaves a *house* in their settlement for 100 years; a new leader there is an heir with probability 0.35, pulled toward the house's last member: z = 0.4 z_ancestor + sqrt(1 − 0.4²) z_drawn | Dynasties without family trees. Heirs of heirs keep the house id, so houses can span generations. Explicit children wait for relationships |
 
 ---
 
@@ -92,6 +97,8 @@ Character
   beliefs: {idea_id -> strength}                                [designed, not built]
   relationships: sparse capped edges (~20-40), created lazily   [designed, not built]
   biography: append-only list feeding the chronicle
+  lifecycle (M3): settlement, status (active / imprisoned / returned / dead), standing and peak,
+                  riots led, rose/release/end seasons, house id, heir of
 ```
 
 - Cohort statistics are over **base** axes. Trait modifiers are layered on top to produce **effective** axes (what drives behavior). Keeping these separate keeps demotion math clean.
@@ -181,7 +188,7 @@ Full design, with what M2b covers in **bold**:
 3. Ideas spread (contact, trade, conquest; charismatic characters boost transmission)
 4. Characters: update needs and mood, evaluate ambitions, act via a utility/goal system
 5. Polities resolve collective decisions
-6. **Promotion** (riot leaders) and demotion pass (demotion in M3)
+6. **Promotion** (riot leaders) and **demotion** (faded leaders), plus the notables' lifecycle (M3)
 7. **Chronicle records events with causes**
 
 What `Simulator.Step` does per settlement each season (all tunables in `SimParams`):
@@ -196,7 +203,8 @@ What `Simulator.Step` does per settlement each season (all tunables in `SimParam
 - **Births:** by band fertility × food satisfaction² × the preventive check (D21; range 1.0-1.45, floor 0.2 since D25). Baseline mortality and fertility are pre-modern (D25). Newborns take the parent bands' pooled personality distribution and trait frequencies, plus childhood skills.
 - **Aging:** 1/40 of each band moves up each season. Movers learn (or decline) skills per the growth table: their mean shifts and individual differences add variance.
 - **Grievance:** per cohort, 0-1. It rises with hunger and insecurity (weighted by age, highest for young adults) and decays 8% per season.
-- **Riots:** when adult grievance passes 0.45, a per-season chance that rises with grievance and with the settlement's aggression-minus-patience temperament (8-season cooldown). A riot lists the settlement's recent famines, plagues and raids as its causes, vents 40% of grievance, and promotes a **rebel leader** from an adult cohort weighted by count × grievance (rebel profile, temperature 1.2 since D26, with a leadership weight). The Promotion chronicle entry cites the riot. A riot past the notable budget promotes no one.
+- **Notables (M3):** each living notable faces their age band's death hazard (baseline, hunger, plague, raid; the death cites the famine, plague or raid), ages a year each spring (skills change by the growth table at each band), and updates *standing*: × (1 − 0.03) per season, plus 0.1 × max(0, (g − 0.25) / 0.75) × (1 − standing) with g the adult grievance. Prisoners only decay until release. Standing below 0.15 for 5 years → the leader returns to their current band's cohort with current values (D28, D29). A dead or returned leader leaves a house (D30). Own RNG stream per settlement per season.
+- **Riots:** when adult grievance passes 0.45 − 0.1 × S (S = the strongest active leader's standing), a per-season chance that rises with grievance, with the settlement's aggression-minus-patience temperament, and × (1 + S) (8-season cooldown). A riot lists the settlement's recent famines, plagues and raids as its causes and vents 40% of grievance. An active leader with S ≥ 0.2 leads it (+0.3 × (1 − S) standing). Otherwise a new **rebel leader** rises from an adult cohort weighted by count × grievance (rebel profile, temperature 1.2 since D26, with a leadership weight), possibly as an heir; the Promotion entry cites the riot. Either way the leader may then be **suppressed**: chance 0.2 × (0.5 + S) × exp(0.3 × aggression z); 35% executions (martyr: adult grievance + 0.15 × (1 − g)), else prison. Past the living-notable budget no one new rises (D27, D28).
 - **Determinism:** one RNG stream per settlement per season (`hash(seed, settlement, season)`) and one world stream per season (shared climate, pandemics), each with a fixed draw order; `World.StateHash()` hashes the full state.
 
 ### 4.9 Contribution model
@@ -410,6 +418,35 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
   - Pandemics rarely cause riots (plague is cited by 2% of riots). Fear and scapegoating could come with the ideas system.
   - Settlements still return to their land's limit. Long-run divergence (growth, decline, abandonment) needs the economy and the settlement graph (M5).
   - The reference ranges are rough agrarian figures, not calibrated to a period or region.
+
+### 6.9 M3: Character lifecycle (complete, first pass)
+
+- Design answers: movements with suppression (Q-D11), fade after quiet years (Q-D2), current values (Q-D1), lazy heirs (Q-D8). Decisions D27-D30.
+- New: `CharacterStatus` and lifecycle fields on `Character`; `Settlement.Notables` and `Houses`; `World.LivingNotables`; events `Suppression`, `Death`, `Return` (with a `Detail` text); `PromotionRequest.InheritAxes`/`Heritability` and the heir pull in `Promoter`; `Simulator.StepNotables`, `Suppress`, `Die`, `Return`. `civsim run` prints leader fates, `civsim people` shows age at rising, fate, riots led, peak standing and house; `civsim analyze` has a lifecycle section (H).
+- **Results** (`civsim analyze`, seeds 1-30):
+
+  | metric | value |
+  |---|---|
+  | riots per settlement per century | 0.67 (was 0.60; leaders and martyrs add some) |
+  | riots led by an established leader | 20%; mean 1.25 riots per leader, max 5 |
+  | riots ending in suppression | 34% |
+  | leader fates | 42% died, 15% executed, 39% faded back, 4% alive at the end; 27% ever imprisoned |
+  | years as a notable (ended) | p10 0, median 15, p90 26; median age at the end 50 |
+  | heirs | 19% of leaders; ~13 houses with 2+ members per world; largest 9 members |
+  | living notables at year 300 | ~3 per world (the budget now counts the living) |
+
+- Example (seed 42, `civsim people`): character 16 in settlement 17 is heir to the house of character 8, leads two riots, is imprisoned for 10 years, is released and dies aged 74.
+- **Reference hash:** same setup as 6.7 → `f29352c24b1cd91a` (was `004e2775f649bedd`), identical under Unity's Mono and .NET 10. M1 and M2a hashes unchanged.
+- **Tests:** 309 checks (23 new; two M2b checks updated for the new rules: every riot has a leader, new or established; the budget caps *living* notables).
+  - Demotion folds in a grown skill; personality sums are unchanged.
+  - Heir pull: heritability 0 changes nothing, 1 reproduces the ancestor, 0.5 adds half the ancestor's z.
+  - Loop: living notables age one year each spring; living counts agree three ways; deaths, returns, suppressions and executions link to the right characters and events; established leaders lead later riots; prisoners are released; some deaths cite a famine, plague or raid.
+  - Heirs follow an ended member of their own house in their settlement; houses span generations; houses are forgotten after 100 years.
+- **Limitations:**
+  - Authority is abstract (no polity decides to suppress).
+  - Leaders don't move between settlements, form groups, or do anything but lead riots.
+  - Heirs are any adult with the house's tendencies (no age or kin checks), and drift toward extremes (Q-D12).
+  - Personality and traits don't change during a notable's life; only skills and age do.
 ---
 
 ## 7. Roadmap
@@ -419,7 +456,7 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - [x] **M1.5:** Open the core in Unity and confirm it compiles; set up local-package reference
 - [x] **M2a:** Formative history (cohort event ring buffer, backstory generation, nudges before scoring)
 - [x] **M2b:** `Sim.Cli` headless runner plus first **seasonal loop** (cohort births/deaths/needs/grievance, no player input)
-- [ ] **M3:** Demotion rules and character lifecycle (aging, death, descendants inherit tendencies)
+- [x] **M3:** Demotion rules and character lifecycle (aging, death, descendants inherit tendencies)
 - [ ] **M4:** Cohort splitting and merging (event-driven first, statistical later)
 - [ ] **M5:** Settlements, resources, and economy (cohort output model; output-equivalence test)
 
@@ -472,16 +509,17 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 - **Q8. Rewinding.** Can the player rewind or branch history? (Determinism makes this feasible.) *Decide before the save format hardens.*
 
 ### Simulation details
-- **Q-D1. Demotion and character change.** A character's skills, traits, and beliefs may change after promotion. On demotion, what gets folded into the cohort? *Fold the current values; the stats just absorb whatever the person became.*
-- **Q-D2. Demotion triggers.** Influence below threshold for N years? Retirement? Death? How long is "N"?
+- ~~**Q-D1. Demotion and character change.**~~ Resolved: fold in the current values (D29).
+- ~~**Q-D2. Demotion triggers.**~~ Resolved: standing below 0.15 for 5 years, or death (D28). Retirement and other triggers can come with roles.
 - **Q-D3. Contradictory traits.** Add hard incompatibility rules between traits and extreme axis values, or leave it probabilistic?
 - **Q-D4. Needs and mood.** Which needs exist (food, safety, status, belonging, meaning)? How does mood aggregate into cohort grievance? How should a character's formative backstory (e.g. a conquest by party X) turn into grievance?
-- **Q-D11. What riot leaders do.** Promoted leaders currently just exist. In M3: do they keep agitating, get suppressed, found movements? Do they demote when grievance fades?
+- ~~**Q-D11. What riot leaders do.**~~ Resolved: movements with standing, repeat riots, and suppression by an abstract authority (D27). Real goals and actions come with character AI; suppression moves to polities.
+- **Q-D12. Heir drift.** Heirs are selected as rebels on top of inheriting a rebel's personality, so houses drift toward extremes (heirs' median aggression z 1.8 vs 1.4; bounded near 2 with heritability 0.4). Keep, weaken (lower heritability or a milder heir profile), or let some heirs reject the family cause?
 - **Q-D10. Formative event content.** The six event kinds and their nudge values are placeholders. Which events matter, and how strong should they be? (Tune with M2b batch runs.)
 - **Q-D5. Ideas representation.** How are beliefs stored per character and per cohort, and how does an idea mutate? This is the next major design problem.
 - **Q-D6. Technology.** Emergent from conditions or partially authored? How much content do we write by hand?
 - **Q-D7. Culture.** Is culture a first-class entity separate from faith? Does it carry its own correlation matrix and trait frequencies?
-- **Q-D8. Family and inheritance.** How do descendants of promoted characters inherit tendencies when they are later promoted?
+- ~~**Q-D8. Family and inheritance.**~~ Resolved for now: lazy heirs and houses (D30). Explicit children wait for relationships.
 - **Q-D9. Split thresholds.** Concrete values for statistical-split triggers, hysteresis margin, and minimum cohort size (needs experimentation).
 
 ### Production
@@ -525,3 +563,4 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-19 | M2b: seasonal loop (demography, food + safety, grievance, riots, rebel leaders) and Sim.Cli (D16-D21); .NET 10 SDK installed; 257 checks pass; loop hash matches across Mono and .NET 10; batch baseline recorded in 6.7 |
 | 2026-12-19 | Startup transient fixed: equilibrium start + 60-year burn-in (D22); IsOpen sentinel bug fixed; 272 checks; new loop reference hash `8cdedf23eaf658f5` (matches Mono) |
 | 2026-12-19 | Balance pass (6.8): `civsim analyze`; shared climate (D23), heavy-tailed plague and pandemics (D24), pre-modern demography (D25), rebel temperature 1.2 (D26); 285 checks; loop reference hash `004e2775f649bedd` (matches Mono) |
+| 2026-12-19 | M3 (6.9): character lifecycle: aging, death, standing, movements, suppression, demotion with current values, lazy heirs and houses (D27-D30); Q-D1, Q-D2, Q-D8, Q-D11 resolved, Q-D12 opened; 309 checks; loop reference hash `f29352c24b1cd91a` (matches Mono) |

@@ -39,11 +39,28 @@ namespace CivSim.Core.Simulation
         public int LastRiotSeason = int.MinValue / 2;
         /// <summary>Recent chronicle events here, for riot causes (pruned to the cause window).</summary>
         public readonly List<WorldEvent> Recent = new List<WorldEvent>();
+        /// <summary>Living notables here (active or imprisoned), in promotion order.</summary>
+        public readonly List<Characters.Character> Notables = new List<Characters.Character>();
+        /// <summary>Remembered houses of former leaders (M3 lazy heirs), oldest first.</summary>
+        public readonly List<House> Houses = new List<House>();
 
         public long Population
         {
             get { long n = 0; foreach (var c in Cohorts) n += c.Count; return n; }
         }
+    }
+
+    /// <summary>A remembered leader whose heirs may rise later (Q-D8, lazy heirs). One entry per house, updated when a
+    /// later member ends.</summary>
+    public sealed class House
+    {
+        /// <summary>The founding character's id.</summary>
+        public int Id;
+        /// <summary>The most recent member who ended (died or returned).</summary>
+        public int LastMember;
+        public int Season;
+        public double[] BaseAxes;
+        public double PeakStanding;
     }
 
     /// <summary>A pandemic's arrival at one settlement.</summary>

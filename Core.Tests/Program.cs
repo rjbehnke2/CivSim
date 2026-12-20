@@ -58,6 +58,10 @@ public static class Program
         Run("Loop: shared climate correlates settlements", Test_LoopSharedClimate);
         Run("Loop: pandemics reach many settlements and cite their cause", Test_LoopPandemic);
         Run("Loop: plague severity is heavy-tailed", Test_LoopPlagueTail);
+        Run("Lifecycle: demotion folds in current values (Q-D1)", Test_DemoteCurrentValues);
+        Run("Lifecycle: heir inheritance pulls toward the founder", Test_HeirInheritance);
+        Run("Lifecycle: notables age, lead, get suppressed, die or fade back", Test_LoopLifecycle);
+        Run("Lifecycle: heirs and houses", Test_LoopHeirs);
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
         return _failures == 0 ? 0 : 1;
@@ -639,13 +643,14 @@ public static class Program
         Simulator.Run(w, 400);
         var byId = new Dictionary<ulong, WorldEvent>();
         foreach (var e in w.Chronicle) byId[e.Id] = e;
-        int famines = 0, riots = 0, riotsFromFamine = 0, promos = 0, promoLinked = 0;
+        int famines = 0, riots = 0, riotsFromFamine = 0, promos = 0, promoLinked = 0, riotsLed = 0;
         foreach (var e in w.Chronicle)
         {
             if (e.Type == WorldEventType.Famine) famines++;
             if (e.Type == WorldEventType.Riot && e.Season >= 0)
             {
                 riots++;
+                if (e.CharacterId >= 0) riotsLed++;
                 foreach (var c in e.Causes) if (byId.TryGetValue(c, out var ce) && ce.Type == WorldEventType.Famine) { riotsFromFamine++; break; }
             }
             if (e.Type == WorldEventType.Promotion)
@@ -661,7 +666,7 @@ public static class Program
         Check(famines > 10, "famines occur (" + famines + ")");
         Check(famineInHistory > 0, "closed famines enter cohort history");
         Check(riots > 5 && riotsFromFamine > riots / 2, "riots occur and most cite a famine (" + riotsFromFamine + "/" + riots + ")");
-        Check(promos == riots && promos == w.Characters.Count, "every riot promotes a leader (budget not reached)");
+        Check(riotsLed == riots && promos == w.Characters.Count && promos <= riots, "every riot has a leader, new or established (budget not reached; " + promos + " new for " + riots + " riots)");
         Check(promoLinked == promos, "each promotion is caused by a riot in its settlement");
         Check(famineBackstory > 0, "some leaders carry a famine in their backstory (" + famineBackstory + "/" + w.Characters.Count + ")");
         bool defiant = false; foreach (var ch in w.Characters) if (Array.IndexOf(ch.Traits, Defiant) >= 0) defiant = true;
@@ -691,10 +696,19 @@ public static class Program
 
     static void Test_LoopBudget()
     {
+        // The budget caps living notables; the dead and the returned free their places.
         var w = SmallWorld(41, 10, p => { p.LandPerPerson = 0.6; p.PreventiveLow = 0.6; p.PreventiveHigh = 0.8; p.NotableBudget = 3; });
-        Simulator.Run(w, 400);
+        int maxLiving = 0;
+        for (int i = 0; i < 800; i++)
+        {
+            Simulator.Step(w);
+            int living = 0; foreach (var ch in w.Characters) if (ch.Alive) living++;
+            if (living != w.LivingNotables) { maxLiving = int.MaxValue; break; }
+            maxLiving = Math.Max(maxLiving, living);
+        }
         int riots = 0; foreach (var e in w.Chronicle) if (e.Type == WorldEventType.Riot && e.Season >= 0) riots++;
-        Check(w.Characters.Count == 3 && riots > 3, "budget of 3 holds (" + w.Characters.Count + " characters, " + riots + " riots)");
+        Check(maxLiving <= 3, "never more than 3 living notables (max " + maxLiving + "), and the living count is tracked exactly");
+        Check(w.Characters.Count > 3 && riots > w.Characters.Count, "places free up as notables end (" + w.Characters.Count + " characters over " + riots + " riots)");
     }
 
     static void Test_LoopBurnIn()
@@ -788,5 +802,146 @@ public static class Program
         Check(Math.Abs(median - 0.154) < 0.02, "median severity " + median.ToString("F3") + " ~ 0.154");
         Check(Math.Abs(big - 0.076) < 0.025, "share with severity >= 0.5: " + big.ToString("P1") + " ~ 7.6%");
         Check(sev[0] >= 0.1 - 1e-12 && sev[sev.Count - 1] <= 1, "severity within [0.1, 1]");
+    }
+
+    static void Test_DemoteCurrentValues()
+    {
+        // Promote, change the person (as aging would), demote: the cohort gains the person's current values.
+        var d = Create();
+        var c = MakeCohort(d, 20_000);
+        var promoter = new Promoter(d, 5);
+        var before = Snapshot(c);
+        var ch = promoter.Promote(c, Req(c, 1, 1, 0.7, RebelProfile(d)));
+        var taken = (double[])ch.SkillLevels.Clone();
+        ch.SkillLevels[Leadership] = Math.Min(d.SkillMax, ch.SkillLevels[Leadership] + 3);
+        promoter.Demote(c, ch);
+        Check(c.Count == 20_000, "count restored");
+        int nA = d.Axes.Length;
+        double expectSum = before[2 * nA + 2 * Leadership] - taken[Leadership] + ch.SkillLevels[Leadership];
+        Near(c.Skills[Leadership].Sum, expectSum, 1e-6, "leadership sum includes the grown skill");
+        for (int i = 0; i < nA; i++) Near(c.Axes[i].Sum, before[2 * i], 1e-6, "axis " + i + " unchanged (personality did not change)");
+    }
+
+    static void Test_HeirInheritance()
+    {
+        var d = Create();
+        var promoter = new Promoter(d, 9);
+        int nA = d.Axes.Length;
+        // Same request with and without a 0-heritability ancestor: identical person (no pull, same draws).
+        var c1 = MakeCohort(d, 20_000); var c2 = MakeCohort(d, 20_000);
+        var anc = new double[nA];
+        for (int i = 0; i < nA; i++) anc[i] = c1.AxisMean(i) + 3 * c1.AxisStd(i);
+        var a = promoter.Promote(c1, Req(c1, 1, 11, 1.0, RebelProfile(d)));
+        var r0 = Req(c2, 1, 11, 1.0, RebelProfile(d)); r0.InheritAxes = anc; r0.Heritability = 0;
+        var b = promoter.Promote(c2, r0);
+        bool same = true; for (int i = 0; i < nA; i++) same &= Math.Abs(a.BaseAxes[i] - b.BaseAxes[i]) < 1e-12;
+        Check(same, "heritability 0 changes nothing");
+        // Heritability 1: the heir is exactly the ancestor (in cohort-relative terms).
+        var c3 = MakeCohort(d, 20_000);
+        var r1 = Req(c3, 1, 11, 1.0, RebelProfile(d)); r1.InheritAxes = anc; r1.Heritability = 1;
+        var h1 = promoter.Promote(c3, r1);
+        bool exact = true; for (int i = 0; i < nA; i++) exact &= Math.Abs(h1.BaseAxes[i] - anc[i]) < 1e-6;
+        Check(exact, "heritability 1 reproduces the ancestor");
+        // Heritability 0.5 over many heirs: mean z on each axis ~ 0.5 x 3 + sqrt(0.75) x (the drawn mean z).
+        double gap = 0; int n = 400;
+        var cA = MakeCohort(d, 200_000); var cB = MakeCohort(d, 200_000);
+        for (int k = 0; k < n; k++)
+        {
+            var plain = promoter.Promote(cA, Req(cA, k, (ulong)(1000 + k), 1.0, RebelProfile(d)));
+            var rq = Req(cB, k, (ulong)(1000 + k), 1.0, RebelProfile(d)); rq.InheritAxes = anc; rq.Heritability = 0.5;
+            var heir = promoter.Promote(cB, rq);
+            gap += cB.AxisZ(Curiosity, heir.BaseAxes[Curiosity]) - Math.Sqrt(0.75) * cA.AxisZ(Curiosity, plain.BaseAxes[Curiosity]);
+        }
+        Near(gap / n, 1.5, 0.05, "heritability 0.5 adds 0.5 x the ancestor's z (" + (gap / n).ToString("F3") + ")");
+    }
+
+    static World ScarceWorld(ulong seed, Action<SimParams> tweak = null)
+    {
+        return SmallWorld(seed, 10, p => { p.LandPerPerson = 0.6; p.PreventiveLow = 0.6; p.PreventiveHigh = 0.8; tweak?.Invoke(p); });
+    }
+
+    static void Test_LoopLifecycle()
+    {
+        var w = ScarceWorld(61);
+        var riseAge = new Dictionary<int, int>(); var riseSeason = new Dictionary<int, int>();
+        bool ageOk = true;
+        for (int i = 0; i < 1200; i++)
+        {
+            Simulator.Step(w);
+            foreach (var ch in w.Characters)
+            {
+                if (!riseAge.ContainsKey(ch.Id)) { riseAge[ch.Id] = ch.AgeYears; riseSeason[ch.Id] = ch.RoseSeason; continue; }
+                if (!ch.Alive) continue;
+                // Springs passed since rising: seasons s in (rise, now] with s % 4 == 0.
+                int springs = 0; for (int x = riseSeason[ch.Id] + 1; x < w.Season; x++) if (World.SeasonOfYear(x) == 0) springs++;
+                if (ch.AgeYears != riseAge[ch.Id] + springs) ageOk = false;
+            }
+        }
+        Check(ageOk, "living notables age one year each spring");
+        var byId = new Dictionary<ulong, WorldEvent>(); foreach (var e in w.Chronicle) byId[e.Id] = e;
+        var chars = new Dictionary<int, Character>(); foreach (var ch in w.Characters) chars[ch.Id] = ch;
+
+        int living = 0; foreach (var ch in w.Characters) if (ch.Alive) living++;
+        int listed = 0; foreach (var s in w.Settlements) { listed += s.Notables.Count; foreach (var n in s.Notables) if (!n.Alive || n.Settlement != s.Id) listed = -9999; }
+        Check(living == listed && living == w.LivingNotables, "living notables = settlement lists = counter (" + living + ")");
+
+        int deaths = 0, deathsOk = 0, returns = 0, returnsOk = 0, supp = 0, suppOk = 0, executed = 0, execOk = 0, repeat = 0;
+        foreach (var e in w.Chronicle)
+        {
+            if (e.Type == WorldEventType.Death) { deaths++; var ch = chars[e.CharacterId]; if (ch.Status == CharacterStatus.Dead && ch.EndSeason == e.Season) deathsOk++; }
+            if (e.Type == WorldEventType.Return)
+            {
+                returns++; var ch = chars[e.CharacterId];
+                if (ch.Status == CharacterStatus.Returned && ch.EndSeason == e.Season && ch.Standing < w.Params.DemoteStanding && ch.QuietSeasons >= 4 * w.Params.DemoteQuietYears) returnsOk++;
+            }
+            if (e.Type == WorldEventType.Suppression)
+            {
+                supp++;
+                if (e.Causes.Count == 1 && byId[e.Causes[0]].Type == WorldEventType.Riot && byId[e.Causes[0]].CharacterId == e.CharacterId) suppOk++;
+                if (e.Detail == "executed")
+                {
+                    executed++;
+                    foreach (var x in w.Chronicle) if (x.Type == WorldEventType.Death && x.CharacterId == e.CharacterId && x.Causes.Contains(e.Id) && x.Season == e.Season) { execOk++; break; }
+                }
+            }
+            if (e.Type == WorldEventType.Riot && e.CharacterId >= 0)
+            {
+                var ch = chars[e.CharacterId];
+                if (ch.RiotsLed >= 2 && ch.RoseSeason < e.Season) repeat++;
+            }
+        }
+        Check(deaths > 5 && deathsOk == deaths, "notables die, and each death matches its character (" + deathsOk + "/" + deaths + ")");
+        Check(returns > 0 && returnsOk == returns, "faded leaders return after the quiet years (" + returnsOk + "/" + returns + ")");
+        Check(supp > 0 && suppOk == supp, "every suppression cites the riot its victim led (" + suppOk + "/" + supp + ")");
+        Check(executed > 0 && execOk == executed, "every execution is a death caused by the suppression (" + execOk + "/" + executed + ")");
+        Check(repeat > 0, "established leaders lead later riots (" + repeat + ")");
+        bool released = false; foreach (var ch in w.Characters) foreach (var l in ch.Biography) if (l.Contains("released from prison")) released = true;
+        Check(released, "prisoners are released");
+        bool causedDeath = false;
+        foreach (var e in w.Chronicle)
+            if (e.Type == WorldEventType.Death && e.Causes.Count > 0 && byId[e.Causes[0]].Type != WorldEventType.Suppression) causedDeath = true;
+        Check(causedDeath, "some notables die of a famine, plague or raid and the death cites it");
+    }
+
+    static void Test_LoopHeirs()
+    {
+        var w = ScarceWorld(71, p => { p.HeirChance = 1.0; });
+        Simulator.Run(w, 1600);
+        var chars = new Dictionary<int, Character>(); foreach (var ch in w.Characters) chars[ch.Id] = ch;
+        int heirs = 0, ok = 0, chain = 0;
+        foreach (var ch in w.Characters)
+        {
+            if (ch.HeirOf < 0) continue;
+            heirs++;
+            var prev = chars[ch.HeirOf];
+            // The predecessor ended (died or returned) before the heir rose, in the same settlement and house.
+            if (!prev.Alive && prev.EndSeason <= ch.RoseSeason && prev.Settlement == ch.Settlement && prev.HouseId == ch.HouseId && chars[ch.HouseId].HeirOf < 0) ok++;
+            if (prev.HeirOf >= 0) chain++;
+        }
+        Check(heirs > 5 && ok == heirs, "heirs follow an ended member of their house, in its settlement (" + ok + "/" + heirs + ")");
+        Check(chain > 0, "houses pass through several generations (" + chain + " heirs of heirs)");
+        bool remembered = true;
+        foreach (var s in w.Settlements) foreach (var h in s.Houses) if (w.Season - h.Season > 4 * w.Params.HouseMemoryYears) remembered = false;
+        Check(remembered, "houses are forgotten after the memory window");
     }
 }

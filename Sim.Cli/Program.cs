@@ -185,7 +185,12 @@ public static class Program
         Console.WriteLine("Deaths attributed: famine " + rows.Sum(r => r.FamineDeaths).ToString("N0") + ", plague " + rows.Sum(r => r.PlagueDeaths).ToString("N0")
             + ", raids " + rows.Sum(r => r.RaidDeaths).ToString("N0"));
         int withBackstory = w.Characters.Count(c => c.Backstory.Count > 0);
-        Console.WriteLine("Notable characters: " + w.Characters.Count + " (" + withBackstory + " with a formative backstory)");
+        Console.WriteLine("Notable characters: " + w.Characters.Count + " (" + withBackstory + " with a formative backstory, " + w.Characters.Count(c => c.HeirOf >= 0) + " heirs)");
+        var executed = new HashSet<int>(w.Chronicle.Where(e => e.Type == WorldEventType.Suppression && e.Detail == "executed").Select(e => e.CharacterId));
+        Console.WriteLine("  fates: " + w.Characters.Count(c => c.Status == CharacterStatus.Dead && !executed.Contains(c.Id)) + " died, "
+            + executed.Count + " executed, " + w.Characters.Count(c => c.Status == CharacterStatus.Returned) + " faded back, "
+            + w.Characters.Count(c => c.Status == CharacterStatus.Active) + " active, " + w.Characters.Count(c => c.Status == CharacterStatus.Imprisoned) + " in prison;"
+            + " riots led by an established leader: " + w.Characters.Sum(c => c.RiotsLed - 1));
     }
 
     static int Batch(Dictionary<string, string> o)
@@ -251,16 +256,21 @@ public static class Program
         Simulate(w, years);
         var byId = w.Chronicle.ToDictionary(e => e.Id);
         var d = w.Defs;
-        // Most storied first: most formative experiences, then earliest.
-        var chosen = w.Characters.OrderByDescending(c => c.Backstory.Count).ThenBy(c => c.Id).Take(count).ToList();
-        Console.WriteLine(w.Characters.Count + " notable characters after " + years + " years (seed " + seed + "). The " + chosen.Count + " with the richest backstories:");
+        // Most storied first: the longest biographies (backstory, riots, prison, heirs), then earliest.
+        var chosen = w.Characters.OrderByDescending(c => c.Biography.Count).ThenBy(c => c.Id).Take(count).ToList();
+        Console.WriteLine(w.Characters.Count + " notable characters after " + years + " years (seed " + seed + "). The " + chosen.Count + " with the richest stories:");
         foreach (var c in chosen)
         {
             Console.WriteLine();
             var tr = c.Traits.Select(t => d.Traits[t].Name);
-            Console.WriteLine("  Character " + c.Id + ", settlement " + c.CohortOrigin.Settlement + ", age " + c.AgeYears + " at rising [" + string.Join(", ", tr) + "]");
+            int riseAge = (c.RoseSeason - c.BirthSeason) / 4;
+            string fate = c.Status == CharacterStatus.Dead ? "dead" : c.Status == CharacterStatus.Returned ? "faded back" : c.Status == CharacterStatus.Imprisoned ? "in prison" : "active";
+            int houseSize = c.HouseId >= 0 ? w.Characters.Count(x => x.HouseId == c.HouseId && x.Settlement == c.Settlement) : 0;
+            Console.WriteLine("  Character " + c.Id + ", settlement " + c.CohortOrigin.Settlement + ", age " + riseAge + " at rising [" + string.Join(", ", tr) + "]"
+                + "; " + fate + ", led " + c.RiotsLed + " riot" + (c.RiotsLed == 1 ? "" : "s") + ", peak standing " + c.PeakStanding.ToString("F2")
+                + (houseSize > 1 ? ", house of character " + c.HouseId + " (" + houseSize + " members)" : ""));
             var eff = c.EffectiveAxes(d);
-            Console.WriteLine("    " + string.Join("  ", d.Axes.Select((a, i) => a.Name + " " + eff[i].ToString("+0.0;-0.0"))));
+            Console.WriteLine("    " + string.Join("  ", d.Axes.Select((a, i) => a.Name + " " + (Math.Round(eff[i], 1) + 0.0).ToString("+0.0;-0.0;0.0"))));
             foreach (var line in c.Biography) Console.WriteLine("    " + line);
             // Causal chain: the promotion's riot, and what the riot was caused by.
             var promo = w.Chronicle.FirstOrDefault(e => e.Type == WorldEventType.Promotion && e.CharacterId == c.Id);

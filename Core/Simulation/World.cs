@@ -29,6 +29,8 @@ namespace CivSim.Core.Simulation
         public int Season;
         public ulong NextEventId = 1;
         public int NextCharacterId = 1;
+        /// <summary>Notables alive (active or imprisoned); the notable budget counts these.</summary>
+        public int LivingNotables;
 
         private World(WorldDefs defs, SimParams p, ulong seed)
         {
@@ -152,7 +154,9 @@ namespace CivSim.Core.Simulation
             foreach (var e in Chronicle) { h = Mix(h, e.Id); h = Mix(h, (ulong)e.Type); h = Mix(h, Bits(e.Severity)); h = Mix(h, (ulong)e.Deaths); }
             foreach (var ch in Characters)
             {
-                h = Mix(h, (ulong)ch.Id);
+                h = Mix(h, (ulong)ch.Id); h = Mix(h, (ulong)ch.Status); h = Mix(h, Bits(ch.Standing)); h = Mix(h, (ulong)ch.AgeYears);
+                h = Mix(h, (ulong)(uint)ch.HouseId);
+                foreach (var v in ch.SkillLevels) h = Mix(h, Bits(v));
                 foreach (var v in ch.BaseAxes) h = Mix(h, Bits(v));
                 foreach (var t in ch.Traits) h = Mix(h, (ulong)t);
                 h = Mix(h, (ulong)ch.Backstory.Count);

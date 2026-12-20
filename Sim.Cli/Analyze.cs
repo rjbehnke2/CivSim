@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using CivSim.Core.Characters;
 using CivSim.Core.Definitions;
 using CivSim.Core.Simulation;
 
@@ -108,6 +109,23 @@ public static class Analyze
             Console.WriteLine($"  {L.Count} leaders. Aggression z p10/p50/p90 {Q(agg, .1):F1} / {Q(agg, .5):F1} / {Q(agg, .9):F1}; ambition z {Q(amb, .1):F1} / {Q(amb, .5):F1} / {Q(amb, .9):F1}");
             Console.WriteLine($"  Defiant {L.Count(l => l.Defiant) / (double)L.Count:0%}, Kind {L.Count(l => l.Kind) / (double)L.Count:0%}, Craven {L.Count(l => l.Craven) / (double)L.Count:0%};"
                 + $" less aggressive than their cohort {L.Count(l => l.Aggression < 0) / (double)L.Count:0%}; with a formative backstory {L.Count(l => l.Backstory) / (double)L.Count:0%}");
+
+            Section("H. Leader lifecycle (M3)");
+            var riotsAll = events.Where(e => e.Type == WorldEventType.Riot).ToList();
+            int ledByExisting = L.Sum(l => l.RiotsLed - 1);
+            Console.WriteLine($"  riots led by an established leader: {ledByExisting / (double)Math.Max(1, riotsAll.Count):0%}; riots per leader: mean {L.Average(l => l.RiotsLed):F2}, max {L.Max(l => l.RiotsLed)};"
+                + $" leading 3+ riots {L.Count(l => l.RiotsLed >= 3) / (double)L.Count:0%}");
+            var ended = L.Where(l => !(l.Status == CharacterStatus.Active || l.Status == CharacterStatus.Imprisoned)).ToList();
+            Console.WriteLine($"  fates of {L.Count}: died {L.Count(l => l.Status == CharacterStatus.Dead && !l.Executed) / (double)L.Count:0%}, executed {L.Count(l => l.Executed) / (double)L.Count:0%},"
+                + $" faded back {L.Count(l => l.Status == CharacterStatus.Returned) / (double)L.Count:0%}, still active or in prison at the end {L.Count(l => l.Status == CharacterStatus.Active || l.Status == CharacterStatus.Imprisoned) / (double)L.Count:0%}; ever imprisoned {L.Count(l => l.Imprisoned) / (double)L.Count:0%}");
+            var ten = ended.Select(l => l.TenureYears).OrderBy(x => x).ToArray();
+            if (ten.Length > 0) Console.WriteLine($"  years as a notable (ended ones): p10 {Q(ten, .1):F0}, median {Q(ten, .5):F0}, p90 {Q(ten, .9):F0}; age at the end median {Q(ended.Select(l => (double)l.AgeAtEnd).OrderBy(x => x).ToArray(), .5):F0}");
+            var supp = events.Count(e => e.Type == WorldEventType.Suppression);
+            Console.WriteLine($"  riots ending in suppression: {supp / (double)Math.Max(1, riotsAll.Count):0%}; living notables at the end per world: {worlds.Average(r => r.LivingAtEnd):F1}");
+            var houses = L.Where(l => l.HouseId >= 0).GroupBy(l => (l.Settlement, l.HouseId)).Select(gr => gr.Count()).ToList();
+            Console.WriteLine($"  heirs {L.Count(l => l.Heir) / (double)L.Count:0%} of leaders; houses with 2+ members per world {worlds.Average(r => r.Dynasties):F1}, largest house {(houses.Count > 0 ? houses.Max() : 0)} members");
+            var heirs = L.Where(l => l.Heir).ToList();
+            if (heirs.Count > 0) Console.WriteLine($"  heirs' aggression z median {Q(heirs.Select(l => l.Aggression).OrderBy(x => x).ToArray(), .5):F1} vs non-heirs {Q(L.Where(l => !l.Heir).Select(l => l.Aggression).OrderBy(x => x).ToArray(), .5):F1}");
         }
         return 0;
     }
@@ -146,7 +164,7 @@ public static class Analyze
     {
         public double PersonYears, Births, Deaths, BaseDeaths, FamineDeaths, PlagueDeaths, RaidDeaths, StartPop, EndPop, LowestPop;
         public double[] AgeShares;
-        public int WorstFamineYear, FaminesInBadYears, FaminesTotal;
+        public int WorstFamineYear, FaminesInBadYears, FaminesTotal, LivingAtEnd, Dynasties;
         public readonly List<EventResult> Events = new List<EventResult>();
         public readonly List<ClimateYear> ClimateYears = new List<ClimateYear>();
         public readonly List<SettlementResult> Settlements = new List<SettlementResult>();
@@ -157,7 +175,11 @@ public static class Analyze
     sealed class EventResult { public WorldEventType Type; public double DeathPct; public HashSet<WorldEventType> Causes = new HashSet<WorldEventType>(); }
     sealed class SettlementResult { public double Volatility, StartPop, EndPop; public int Famines, Riots; public List<double> FamineGaps = new List<double>(); }
     struct ClimateYear { public double Climate; public bool Famine; }
-    sealed class LeaderResult { public double Aggression, Ambition; public bool Defiant, Kind, Craven, Backstory; }
+    sealed class LeaderResult
+    {
+        public double Aggression, Ambition, TenureYears, PeakStanding; public bool Defiant, Kind, Craven, Backstory, Heir, Executed, Imprisoned;
+        public CharacterStatus Status; public int RiotsLed, HouseId, Settlement, AgeAtEnd;
+    }
     sealed class PandemicResult { public double ReachPct, WorldDeathPct; }
 
     static WorldResult One(ulong seed, int years, int settlementCount)
@@ -237,7 +259,8 @@ public static class Analyze
         }
         r.Deaths = r.BaseDeaths + r.FamineDeaths + r.PlagueDeaths + r.RaidDeaths;
         r.EndPop = w.Population;
-        r.Births = r.EndPop - r.StartPop + r.Deaths + w.Characters.Count; // promoted people leave the cohorts
+        // Promoted people leave the cohorts; returned ones come back; notables who die are not in r.Deaths.
+        r.Births = r.EndPop - r.StartPop + r.Deaths + w.Characters.Count - w.Characters.Count(c => c.Status == CharacterStatus.Returned);
         foreach (var s in w.Settlements) st[s.Id].EndPop = s.Population;
         r.Settlements.AddRange(st.Values);
 
@@ -257,8 +280,14 @@ public static class Analyze
                 Ambition = c.AxisZ(DefaultDefs.Ambition, eff[DefaultDefs.Ambition]),
                 Defiant = ch.Traits.Contains(DefaultDefs.Defiant), Kind = ch.Traits.Contains(DefaultDefs.Kind),
                 Craven = ch.Traits.Contains(DefaultDefs.Craven), Backstory = ch.Backstory.Count > 0,
+                Status = ch.Status, RiotsLed = ch.RiotsLed, Heir = ch.HeirOf >= 0, HouseId = ch.HouseId, Settlement = ch.Settlement,
+                Executed = w.Chronicle.Any(e => e.Type == WorldEventType.Suppression && e.CharacterId == ch.Id && e.Detail == "executed"),
+                Imprisoned = w.Chronicle.Any(e => e.Type == WorldEventType.Suppression && e.CharacterId == ch.Id && e.Detail != "executed"),
+                TenureYears = ((ch.Alive ? w.Season : ch.EndSeason) - ch.RoseSeason) / 4.0, AgeAtEnd = ch.AgeYears, PeakStanding = ch.PeakStanding,
             });
         }
+        r.LivingAtEnd = w.LivingNotables;
+        r.Dynasties = w.Characters.Where(c => c.HouseId >= 0).GroupBy(c => (c.Settlement, c.HouseId)).Count(gr => gr.Count() >= 2);
         r.AgeShares = new double[p.AgeBandCount];
         long tot = w.Population;
         foreach (var s in w.Settlements) for (int b = 0; b < r.AgeShares.Length; b++) r.AgeShares[b] += (double)s.Cohorts[b].Count / tot;

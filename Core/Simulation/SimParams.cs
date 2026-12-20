@@ -152,6 +152,27 @@ namespace CivSim.Core.Simulation
         public double RebelTemperature = 1.2;
         public int RebelCandidates = 32;
 
+        // ---- Character lifecycle (M3) ----
+        /// <summary>Standing: new leaders start at LeaderInitialStanding. Each season standing decays by StandingDecay
+        /// and grows by StandingGain x max(0, (g - StandingGrievanceFloor) / (1 - floor)) x (1 - standing), where g is
+        /// adult grievance. Leading a riot adds StandingRiotBoost x (1 - standing).</summary>
+        public double LeaderInitialStanding = 0.5, StandingDecay = 0.03, StandingGain = 0.1, StandingGrievanceFloor = 0.25, StandingRiotBoost = 0.3;
+        /// <summary>A leader whose standing stays below DemoteStanding for DemoteQuietYears returns to their cohort (Q-D2).</summary>
+        public double DemoteStanding = 0.15;
+        public int DemoteQuietYears = 5;
+        /// <summary>The strongest active leader (standing S) lowers the riot threshold by LeaderThresholdDrop x S and
+        /// multiplies the riot chance by 1 + LeaderRiotBoost x S. They lead the riot if S >= LeaderMinStanding.</summary>
+        public double LeaderThresholdDrop = 0.1, LeaderRiotBoost = 1.0, LeaderMinStanding = 0.2;
+        /// <summary>After each riot: suppression chance = SuppressionRate x (0.5 + S) x exp(SuppressionAggression x aggression z),
+        /// capped at 0.95. Execution with probability ExecutionShare (a martyr: adult grievance += MartyrGrievance x (1 - g)),
+        /// else prison for PrisonYearsMin..PrisonYearsMax years.</summary>
+        public double SuppressionRate = 0.2, SuppressionAggression = 0.3, ExecutionShare = 0.35, MartyrGrievance = 0.15;
+        public int PrisonYearsMin = 3, PrisonYearsMax = 12;
+        /// <summary>Lazy heirs (Q-D8): a new leader is an heir with probability HeirChance when the settlement remembers a
+        /// house (kept HouseMemoryYears after its last member ended), chosen in proportion to peak standing.</summary>
+        public double HeirChance = 0.35, Heritability = 0.4;
+        public int HouseMemoryYears = 100;
+
         /// <summary>History buffer shared by a settlement's cohorts. Must cover the formative windows of everyone alive.</summary>
         public int HistoryCapacity = 256;
 

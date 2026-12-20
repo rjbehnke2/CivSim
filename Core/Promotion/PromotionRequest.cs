@@ -45,5 +45,9 @@ namespace CivSim.Core.Promotion
         public double Temperature = 1.0;
         public int Candidates = 32;
         public PromotionProfile Profile = PromotionProfile.Neutral();
+        /// <summary>Heir promotion (M3): when set, the chosen person's base axes are pulled toward these (a house founder's),
+        /// in cohort-relative z: z = Heritability * z_founder + sqrt(1 - Heritability^2) * z_drawn. Null = no pull.</summary>
+        public double[] InheritAxes;
+        public double Heritability;
     }
 }
