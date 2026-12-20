@@ -68,21 +68,33 @@ namespace CivSim.Core.Simulation
             var p = w.Params;
             if (World.SeasonOfYear(w.Season) == 0)
                 foreach (var s in w.Settlements) { s.FoodTradedYear = 0; s.GoodsTradedYear = 0; }
+            // Trade moves only food and goods, never people: each settlement's population and consumption are fixed
+            // for the whole pass, so compute them once (integer counts; consumption by the same expression).
+            int nSet = w.Settlements.Count;
+            var pop = new long[nSet];
+            var need = new double[nSet];
+            for (int i = 0; i < nSet; i++)
+            {
+                var s = w.Settlements[i];
+                pop[i] = s.Population;
+                if (s.Alive && pop[i] > 0) need[i] = Simulator.AnnualConsumption(s, p);
+            }
             foreach (var e in w.Edges)
             {
                 var a = At(w, e.A); var b = At(w, e.B);
-                if (a == null || b == null || !a.Alive || !b.Alive || a.Population <= 0 || b.Population <= 0) continue;
+                if (a == null || b == null || !a.Alive || !b.Alive || pop[a.Id - 1] <= 0 || pop[b.Id - 1] <= 0) continue;
+                long popA = pop[a.Id - 1], popB = pop[b.Id - 1];
                 double access = Map.Access(e.Distance, p), arrive = Math.Max(0, 1 - p.TradeLoss * e.Distance);
 
                 // Food: toward the settlement with fewer years of stores.
-                double na = Simulator.AnnualConsumption(a, p), nb = Simulator.AnnualConsumption(b, p);
-                var giver = a; var taker = b; double ng = na, nt = nb;
-                if (a.FoodStores / na < b.FoodStores / nb) { giver = b; taker = a; ng = nb; nt = na; }
+                double na = need[a.Id - 1], nb = need[b.Id - 1];
+                var giver = a; var taker = b; double ng = na, nt = nb; long popG = popA, popT = popB;
+                if (a.FoodStores / na < b.FoodStores / nb) { giver = b; taker = a; ng = nb; nt = na; popG = popB; popT = popA; }
                 double f = p.FoodTradeRate * access * 0.5 * (giver.FoodStores / ng - taker.FoodStores / nt) * Math.Min(ng, nt);
                 f = Math.Min(f, Math.Max(0, giver.FoodStores - p.FoodKeepYears * ng));
                 if (f > 0)
                 {
-                    double price = 0.5 * (Economy.GoodsPrice(w, giver) + Economy.GoodsPrice(w, taker));
+                    double price = 0.5 * (Economy.GoodsPrice(w, giver, popG) + Economy.GoodsPrice(w, taker, popT));
                     double paid = Math.Min(f / price, p.PayShare * taker.Goods);
                     double gift = Math.Max(0, Math.Min(1, p.FoodGiftShare * (1 + p.IdeaCharity * IdeaSystem.Effect(giver, DefaultDefs.Empathy))));
                     double food = paid * price + (f - paid * price) * gift;
@@ -92,7 +104,7 @@ namespace CivSim.Core.Simulation
                 }
 
                 // Goods: from where they are cheap to where they are dear, paid in food.
-                double pa = Economy.GoodsPrice(w, a), pb = Economy.GoodsPrice(w, b);
+                double pa = Economy.GoodsPrice(w, a, popA), pb = Economy.GoodsPrice(w, b, popB);
                 var seller = a; var buyer = b; double pc = pa, pd = pb, nbuy = nb;
                 if (pa > pb) { seller = b; buyer = a; pc = pb; pd = pa; nbuy = na; }
                 if (pd <= pc) continue;
@@ -169,14 +181,17 @@ namespace CivSim.Core.Simulation
             var p = w.Params;
             int n = w.Settlements.Count;
             var att = new double[n];
-            for (int i = 0; i < n; i++) if (w.Settlements[i].Alive && w.Settlements[i].Population > 0) att[i] = Attractiveness(w, w.Settlements[i]);
+            // Nobody moves until the flows are known: populations are fixed through the rate pass.
+            var pop = new long[n];
+            for (int i = 0; i < n; i++) pop[i] = w.Settlements[i].Population;
+            for (int i = 0; i < n; i++) if (w.Settlements[i].Alive && pop[i] > 0) att[i] = Attractiveness(w, w.Settlements[i]);
             // Rates from the state at the start of the step, then capped per source.
             var flows = new List<(int from, int to, double rate)>();
             var outRate = new double[n];
             foreach (var e in w.Edges)
             {
                 var a = At(w, e.A); var b = At(w, e.B);
-                if (a == null || b == null || !a.Alive || !b.Alive || a.Population <= 0 || b.Population <= 0) continue;
+                if (a == null || b == null || !a.Alive || !b.Alive || pop[a.Id - 1] <= 0 || pop[b.Id - 1] <= 0) continue;
                 double access = Map.Access(e.Distance, p);
                 double gap = att[b.Id - 1] - att[a.Id - 1];
                 if (Math.Abs(gap) <= p.MigrationThreshold) continue;
@@ -284,8 +299,9 @@ namespace CivSim.Core.Simulation
             for (int i = 0; i < n; i++)
             {
                 var s = w.Settlements[i];
+                if (!s.Alive) continue;
                 long pop = s.Population;
-                if (!s.Alive || pop >= p.AbandonPopulation) continue;
+                if (pop >= p.AbandonPopulation) continue;
                 Settlement dest = null; double best = 0;
                 foreach (var (o, _) in Neighbours(w, s))
                 {
@@ -299,7 +315,7 @@ namespace CivSim.Core.Simulation
                 {
                     for (int b = 0; b < s.BandCount; b++)
                         foreach (var c in s.Bands[b])
-                            if (c.Count > 0) Simulator.GroupCohort(w, dest, b, 0, c.Key.Occupation).Absorb(c.TakeAll());
+                            if (c.Count > 0) Simulator.GroupCohort(w, dest, b, 0, c.Key.Occupation).AbsorbAll(c);
                     dest.FoodStores += s.FoodStores; dest.Goods += s.Goods;
                     foreach (var ch in s.Notables)
                     {

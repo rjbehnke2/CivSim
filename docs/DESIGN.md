@@ -626,6 +626,17 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
   - Ideas rarely die out.
   - The seed-7 loop reference has no ideas yet (none are founded in its first 100 years); the groups reference world covers them.
 - Reference hashes: 6.7 setup `727cedc09c1e11da` (unchanged), groups reference world `b4ea5470f573ef1d`; both identical under Mono and .NET.
+
+### 6.15 Speed pass and NUnit (standing work)
+
+- Done by a parallel agent in its own worktree, then merged after M6.
+- **Speed:** results stay bit-identical. Same draws and the same order of floating-point operations; `analyze` output byte-identical; all reference hashes unchanged under .NET and Mono.
+  - Deaths and aging use an allocation-free `Cohort.TakeInto`, and group merges use `Cohort.AbsorbAll`. Both carry idea counts with the same draws as `Take` and `TakeAll`.
+  - The promoter uses flat matrices and memoizes an exact normalizer term.
+  - Trade and migration compute each settlement's population and consumption once per pass.
+  - `Analyze.cs` does single-pass lookups instead of scanning the whole chronicle per character.
+  - Result: `analyze` (60 × 300) takes 86 s instead of 193 s. Before M6, 30 × 300 went from 54 s to 17 s.
+- **NUnit:** `Core.Tests.NUnit` (NUnit 4) compiles `Core.Tests/Program.cs` in as a linked file and runs each `Test_*` method as its own test; 52 of 52 pass.
 ---
 
 ## 7. Roadmap
@@ -667,7 +678,7 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 ### Standing work
 - [x] Batch-run tuning harness (distribution reports across seeds): `civsim batch` (M2b); extend metrics as systems arrive
 - [ ] Keep determinism test green
-- [ ] Port tests to NUnit
+- [x] Port tests to NUnit: `Core.Tests.NUnit` runs each `Test_*` as its own NUnit test (`dotnet test -c Release Core.Tests.NUnit`); the console runner stays
 
 ---
 
@@ -752,3 +763,4 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-19 | M5 (6.12): map of sites and links, farmers/artisans/soldiers with goods as tools and wealth, trade, migration, founding and abandonment, spreading unrest (D37-D46); output-equivalence test; Q2 resolved, Q-D13 partly answered, Q-D14 and Q-D15 opened; 398 checks; loop hash `3e0bc9bdb5133adc`, groups hash `83a24dc95597819e` (both match Mono) |
 | 2026-12-20 | Balance check after M5 (6.13): famine trap in materials-poor farming towns found over 1,000-year runs and fixed with a granary reserve (D47); preventive check 0.97-1.42; loop hash `727cedc09c1e11da`, groups hash `1726483257679e5f` (both match Mono) |
 | 2026-12-20 | M6 (6.14): ideas system; beliefs and customs as holder counts per cohort, founded by notables, spread by contact, trade, migration and movements, with schisms, variants, blends and conversions (D48-D51); groups hash `b4ea5470f573ef1d` (matches Mono) |
+| 2026-12-20 | Speed pass and NUnit port (6.15): `analyze` about 2.2x faster with byte-identical output; `Core.Tests.NUnit` |

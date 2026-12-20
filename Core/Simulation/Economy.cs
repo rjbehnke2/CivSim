@@ -81,10 +81,13 @@ namespace CivSim.Core.Simulation
         }
 
         /// <summary>Local price of goods in food: dear where goods are scarce and food plentiful.</summary>
-        public static double GoodsPrice(World w, Settlement s)
+        public static double GoodsPrice(World w, Settlement s) { return GoodsPrice(w, s, s.Population); }
+
+        /// <summary>GoodsPrice with the settlement's population already known (callers that cache it).</summary>
+        internal static double GoodsPrice(World w, Settlement s, long pop)
         {
             var p = w.Params;
-            double g = Math.Max(0.05, GoodsPerCapita(s));
+            double g = Math.Max(0.05, pop > 0 ? s.Goods / pop : 0);
             double food = Math.Max(0.3, s.Prosperity) / p.InitialProsperity * Math.Max(0.2, s.FoodSatisfaction);
             return p.GoodsValue * food * Math.Pow(p.ToolHalf / g, p.PriceElasticity);
         }
@@ -198,7 +201,7 @@ namespace CivSim.Core.Simulation
         private static void Move(Cohort from, Cohort to, long k, double[] skillShift, Pcg32 rng)
         {
             if (k <= 0 || from.Count <= 0) return;
-            to.Absorb(Splitter.TakeShifted(from, Math.Min(k, from.Count), null, skillShift, rng));
+            Splitter.MoveShifted(from, to, Math.Min(k, from.Count), null, skillShift, rng);
         }
 
         private static double[] Shift(int n, int index, double z)

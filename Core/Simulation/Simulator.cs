@@ -154,7 +154,7 @@ namespace CivSim.Core.Simulation
             }
 
             WorldEvent raid = null;
-            double storesPerCapita = s.FoodStores / pop + p.GoodsLure * Economy.GoodsPerCapita(s);
+            double storesPerCapita = s.FoodStores / pop + p.GoodsLure * (s.Goods / pop); // = GoodsPerCapita (pop > 0, unchanged so far)
             double raidChance = s.RaidRate * (p.RaidLureFloor + Math.Min(storesPerCapita, p.RaidLureCap));
             if (uRaid < raidChance)
             {
@@ -220,7 +220,7 @@ namespace CivSim.Core.Simulation
                 {
                     long k = StochasticRound(c.Count * q, rng);
                     if (k <= 0) continue;
-                    c.Take(k, rng);
+                    c.TakeInto(k, rng, null); // the dead: same draws and arithmetic as Take, nothing allocated
                     double extra = qHunger + qPlague + qRaid;
                     if (extra > 0)
                     {
@@ -244,6 +244,7 @@ namespace CivSim.Core.Simulation
 
             // Aging: 1/40 of each cohort moves up per season (uniform ages within a band), oldest first so nobody moves
             // twice. A group's members move into the same group's cohort in the next band (created when needed).
+            var slice = PopulationSlice.Empty(d.Axes.Length, d.Skills.Length, d.Traits.Length); // reused: filled by TakeInto
             for (int b = nB - 2; b >= 0; b--)
             {
                 var list = s.Bands[b];
@@ -252,7 +253,7 @@ namespace CivSim.Core.Simulation
                     var c = list[ci];
                     long k = StochasticRound(c.Count / (double)(AgeBands.Width * 4), rng);
                     if (k <= 0) continue;
-                    var slice = c.Take(k, rng);
+                    c.TakeInto(k, rng, slice);
                     for (int sk = 0; sk < slice.Skills.Length; sk++) slice.Skills[sk].Shift(p.SkillGrowth[b + 1][sk], p.SkillGrowthVar[b + 1][sk]);
                     if (c.Key.Occupation != Economy.Farmer) slice.Skills[Economy.PrimarySkill(c.Key.Occupation)].Shift(p.OccupationSkillBonus[b + 1], 0);
                     GroupCohort(w, s, b + 1, c.Key.Group, c.Key.Occupation).Absorb(slice);
@@ -543,7 +544,8 @@ namespace CivSim.Core.Simulation
         private static PopulationSlice Newborns(Settlement s, WorldDefs d, SimParams p, long n, Pcg32 rng)
         {
             int nA = d.Axes.Length, nS = d.Skills.Length, nT = d.Traits.Length;
-            var slice = PopulationSlice.Empty(nA, nS, nT);
+            // Every axis and skill is set below, so no empty stats are allocated first.
+            var slice = new PopulationSlice { Axes = new Stats.RunningStats[nA], Skills = new Stats.RunningStats[nS], TraitCounts = new long[nT] };
             // Pool the parent generation (fertile bands) for personality and traits.
             var pooled = new Stats.RunningStats[nA];
             for (int i = 0; i < nA; i++) pooled[i] = new Stats.RunningStats();

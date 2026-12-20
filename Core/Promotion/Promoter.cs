@@ -18,6 +18,10 @@ namespace CivSim.Core.Promotion
         private readonly WorldDefs _defs;
         private readonly ulong _worldSeed;
 
+        /// <summary>Memo of the formative trait-normalizer terms (pure functions of their inputs; see Formative.Compute).
+        /// Per promoter, so per world and single-threaded.</summary>
+        private readonly NormTermCache _normTerms = new NormTermCache();
+
         public Promoter(WorldDefs defs, ulong worldSeed) { _defs = defs; _worldSeed = worldSeed; }
 
         public Character Promote(Cohort cohort, PromotionRequest req)
@@ -99,7 +103,7 @@ namespace CivSim.Core.Promotion
             ch.AgeYears = AgeBands.Min(cohort.Key.AgeBand) + rng.NextInt(span);
             ch.BirthSeason = req.Season - ch.AgeYears * 4 - rng.NextInt(4);
 
-            var f = Formative.Build(d, cohort, ch, req.Season, rng);
+            var f = Formative.Build(d, cohort, ch, req.Season, rng, _normTerms);
 
             var x = new double[nA];
             if (f == null)
@@ -126,7 +130,7 @@ namespace CivSim.Core.Promotion
                 for (int i = 0; i < nA; i++)
                 {
                     double s = 0;
-                    for (int j = 0; j <= i; j++) s += f.Chol[i, j] * z[j];
+                    for (int j = 0; j <= i; j++) s += f.Chol[i * nA + j] * z[j];
                     y[i] = s;
                 }
                 if (pin.HasValue)
@@ -134,7 +138,7 @@ namespace CivSim.Core.Promotion
                     // Pin the final value: condition y (covariance M = R - D) on y[a] = target - shift[a].
                     int a = pin.Value.Axis;
                     double delta = pinTarget - f.AxisShift[a] - y[a];
-                    for (int i = 0; i < nA; i++) y[i] += f.Cov[i, a] / f.Cov[a, a] * delta;
+                    for (int i = 0; i < nA; i++) y[i] += f.Cov[i * nA + a] / f.Cov[a * nA + a] * delta;
                 }
                 for (int i = 0; i < nA; i++) x[i] = y[i] + f.AxisShift[i];
             }
@@ -288,6 +292,32 @@ namespace CivSim.Core.Promotion
         /// covariance, so axis means AND covariance match the cohort exactly. c (normally 1) shrinks all nudges if
         /// so many events pile up that R - D would stop being positive definite.
         /// </summary>
+        /// <summary>
+        /// Direct-mapped memo of one formative event's trait-normalizer term,
+        ///   log( (p e^{an (1-p)} ft + (1-p) e^{-an p}) / z ),
+        /// keyed on its exact inputs (compared bit for bit), so a hit returns exactly what the expression computes. Drafts
+        /// from one settlement see the same few events over and over, and the exp/log calls dominated drafting.
+        /// </summary>
+        private sealed class NormTermCache
+        {
+            private const int Size = 4096; // power of two
+            private readonly long[] _p = new long[Size], _ft = new long[Size], _an = new long[Size], _z = new long[Size];
+            private readonly double[] _value = new double[Size];
+            private readonly bool[] _used = new bool[Size];
+
+            public double Get(double p, double ft, double an, double z)
+            {
+                long bp = BitConverter.DoubleToInt64Bits(p), bf = BitConverter.DoubleToInt64Bits(ft);
+                long ba = BitConverter.DoubleToInt64Bits(an), bz = BitConverter.DoubleToInt64Bits(z);
+                ulong h = unchecked((ulong)bp * 0x9E3779B97F4A7C15UL ^ (ulong)bf * 0xC2B2AE3D27D4EB4FUL ^ (ulong)ba * 0x165667B19E3779F9UL ^ (ulong)bz);
+                int i = (int)((h ^ (h >> 29)) & (Size - 1));
+                if (_used[i] && _p[i] == bp && _ft[i] == bf && _an[i] == ba && _z[i] == bz) return _value[i];
+                double v = Math.Log((p * Math.Exp(an * (1 - p)) * ft + (1 - p) * Math.Exp(-an * p)) / z);
+                _used[i] = true; _p[i] = bp; _ft[i] = bf; _an[i] = ba; _z[i] = bz; _value[i] = v;
+                return v;
+            }
+        }
+
         private sealed class Formative
         {
             public readonly List<CohortEvent> Events = new List<CohortEvent>();
@@ -295,11 +325,12 @@ namespace CivSim.Core.Promotion
             public readonly List<bool> Marked = new List<bool>();
             public readonly List<int> AgeAt = new List<int>();
             public double C = 1.0;
-            public double[,] Cov, Chol;
+            /// <summary>Row-major nA x nA (flat: multi-dimensional arrays are slow to allocate, and this runs per candidate).</summary>
+            public double[] Cov, Chol;
             public double[] AxisShift, SkillShift, SkillScale, TraitNorm, TraitFactor;
 
             /// <summary>Null when no event falls in the candidate's formative window (the M1 code path).</summary>
-            public static Formative Build(WorldDefs d, Cohort cohort, Character ch, int season, Pcg32 rng)
+            public static Formative Build(WorldDefs d, Cohort cohort, Character ch, int season, Pcg32 rng, NormTermCache cache)
             {
                 var h = cohort.History;
                 if (h.Count == 0 || d.Events.Length == 0) return null;
@@ -316,39 +347,42 @@ namespace CivSim.Core.Promotion
                     f.Marked.Add(rng.NextDouble() < p); // one draw per in-window event, always
                 }
                 if (f == null) return null;
-                f.Compute(d);
+                f.Compute(d, cache);
                 return f;
             }
 
-            private void Compute(WorldDefs d)
+            private void Compute(WorldDefs d, NormTermCache cache)
             {
                 int nA = d.Axes.Length, nS = d.Skills.Length, nT = d.Traits.Length;
 
                 // Event covariance D (axes) and per-skill variance V, at c = 1.
-                var D = new double[nA, nA];
+                var D = new double[nA * nA]; // row-major nA x nA (flat: multi-dimensional arrays are slow to allocate)
                 var V = new double[nS];
                 for (int k = 0; k < Events.Count; k++)
                 {
                     var def = d.Events[Events[k].Type];
                     double q = P[k] * (1 - P[k]);
                     for (int i = 0; i < nA; i++)
-                        for (int j = 0; j < nA; j++) D[i, j] += q * def.AxisNudge[i] * def.AxisNudge[j];
+                        for (int j = 0; j < nA; j++) D[i * nA + j] += q * def.AxisNudge[i] * def.AxisNudge[j];
                     for (int s = 0; s < nS; s++) V[s] += q * def.SkillNudge[s] * def.SkillNudge[s];
                 }
                 double maxV = 0; foreach (var v in V) maxV = Math.Max(maxV, v);
 
-                Cov = new double[nA, nA];
+                Cov = new double[nA * nA];
                 for (int iter = 0; ; iter++)
                 {
                     double c2 = C * C;
                     for (int i = 0; i < nA; i++)
-                        for (int j = 0; j < nA; j++) Cov[i, j] = d.Correlation[i, j] - c2 * D[i, j];
-                    Chol = Linear.TryCholesky(Cov);
+                        for (int j = 0; j < nA; j++) Cov[i * nA + j] = d.Correlation[i, j] - c2 * D[i * nA + j];
+                    Chol = TryCholesky(Cov, nA);
                     if (Chol != null && c2 * maxV <= 0.9) break;
                     if (iter >= 30)
                     {
                         // Give up on nudging this candidate: plain cohort draw.
-                        C = 0; Cov = (double[,])d.Correlation.Clone(); Chol = d.CorrelationChol;
+                        C = 0;
+                        Chol = new double[nA * nA];
+                        for (int i = 0; i < nA; i++)
+                            for (int j = 0; j < nA; j++) { Cov[i * nA + j] = d.Correlation[i, j]; Chol[i * nA + j] = d.CorrelationChol[i, j]; }
                         break;
                     }
                     C *= 0.7;
@@ -375,7 +409,7 @@ namespace CivSim.Core.Promotion
                     var a = d.Traits[t].AxisAffinity;
                     double q = 0;
                     for (int i = 0; i < nA; i++)
-                        for (int j = 0; j < nA; j++) q += a[i] * Cov[i, j] * a[j];
+                        for (int j = 0; j < nA; j++) q += a[i] * Cov[i * nA + j] * a[j];
                     double norm = 0.5 * q, factor = 1.0;
                     for (int k = 0; k < Events.Count; k++)
                     {
@@ -384,12 +418,33 @@ namespace CivSim.Core.Promotion
                         double an = 0;
                         for (int i = 0; i < nA; i++) an += a[i] * C * def.AxisNudge[i];
                         double z = p * ft + (1 - p);
-                        norm += Math.Log((p * Math.Exp(an * (1 - p)) * ft + (1 - p) * Math.Exp(-an * p)) / z);
+                        norm += cache.Get(p, ft, an, z);
                         factor *= (Marked[k] ? ft : 1.0) / z;
                     }
                     TraitNorm[t] = norm;
                     TraitFactor[t] = factor;
                 }
+            }
+
+            /// <summary>Linear.TryCholesky on a flat row-major n x n matrix (same arithmetic, same order).</summary>
+            private static double[] TryCholesky(double[] a, int n)
+            {
+                var l = new double[n * n];
+                for (int i = 0; i < n; i++)
+                {
+                    for (int j = 0; j <= i; j++)
+                    {
+                        double sum = a[i * n + j];
+                        for (int k = 0; k < j; k++) sum -= l[i * n + k] * l[j * n + k];
+                        if (i == j)
+                        {
+                            if (sum <= 1e-12) return null;
+                            l[i * n + i] = Math.Sqrt(sum);
+                        }
+                        else l[i * n + j] = sum / l[j * n + j];
+                    }
+                }
+                return l;
             }
 
             public void RecordBackstory(WorldDefs d, Cohort cohort, Character ch)

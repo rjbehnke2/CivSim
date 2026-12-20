@@ -72,7 +72,8 @@ namespace CivSim.Core.Promotion
                 for (int t = 0; t < nT; t++) rng.NextDouble();
                 return c.TakeAll();
             }
-            var slice = PopulationSlice.Empty(nA, nS, nT);
+            // Every axis and skill is set below, so no empty stats are allocated first.
+            var slice = new PopulationSlice { Axes = new RunningStats[nA], Skills = new RunningStats[nS], TraitCounts = new long[nT] };
             slice.Grievance = c.Grievance;
             for (int j = 0; j < nA + nS; j++)
             {
@@ -101,6 +102,20 @@ namespace CivSim.Core.Promotion
             }
             c.Carve(slice);
             return slice;
+        }
+
+        /// <summary>to.Absorb(TakeShifted(from, k, ...)) with the same draws and arithmetic, without allocating when
+        /// everyone moves (k >= count).</summary>
+        public static void MoveShifted(Cohort from, Cohort to, long k, double[] axisShiftZ, double[] skillShiftZ, Pcg32 rng)
+        {
+            long n = from.Count;
+            if (k > 0 && n > 0 && k >= n)
+            {
+                for (int t = 0; t < from.TraitCounts.Length; t++) rng.NextDouble();
+                to.AbsorbAll(from);
+                return;
+            }
+            to.Absorb(TakeShifted(from, k, axisShiftZ, skillShiftZ, rng));
         }
 
         /// <summary>Statistical split: 2-means on drafted members' base axes (in baseline-std units), started from the two halves of

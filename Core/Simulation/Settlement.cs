@@ -70,7 +70,7 @@ namespace CivSim.Core.Simulation
             get { foreach (var list in Bands) foreach (var c in list) yield return c; }
         }
 
-        public long CountInBand(int band) { long n = 0; foreach (var c in Bands[band]) n += c.Count; return n; }
+        public long CountInBand(int band) { var list = Bands[band]; long n = 0; for (int i = 0; i < list.Count; i++) n += list[i].Count; return n; }
 
         /// <summary>The cohort of a group in a band, or null. Group 0 means the main (farming) cohort.</summary>
         public Cohort Find(int band, int group) { return group == 0 ? Bands[band][0] : Find(band, group, World.Occupation); }
@@ -85,8 +85,9 @@ namespace CivSim.Core.Simulation
         /// <summary>People in a band with an occupation (all groups).</summary>
         public long CountInOccupation(int band, int occupation)
         {
+            var list = Bands[band];
             long n = 0;
-            foreach (var c in Bands[band]) if (c.Key.Occupation == occupation) n += c.Count;
+            for (int i = 0; i < list.Count; i++) { var c = list[i]; if (c.Key.Occupation == occupation) n += c.Count; }
             return n;
         }
 
@@ -105,7 +106,13 @@ namespace CivSim.Core.Simulation
 
         public long Population
         {
-            get { long n = 0; foreach (var list in Bands) foreach (var c in list) n += c.Count; return n; }
+            get
+            {
+                var bands = Bands;
+                long n = 0;
+                for (int b = 0; b < bands.Length; b++) { var list = bands[b]; for (int i = 0; i < list.Count; i++) n += list[i].Count; }
+                return n;
+            }
         }
     }
 

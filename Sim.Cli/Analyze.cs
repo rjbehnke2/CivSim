@@ -252,6 +252,8 @@ public static class Analyze
         var lastFamine = new Dictionary<int, int>();
         var climate = new List<(int id, int year, double z)>();
         int seen = w.Chronicle.Count;
+        var qBase = new double[p.AgeBandCount]; // baseline seasonal mortality by band (same expression as before, computed once)
+        for (int b = 0; b < qBase.Length; b++) qBase[b] = 1 - Math.Pow(1 - p.MortalityAnnual[b], 0.25);
 
         for (int y = 0; y < years; y++)
         {
@@ -262,19 +264,21 @@ public static class Analyze
             {
                 double baseDeaths = 0;
                 var popNow = new Dictionary<int, long>();
+                long worldBefore = 0;
                 foreach (var s in w.Settlements)
                 {
-                    popNow[s.Id] = s.Population;
-                    for (int b = 0; b < s.BandCount; b++) baseDeaths += s.CountInBand(b) * (1 - Math.Pow(1 - p.MortalityAnnual[b], 0.25));
+                    long pn = s.Population;
+                    popNow[s.Id] = pn; worldBefore += pn;
+                    for (int b = 0; b < s.BandCount; b++) baseDeaths += s.CountInBand(b) * qBase[b];
                 }
-                long worldBefore = w.Population;
                 Simulator.Step(w);
+                long worldAfter = w.Population;
                 foreach (var s in w.Settlements) Track(s, y);
                 if (q == 0) foreach (var s in w.Settlements) if (s.Alive) climate.Add((s.Id, y, s.Climate));
                 if (World.SeasonOfYear(w.Season - 1) == p.HarvestSeason) foreach (var s in w.Settlements) if (s.Alive) r.Harvest += s.LastHarvest;
-                r.PersonYears += w.Population / 4.0;
+                r.PersonYears += worldAfter / 4.0;
                 r.BaseDeaths += baseDeaths;
-                r.LowestPop = Math.Min(r.LowestPop, w.Population);
+                r.LowestPop = Math.Min(r.LowestPop, worldAfter);
                 if (q == 0)
                     foreach (var s in w.Settlements)
                     {
@@ -302,16 +306,33 @@ public static class Analyze
         }
 
         var byId = w.Chronicle.ToDictionary(e => e.Id);
+        // Plague hits per pandemic (count, deaths) and suppression outcomes per character, in one pass each.
+        var pandemicHits = new Dictionary<ulong, (int n, long deaths)>();
+        var executedIds = new HashSet<int>();
+        var imprisonedIds = new HashSet<int>();
+        foreach (var x in w.Chronicle)
+        {
+            if (x.Type == WorldEventType.Plague)
+                for (int ci = 0; ci < x.Causes.Count; ci++)
+                {
+                    ulong c = x.Causes[ci];
+                    if (x.Causes.IndexOf(c) != ci) continue; // count each cited event once (as Contains did)
+                    pandemicHits.TryGetValue(c, out var h0);
+                    pandemicHits[c] = (h0.n + 1, h0.deaths + x.Deaths);
+                }
+            else if (x.Type == WorldEventType.Suppression)
+                (x.Detail == "executed" ? executedIds : imprisonedIds).Add(x.CharacterId);
+        }
         foreach (var e in w.Chronicle)
         {
             if (e.Season < 0 || e.Type == WorldEventType.Promotion) continue;
             if (e.Type == WorldEventType.Pandemic)
             {
-                var hits = w.Chronicle.Where(x => x.Type == WorldEventType.Plague && x.Causes.Contains(e.Id)).ToList();
+                pandemicHits.TryGetValue(e.Id, out var hits);
                 r.Pandemics.Add(new PandemicResult
                 {
-                    ReachPct = 100.0 * hits.Count / aliveAt[e.Id],
-                    WorldDeathPct = 100.0 * hits.Sum(x => x.Deaths) / Math.Max(1, popAt[e.Id]),
+                    ReachPct = 100.0 * hits.n / aliveAt[e.Id],
+                    WorldDeathPct = 100.0 * hits.deaths / Math.Max(1, popAt[e.Id]),
                 });
                 continue;
             }
@@ -376,8 +397,8 @@ public static class Analyze
                 Defiant = ch.Traits.Contains(DefaultDefs.Defiant), Kind = ch.Traits.Contains(DefaultDefs.Kind),
                 Craven = ch.Traits.Contains(DefaultDefs.Craven), Backstory = ch.Backstory.Count > 0,
                 Status = ch.Status, RiotsLed = ch.RiotsLed, Heir = ch.HeirOf >= 0, HouseId = ch.HouseId, Settlement = ch.Settlement,
-                Executed = w.Chronicle.Any(e => e.Type == WorldEventType.Suppression && e.CharacterId == ch.Id && e.Detail == "executed"),
-                Imprisoned = w.Chronicle.Any(e => e.Type == WorldEventType.Suppression && e.CharacterId == ch.Id && e.Detail != "executed"),
+                Executed = executedIds.Contains(ch.Id),
+                Imprisoned = imprisonedIds.Contains(ch.Id),
                 TenureYears = ((ch.Alive ? w.Season : ch.EndSeason) - ch.RoseSeason) / 4.0, AgeAtEnd = ch.AgeYears, PeakStanding = ch.PeakStanding,
             });
         }

@@ -167,7 +167,7 @@ namespace CivSim.Core.Simulation
                 {
                     var c = s.Find(b, gid);
                     if (c == null) continue;
-                    if (c.Count > 0) s.Main(b).Absorb(c.TakeAll());
+                    if (c.Count > 0) s.Main(b).AbsorbAll(c);
                     s.Bands[b].Remove(c);
                 }
                 grp.Dissolved = true;
@@ -217,7 +217,7 @@ namespace CivSim.Core.Simulation
                     bool small = c.Count < p.MinCohortSize;
                     bool close = grp.Kind == GroupKind.Split && c.Count > 0 && list[0].Count > 0 && Distance(c, list[0]) < p.MergeDistance;
                     if (!small && !close) continue;
-                    list[0].Absorb(c.TakeAll());
+                    list[0].AbsorbAll(c);
                     list.RemoveAt(ci);
                 }
             }
@@ -227,7 +227,7 @@ namespace CivSim.Core.Simulation
                 long size = GroupSize(s, gid);
                 bool gone = size == 0 || (w.Groups[gid].Kind == GroupKind.Faction && size < p.MinFactionSize);
                 if (!gone) continue;
-                for (int b = 0; b < s.BandCount; b++) { var c = s.Find(b, gid); if (c != null && c.Count > 0) s.Main(b).Absorb(c.TakeAll()); }
+                for (int b = 0; b < s.BandCount; b++) { var c = s.Find(b, gid); if (c != null && c.Count > 0) s.Main(b).AbsorbAll(c); }
                 for (int b = 0; b < s.BandCount; b++) { var c = s.Find(b, gid); if (c != null) s.Bands[b].Remove(c); }
                 var grp = w.Groups[gid];
                 grp.Dissolved = true;

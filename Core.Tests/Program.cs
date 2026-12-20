@@ -10,8 +10,8 @@ using CivSim.Core.Stats;
 using static CivSim.Core.Definitions.DefaultDefs;
 
 // Minimal dependency-free test runner (so it works offline). Easy to port to NUnit later:
-// each Test_* method becomes a [Test].
-public static class Program
+// each Test_* method becomes a [Test]. Core.Tests.NUnit does exactly that (it compiles this file in, hence partial).
+public static partial class Program
 {
     static int _checks, _failures;
 
