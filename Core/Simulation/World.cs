@@ -1,0 +1,149 @@
+using System;
+using System.Collections.Generic;
+using CivSim.Core.Characters;
+using CivSim.Core.Cohorts;
+using CivSim.Core.Definitions;
+using CivSim.Core.Promotion;
+using CivSim.Core.Rng;
+using CivSim.Core.Stats;
+
+namespace CivSim.Core.Simulation
+{
+    /// <summary>The whole simulated world. Advance it with Simulator.Step. Deterministic for a given seed and params.</summary>
+    public sealed class World
+    {
+        public const int Occupation = 1, Culture = 1, Faith = 1;
+
+        public readonly WorldDefs Defs;
+        public readonly SimParams Params;
+        public readonly ulong Seed;
+        public readonly Promoter Promoter;
+        public readonly List<Settlement> Settlements = new List<Settlement>();
+        public readonly List<Character> Characters = new List<Character>();
+        public readonly List<WorldEvent> Chronicle = new List<WorldEvent>();
+
+        /// <summary>Absolute season index of the next step (4 per year).</summary>
+        public int Season;
+        public ulong NextEventId = 1;
+        public int NextCharacterId = 1;
+
+        private World(WorldDefs defs, SimParams p, ulong seed)
+        {
+            Defs = defs; Params = p; Seed = seed;
+            Promoter = new Promoter(defs, seed);
+        }
+
+        public int Year { get { return Season / 4; } }
+
+        public long Population
+        {
+            get { long n = 0; foreach (var s in Settlements) n += s.Population; return n; }
+        }
+
+        public WorldEvent NewEvent(WorldEventType type, Settlement s, double severity)
+        {
+            var e = new WorldEvent { Id = NextEventId++, Type = type, Season = Season, EndSeason = Season, Settlement = s.Id, Severity = severity };
+            Chronicle.Add(e);
+            return e;
+        }
+
+        /// <summary>
+        /// Build a world: settlements with a stationary-ish age pyramid, per-settlement land, climate, raid exposure,
+        /// and personality offsets. Skills per band follow the same growth table the loop uses for aging.
+        /// </summary>
+        public static World Create(WorldDefs defs, SimParams p, ulong seed)
+        {
+            p.Validate();
+            var w = new World(defs, p, seed);
+            int nA = defs.Axes.Length, nS = defs.Skills.Length, nB = p.AgeBandCount;
+
+            // Age pyramid from baseline survival (zero growth): share_b proportional to survival to the band's midpoint.
+            var share = new double[nB];
+            double surv = 1, total = 0;
+            for (int b = 0; b < nB; b++)
+            {
+                double m = p.MortalityAnnual[b], q = 1 - m;
+                // Mean survival across the band's years (-> 1 as mortality -> 0); the open last band holds about
+                // 1/m years of people, capped at one band width.
+                share[b] = m < 1e-9 ? surv : surv * (1 - Math.Pow(q, AgeBands.Width)) / m / AgeBands.Width;
+                if (b == nB - 1) share[b] = surv * Math.Min(1.0, 1.0 / Math.Max(1e-9, m) / AgeBands.Width);
+                surv *= Math.Pow(q, AgeBands.Width);
+                total += share[b];
+            }
+
+            // Skill mean/var per band by accumulating the growth table from childhood.
+            var skillMean = new double[nB][];
+            var skillVar = new double[nB][];
+            for (int b = 0; b < nB; b++)
+            {
+                skillMean[b] = new double[nS]; skillVar[b] = new double[nS];
+                for (int k = 0; k < nS; k++)
+                {
+                    skillMean[b][k] = (b == 0 ? p.ChildSkillMean[k] : skillMean[b - 1][k] + p.SkillGrowth[b][k]);
+                    skillVar[b][k] = (b == 0 ? p.ChildSkillVar[k] : skillVar[b - 1][k] + p.SkillGrowthVar[b][k]);
+                }
+            }
+
+            for (int si = 0; si < p.Settlements; si++)
+            {
+                var rng = new Pcg32(SeedMix.Of(seed, 0x6E6E, (ulong)si));
+                var s = new Settlement
+                {
+                    Id = si + 1,
+                    Land = p.PopulationPerSettlement * p.LandPerPerson * (1 + p.LandSpread * (2 * rng.NextDouble() - 1)),
+                    ClimateVolatility = p.ClimateVolatilityMin + (p.ClimateVolatilityMax - p.ClimateVolatilityMin) * rng.NextDouble(),
+                    ClimateState = rng.NextGaussian(),
+                    RaidRate = p.RaidRate * (1 + p.RaidRateSpread * (2 * rng.NextDouble() - 1)),
+                    History = new CohortHistory(p.HistoryCapacity),
+                    Cohorts = new Cohort[nB],
+                };
+                var axisMean = new double[nA];
+                for (int i = 0; i < nA; i++) axisMean[i] = p.CultureSpread * rng.NextGaussian();
+
+                for (int b = 0; b < nB; b++)
+                {
+                    long count = (long)Math.Round(p.PopulationPerSettlement * share[b] / total);
+                    var c = new Cohort(defs, new CohortKey(s.Id, b, Occupation, Culture, Faith), s.History);
+                    for (int i = 0; i < nA; i++) c.Axes[i] = RunningStats.FromMoments(count, axisMean[i], p.InitialAxisStd[i]);
+                    for (int k = 0; k < nS; k++) c.Skills[k] = RunningStats.FromMoments(count, skillMean[b][k], Math.Sqrt(skillVar[b][k]));
+                    for (int t = 0; t < c.TraitCounts.Length; t++) c.TraitCounts[t] = (long)Math.Round(p.InitialTraitFreq[t] * count);
+                    s.Cohorts[b] = c;
+                }
+                s.FoodStores = p.InitialStoresYears * Simulator.AnnualConsumption(s, p);
+                w.Settlements.Add(s);
+            }
+            return w;
+        }
+
+        /// <summary>FNV-1a over the full simulation state. Equal hashes = identical worlds (for determinism checks).</summary>
+        public ulong StateHash()
+        {
+            ulong h = 14695981039346656037UL;
+            h = Mix(h, (ulong)(uint)Season); h = Mix(h, NextEventId); h = Mix(h, (ulong)NextCharacterId);
+            foreach (var s in Settlements)
+            {
+                h = Mix(h, Bits(s.FoodStores)); h = Mix(h, Bits(s.Safety)); h = Mix(h, Bits(s.ClimateState));
+                h = Mix(h, (ulong)s.History.Count);
+                foreach (var c in s.Cohorts)
+                {
+                    h = Mix(h, (ulong)c.Count); h = Mix(h, Bits(c.Grievance));
+                    foreach (var a in c.Axes) { h = Mix(h, Bits(a.Sum)); h = Mix(h, Bits(a.SumSq)); }
+                    foreach (var k in c.Skills) { h = Mix(h, Bits(k.Sum)); h = Mix(h, Bits(k.SumSq)); }
+                    foreach (var t in c.TraitCounts) h = Mix(h, (ulong)t);
+                }
+            }
+            foreach (var e in Chronicle) { h = Mix(h, e.Id); h = Mix(h, (ulong)e.Type); h = Mix(h, Bits(e.Severity)); h = Mix(h, (ulong)e.Deaths); }
+            foreach (var ch in Characters)
+            {
+                h = Mix(h, (ulong)ch.Id);
+                foreach (var v in ch.BaseAxes) h = Mix(h, Bits(v));
+                foreach (var t in ch.Traits) h = Mix(h, (ulong)t);
+                h = Mix(h, (ulong)ch.Backstory.Count);
+            }
+            return h;
+        }
+
+        private static ulong Bits(double v) { return (ulong)BitConverter.DoubleToInt64Bits(v); }
+        private static ulong Mix(ulong h, ulong v) { unchecked { h ^= v; return h * 1099511628211UL; } }
+    }
+}

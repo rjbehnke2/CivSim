@@ -138,7 +138,7 @@ namespace CivSim.Core.Definitions
         // Trait order
         public const int Zealot = 0, Visionary = 1, Defiant = 2, Kind = 3, Cruel = 4, Brave = 5, Craven = 6, Hoarder = 7;
         // Formative event order
-        public const int Famine = 0, Plague = 1, Conquest = 2, Migration = 3, HarshTax = 4;
+        public const int Famine = 0, Plague = 1, Conquest = 2, Migration = 3, HarshTax = 4, Raid = 5;
 
         public static WorldDefs Create()
         {
@@ -185,6 +185,8 @@ namespace CivSim.Core.Definitions
                     V(Curiosity, 0.3, Orthodoxy, -0.2), F(Visionary, 1.5), S(Crafting, 0.1)),
                 E("harsh_tax", "Harsh tax", "endured a crushing tax", 0.5,
                     V(Ambition, 0.15, Empathy, -0.1), F(Defiant, 1.6, Hoarder, 1.4), null),
+                E("raid", "Raid", "survived a raid", 0.6,
+                    V(Aggression, 0.25, Patience, -0.1), F(Brave, 1.4, Craven, 1.4, Cruel, 1.2), S(Combat, 0.25)),
             };
             return new WorldDefs(axes, traits, skills, r, events);
         }

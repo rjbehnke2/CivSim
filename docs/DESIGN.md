@@ -1,7 +1,7 @@
 # CivSim (working title): Design and Progress
 
 **Last updated:** 2026-12-19
-**Current phase:** Phase 1, simulation core (M1, M1.5, M2a complete; M2b next)
+**Current phase:** Phase 1, simulation core (M1, M1.5, M2a, M2b complete; M3 next)
 
 This is the running document. Update the status snapshot, decisions log, open questions, and changelog at the end of each working session.
 
@@ -28,8 +28,8 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | Promotion sampling | **Implemented and tested** | Milestone 1 |
 | Demotion | Basic (add stats back) | Open question on character changes since promotion (Q-D1) |
 | Cohort splitting and merging | Designed, not implemented | Event-driven and statistical splits |
-| Formative history (backstories) | **Implemented and tested** | M2a. Event content is placeholder; nothing records events yet (M2b) |
-| Seasonal simulation loop | Designed, not implemented | Milestone 2 |
+| Formative history (backstories) | **Implemented and tested** | M2a. Event content is placeholder; the M2b loop records famines, plagues and raids |
+| Seasonal simulation loop | **Implemented and tested (first pass)** | M2b: demography, placeholder food + safety needs, grievance, riots, rebel leaders. Section 4.8 |
 | Economy / resources / settlements | Not designed in detail | |
 | Ideas system (religion, tech, culture) | Sketched only | Ideas spread through a social network |
 | Polities and conflict | Sketched only | |
@@ -37,7 +37,7 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | Player levers (environment variables) | Not designed | Needs a design pass |
 | Unity project | **Created; Core compiles and runs in Unity** | M1.5. Unity 6000.7.1f1, URP 3D template, editor smoke test only |
 | Unity viewer / UI | Not started | Core is built to be engine-independent first |
-| Headless batch runner (`Sim.Cli`) | Not started | Needed for tuning |
+| Headless batch runner (`Sim.Cli`) | **Implemented** | M2b: `run`, `batch` (distributions across seeds), `people` (biographies with causal chains) |
 
 ---
 
@@ -60,6 +60,12 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D13 | Formative nudges are **mean-zero redistribution**: marked +n(1−p), unmarked −n·p, Gaussian part drawn from R − D | Cohort stats already include what the cohort lived through; nudging on top would double count. Keeps "neutral = random cohort member" exact; history changes *who* is selected |
 | D14 | Characters carry a **structured backstory** (`FormativeExperience`: event id, type, season, age, severity, exposure, other party, applied shifts); grievance is a later reading of it | No grievance/mood/polity system yet (Q-D4); event ids give the chronicle its causal links |
 | D15 | Biography relevance is **profile alignment** (how much an event's nudge raises the trigger profile's score), not a trigger-kind table | No extra taxonomy to maintain; works for any profile |
+| D16 | M2b needs are **food + safety** only, both placeholders: a yearly harvest per settlement, and raids by abstract raider bands | Gives famines, raids and grievance to drive the loop before Q-D4 and the M5 economy. Raids get their own formative kind, so "conquest" stays for real polities |
+| D17 | **Riots promote rebel leaders** in M2b; characters don't age or die until M3; a notable budget (2,000) caps them | Exercises formative history in real runs; keeps the character count bounded |
+| D18 | **Independent settlements** in M2b (no graph, migration or trade) | Basic loop is easy to tune and read first; the graph waits for M5 (Q2) |
+| D19 | Core.Tests and Sim.Cli target **.NET 10 LTS** (SDK in `~/.dotnet`); Core stays netstandard2.1 | net8.0 couldn't run here; 10 is the current LTS |
+| D20 | A settlement's cohorts **share one event history** (256 events) | The formative window is age-based, so each person only sees events from their own youth; aging needs no history copying |
+| D21 | **Preventive check** on fertility (falls as the smoothed harvest-to-need ratio drops from 1.35 to 1.0) | Without it population sits at the food limit and every bad harvest is a famine (first run: 23 famines per settlement per century) |
 
 ---
 
@@ -142,7 +148,7 @@ With no in-window events, the draw and RNG stream are bit-identical to M1 (teste
 
 Placeholder event content: famine (patience+, empathy−, hoarder ×2.5, farming+), plague (orthodoxy+, zealot ×1.8), conquest (aggression+, defiant ×2, combat+, has other party), migration (curiosity+, orthodoxy−, visionary ×1.5), harsh tax (ambition+, defiant ×1.6, hoarder ×1.4, has other party).
 
-Not done: nothing records events yet (the seasonal loop, M2b, will). Cohort aging between age bands and splits must carry the history along (M3/M4). "Grievance toward the conqueror" exists only as backstory data until Q-D4 is settled.
+Since M2b the seasonal loop records famines, plagues and raids (a sixth kind, `raid`: aggression+, patience−, brave/craven ×1.4, combat+, the raider band as other party). A settlement's cohorts share one history (D20), so aging between bands needs no copying. Splits (M4) must still carry history along. "Grievance toward the conqueror" exists only as backstory data until Q-D4 is settled.
 
 ### 4.6 Cohort splitting and merging (designed, not built)
 
@@ -161,15 +167,32 @@ Idea         kind (belief|tech|custom|ideology), prerequisites, effects, mutatio
 Event        season, type, participants, causes: [event_id], summary   <- "why did this happen"
 ```
 
-### 4.8 Seasonal loop (designed, not built)
+### 4.8 Seasonal loop (first pass implemented, M2b)
 
-1. Environment (weather, harvest, disease, **player interventions**)
-2. Cohorts: produce, consume, update needs/grievance/health, births and deaths
+Full design, with what M2b covers in **bold**:
+
+1. **Environment (climate, plague, raids)**; player interventions later
+2. **Cohorts: produce, consume, update needs/grievance, births and deaths**; health later
 3. Ideas spread (contact, trade, conquest; charismatic characters boost transmission)
 4. Characters: update needs and mood, evaluate ambitions, act via a utility/goal system
 5. Polities resolve collective decisions
-6. Promotion and demotion pass
-7. Chronicle records events with causes
+6. **Promotion** (riot leaders) and demotion pass (demotion in M3)
+7. **Chronicle records events with causes**
+
+What `Simulator.Step` does per settlement each season (all tunables in `SimParams`):
+
+- **World:** N settlements (default 50 × 20,000 people), each with one cohort per 10-year age band (10 bands, last one open), one occupation (farmers), culture and faith. Per settlement: land (carrying capacity), climate volatility, raid exposure, and a small personality offset so temperaments differ. Starting age pyramid from baseline survival; starting skills per band from the same growth table aging uses.
+- **Climate:** a yearly AR(1) state (persistence 0.4), so droughts can run for years. The harvest is multiplied by `exp(vol·state − vol²/2)`.
+- **Food:** one harvest a year (autumn) = land × (1 − e^(−labor·productivity/land)) × climate. Labor is weighted by age band, and productivity rises with workers' mean farming skill. Each season everyone eats (children and elders less), and stores spoil 4% per season. Food satisfaction = share of need met.
+- **Famine:** an episode opens when satisfaction < 0.8 and closes when it is back ≥ 0.95. Severity = peak shortfall. The closed famine enters the cohort history (dated to its end season), so the survivors' formative history includes it.
+- **Plague:** random (0.3% per season per settlement), severity 0.2-1, extra deaths weighted toward the young and old. Enters history.
+- **Raids (safety need):** chance per season grows with stored food per head (granaries attract raiders). Severity is reduced by defense, which rises with fighters' mean combat skill. Raids kill working-age people, loot stores and knock safety down (it recovers 5% of the gap per season). The raider band (one of 20) is the event's other party. Enters history as the `raid` formative kind.
+- **Deaths:** baseline mortality by band plus hunger, plague and raid terms. Deaths above baseline are attributed to their event in the chronicle. People are removed as cohort-average members (`Cohort.Take`), which keeps the cohort's mean and variance.
+- **Births:** by band fertility × food satisfaction² × the preventive check (D21). Newborns take the parent bands' pooled personality distribution and trait frequencies, plus childhood skills.
+- **Aging:** 1/40 of each band moves up each season. Movers learn (or decline) skills per the growth table: their mean shifts and individual differences add variance.
+- **Grievance:** per cohort, 0-1. It rises with hunger and insecurity (weighted by age, highest for young adults) and decays 8% per season.
+- **Riots:** when adult grievance passes 0.45, a per-season chance that rises with grievance and with the settlement's aggression-minus-patience temperament (8-season cooldown). A riot lists the settlement's recent famines, plagues and raids as its causes, vents 40% of grievance, and promotes a **rebel leader** from an adult cohort weighted by count × grievance (rebel profile, temperature 0.6, now with a leadership weight). The Promotion chronicle entry cites the riot. A riot past the notable budget promotes no one.
+- **Determinism:** one RNG stream per settlement per season (`hash(seed, settlement, season)`), with a fixed draw order; `World.StateHash()` hashes the full state.
 
 ### 4.9 Contribution model
 
@@ -194,7 +217,8 @@ CivSim/
     CivSim.Core.asmdef, package.json   (Unity local package)
     Directory.Build.props              (build output to bin~/ obj~/ so Unity ignores it)
   Core.Tests/       dependency-free console test runner
-  Sim.Cli/          [planned] headless batch runs for tuning
+  Core/Simulation/  World, Settlement, SimParams, Simulator (seasonal loop), WorldEvent (chronicle)
+  Sim.Cli/          headless runner (net10.0): civsim run | batch | people
   UnityProject/     Unity 6000.7.1f1 project (URP); references ../Core as a local package
     Assets/CivSim/Editor/   CivSim.Editor asmdef + CoreSmokeTest (menu CivSim > Run Core Smoke Test)
 ```
@@ -288,6 +312,37 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - Tests: 204 checks pass (89 new). New tests cover the ring buffer, the neutral test rerun on a cohort with five events (means, stds, correlation, trait frequencies, skill means all preserved; marked shares equal exposure), the selection shift (a patience trigger picks famine survivors 70%+ vs 60% base; survivors lean hoarder), the age window (out-of-window history leaves draws bit-identical; partial windows mark only the old enough), backstory/biography shape and relevance, the round trip with history, and determinism.
 - **Reference hashes:** seed 2024 without history is still `9e69c4b8e9590735`. With the 3-event history in `RunHistory(seed, true)` it is `2fcb2f09edfd4088`. Both match under Unity's Mono and .NET 10, and the Unity smoke test now asserts both.
 
+### 6.7 M2b: Sim.Cli and the seasonal loop (complete, first pass)
+
+- New: `Core/Simulation/` (`SimParams`, `World`, `Settlement`, `Simulator`, `WorldEvent`, `Profiles`), `Cohort.Take/Absorb` + `PopulationSlice`, `RunningStats.TakeAverage/Shift`, `Cohort.Grievance`, cohorts can share a `CohortHistory`, a `raid` formative event kind. `Sim.Cli/` (`civsim run | batch | people`).
+- Decisions D16-D21. Toolchain: .NET 10.0.405 SDK in `~/.dotnet` (Microsoft's install script; PATH not changed); Core.Tests retargeted to net10.0.
+- Tuning found: (1) with fertility responding only to current hunger, population sat at the food limit, with 23 famines per settlement per century, hence the preventive check (D21). (2) Famine severity saturated (42% at 1.0), so severity is now the plain peak shortfall (mean ~0.56).
+- **Batch baseline** (100 seeds × 50 settlements × 300 years, ~50 s), p10 / p50 / p90:
+
+  | metric | p10 | p50 | p90 |
+  |---|---|---|---|
+  | final population / initial | 0.97 | 1.01 | 1.05 |
+  | famines / settlement / century | 1.76 | 2.00 | 2.28 |
+  | plagues / settlement / century | 1.06 | 1.19 | 1.29 |
+  | raids / settlement / century | 7.0 | 7.5 | 7.9 |
+  | riots / settlement / century | 0.51 | 0.61 | 0.71 |
+  | famine deaths over 300 years / initial pop | 27% | 31% | 36% |
+  | notable characters | 77 | 91 | 106 |
+  | with a formative backstory | 47% | 56% | 62% |
+  | settlements collapsed | 0 | 0 | 0 |
+
+- **Legibility check** (`civsim people`): leaders print with their formative events, and the riot that raised them with its causes. For example: "Age 24: survived a famine" → riot caused by a famine that killed 1,788.
+- Tests: 257 checks pass (53 new): flows keep statistics exact; loop determinism; aging alone conserves people, moves 1/40 per season, and keeps band skills stationary; the default world is stable for 200 years; scarcity produces famines, history entries, riots citing famines, and riot-caused promotions with famine backstories; raids name their band, kill, depress safety and enter history; the notable budget holds.
+- **Reference hash:** `SimParams { Settlements = 8, PopulationPerSettlement = 10_000 }`, seed 7, 400 seasons → `decab807a5478e9f`, identical under Unity's Mono and .NET 10. The Unity smoke test asserts it.
+- Fixed while testing: the starting age pyramid broke with zero mortality (division by ~0).
+- **Limitations:**
+  - Aggregates are very stable across seeds, because 50 independent settlements average out. Drama will need interaction (M5 graph, polities).
+  - Personality can't drift across generations (newborns copy the parents' distribution).
+  - Characters don't act, age or die.
+  - Famines are dated to their end season in cohort history.
+  - Raiders are exogenous.
+  - Every number is a placeholder to tune.
+
 ---
 
 ## 7. Roadmap
@@ -296,7 +351,7 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - [x] **M1:** RNG, stats, definitions, cohort/character, promotion sampler, tests
 - [x] **M1.5:** Open the core in Unity and confirm it compiles; set up local-package reference
 - [x] **M2a:** Formative history (cohort event ring buffer, backstory generation, nudges before scoring)
-- [ ] **M2b:** `Sim.Cli` headless runner plus first **seasonal loop** (cohort births/deaths/needs/grievance, no player input)
+- [x] **M2b:** `Sim.Cli` headless runner plus first **seasonal loop** (cohort births/deaths/needs/grievance, no player input)
 - [ ] **M3:** Demotion rules and character lifecycle (aging, death, descendants inherit tendencies)
 - [ ] **M4:** Cohort splitting and merging (event-driven first, statistical later)
 - [ ] **M5:** Settlements, resources, and economy (cohort output model; output-equivalence test)
@@ -327,7 +382,7 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - [ ] Save/load, JSON-loaded definitions
 
 ### Standing work
-- [ ] Batch-run tuning harness (distribution reports across seeds)
+- [x] Batch-run tuning harness (distribution reports across seeds): `civsim batch` (M2b); extend metrics as systems arrive
 - [ ] Keep determinism test green
 - [ ] Port tests to NUnit
 
@@ -354,7 +409,8 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 - **Q-D2. Demotion triggers.** Influence below threshold for N years? Retirement? Death? How long is "N"?
 - **Q-D3. Contradictory traits.** Add hard incompatibility rules between traits and extreme axis values, or leave it probabilistic?
 - **Q-D4. Needs and mood.** Which needs exist (food, safety, status, belonging, meaning)? How does mood aggregate into cohort grievance? How should a character's formative backstory (e.g. a conquest by party X) turn into grievance?
-- **Q-D10. Formative event content.** The five event kinds and their nudge values are placeholders. Which events matter, and how strong should they be? (Tune with M2b batch runs.)
+- **Q-D11. What riot leaders do.** Promoted leaders currently just exist. In M3: do they keep agitating, get suppressed, found movements? Do they demote when grievance fades?
+- **Q-D10. Formative event content.** The six event kinds and their nudge values are placeholders. Which events matter, and how strong should they be? (Tune with M2b batch runs.)
 - **Q-D5. Ideas representation.** How are beliefs stored per character and per cohort, and how does an idea mutate? This is the next major design problem.
 - **Q-D6. Technology.** Emergent from conditions or partially authored? How much content do we write by hand?
 - **Q-D7. Culture.** Is culture a first-class entity separate from faith? Does it carry its own correlation matrix and trait frequencies?
@@ -399,3 +455,4 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-19 | This running document created |
 | 2026-12-19 | M1.5: UnityProject/ created (6000.7.1f1, URP); Core compiles in Unity; smoke test passes; seed-2024 hash matches across Mono and .NET 10. Fixed the manifest path in 5.1 |
 | 2026-12-19 | M2a: formative history implemented (D13-D15); 204 checks pass; M1 hash unchanged; history hash matches across Mono and .NET 10 |
+| 2026-12-19 | M2b: seasonal loop (demography, food + safety, grievance, riots, rebel leaders) and Sim.Cli (D16-D21); .NET 10 SDK installed; 257 checks pass; loop hash matches across Mono and .NET 10; batch baseline recorded in 6.7 |

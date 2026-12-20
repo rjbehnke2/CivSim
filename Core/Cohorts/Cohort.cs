@@ -1,6 +1,7 @@
 using System;
 using CivSim.Core.Characters;
 using CivSim.Core.Definitions;
+using CivSim.Core.Rng;
 using CivSim.Core.Stats;
 
 namespace CivSim.Core.Cohorts
@@ -18,12 +19,18 @@ namespace CivSim.Core.Cohorts
         public readonly RunningStats[] Axes;
         public readonly long[] TraitCounts;
         public readonly RunningStats[] Skills;
-        /// <summary>Notable events this cohort lived through; read by promotion for formative history.</summary>
-        public readonly CohortHistory History = new CohortHistory();
+        /// <summary>Notable events this cohort lived through; read by promotion for formative history. Cohorts of
+        /// one settlement can share a single history: the formative window is age-based, so each person only
+        /// "sees" the events from when they were young.</summary>
+        public readonly CohortHistory History;
 
-        public Cohort(WorldDefs defs, CohortKey key)
+        /// <summary>Collective discontent, 0..1 (DESIGN 4.3). Driven by unmet needs; drives riots.</summary>
+        public double Grievance;
+
+        public Cohort(WorldDefs defs, CohortKey key, CohortHistory history = null)
         {
             Key = key;
+            History = history ?? new CohortHistory();
             Axes = new RunningStats[defs.Axes.Length];
             for (int i = 0; i < Axes.Length; i++) Axes[i] = new RunningStats();
             TraitCounts = new long[defs.Traits.Length];
@@ -77,10 +84,69 @@ namespace CivSim.Core.Cohorts
             if (Count == 0) Array.Clear(TraitCounts, 0, TraitCounts.Length);
         }
 
+        /// <summary>Remove k average members and return them as a slice (deaths, aging, migration). Trait counts are
+        /// split by stochastic rounding so they stay integers and are right in expectation.</summary>
+        public PopulationSlice Take(long k, Pcg32 rng)
+        {
+            long n = Count;
+            if (k <= 0 || n <= 0) return PopulationSlice.Empty(Axes.Length, Skills.Length, TraitCounts.Length);
+            if (k > n) k = n;
+            var slice = new PopulationSlice
+            {
+                Axes = new RunningStats[Axes.Length],
+                Skills = new RunningStats[Skills.Length],
+                TraitCounts = new long[TraitCounts.Length],
+                Grievance = Grievance,
+            };
+            double f = (double)k / n;
+            for (int t = 0; t < TraitCounts.Length; t++)
+            {
+                double x = TraitCounts[t] * f;
+                double fl = Math.Floor(x);
+                long m = (long)fl + (rng.NextDouble() < x - fl ? 1 : 0); // always one draw per trait
+                slice.TraitCounts[t] = m;
+                TraitCounts[t] -= m;
+            }
+            for (int i = 0; i < Axes.Length; i++) slice.Axes[i] = Axes[i].TakeAverage(k);
+            for (int i = 0; i < Skills.Length; i++) slice.Skills[i] = Skills[i].TakeAverage(k);
+            if (Count == 0) Array.Clear(TraitCounts, 0, TraitCounts.Length);
+            return slice;
+        }
+
+        /// <summary>Add a slice of people. Grievance becomes the count-weighted mix.</summary>
+        public void Absorb(PopulationSlice s)
+        {
+            long n = Count, k = s.Count;
+            if (k <= 0) return;
+            Grievance = (Grievance * n + s.Grievance * k) / (n + k);
+            for (int i = 0; i < Axes.Length; i++) Axes[i].Merge(s.Axes[i]);
+            for (int i = 0; i < Skills.Length; i++) Skills[i].Merge(s.Skills[i]);
+            for (int t = 0; t < TraitCounts.Length; t++) TraitCounts[t] += s.TraitCounts[t];
+        }
+
         private void Check(Character ch)
         {
             if (ch.BaseAxes.Length != Axes.Length || ch.SkillLevels.Length != Skills.Length)
                 throw new ArgumentException("Character shape does not match cohort definitions.");
+        }
+    }
+
+    /// <summary>A group of anonymous people in transit between cohorts (sufficient statistics only).</summary>
+    public sealed class PopulationSlice
+    {
+        public RunningStats[] Axes;
+        public RunningStats[] Skills;
+        public long[] TraitCounts;
+        public double Grievance;
+
+        public long Count { get { return Axes.Length > 0 ? Axes[0].N : 0; } }
+
+        public static PopulationSlice Empty(int nAxes, int nSkills, int nTraits)
+        {
+            var s = new PopulationSlice { Axes = new RunningStats[nAxes], Skills = new RunningStats[nSkills], TraitCounts = new long[nTraits] };
+            for (int i = 0; i < nAxes; i++) s.Axes[i] = new RunningStats();
+            for (int i = 0; i < nSkills; i++) s.Skills[i] = new RunningStats();
+            return s;
         }
     }
 }

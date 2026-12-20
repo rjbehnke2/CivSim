@@ -11,14 +11,25 @@ The full design, decisions, progress, and open questions live in [docs/DESIGN.md
 | `Core/` | Engine-independent simulation library (netstandard2.1, C# 9). Also a Unity local package (`package.json` + `CivSim.Core.asmdef`). |
 | `Core.Tests/` | Dependency-free test runner. |
 | `docs/` | Design and progress document. |
-| `Sim.Cli/` | *Planned:* headless batch runner for tuning. |
+| `Sim.Cli/` | Headless runner: `civsim run`, `batch` (outcome distributions across seeds), `people` (biographies and causal chains). |
 | `UnityProject/` | Unity 6000.7.1f1 project (URP) that references `Core/` as a local package. Viewer not built yet. |
 
 ## Running the tests
 
+Needs the .NET 10 SDK (installed here in `~/.dotnet`; use `~/.dotnet/dotnet` if it is not on your PATH).
+
 ```
 cd Core.Tests
 dotnet run -c Release
+```
+
+## Running the simulation headless
+
+```
+cd Sim.Cli
+dotnet run -c Release -- run --seed 1 --years 300 --chronicle 20
+dotnet run -c Release -- batch --seeds 100 --years 300 --csv batch.csv
+dotnet run -c Release -- people --seed 1 --count 5
 ```
 
 ## Using the core in Unity

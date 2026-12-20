@@ -5,6 +5,7 @@ using CivSim.Core.Cohorts;
 using CivSim.Core.Definitions;
 using CivSim.Core.Promotion;
 using CivSim.Core.Rng;
+using CivSim.Core.Simulation;
 using CivSim.Core.Stats;
 using static CivSim.Core.Definitions.DefaultDefs;
 
@@ -46,6 +47,13 @@ public static class Program
         Run("Formative: round trip with history", Test_FormativeRoundTrip);
         Run("Formative: determinism and M1 reference hash", Test_FormativeDeterminism);
         Run("Formative audit (read this one)", Test_FormativeAudit);
+        Run("Flows: take, absorb and shift keep the statistics exact", Test_CohortFlows);
+        Run("Loop: determinism", Test_LoopDeterminism);
+        Run("Loop: aging alone conserves people and moves 1/40 per season", Test_LoopAging);
+        Run("Loop: default world is stable over 200 years", Test_LoopStability);
+        Run("Loop: scarcity causes famines, grievance, riots and rebel leaders", Test_LoopScarcity);
+        Run("Loop: raids hit safety and enter history", Test_LoopRaids);
+        Run("Loop: notable budget caps promotions", Test_LoopBudget);
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
         return _failures == 0 ? 0 : 1;
@@ -536,5 +544,152 @@ public static class Program
             Console.WriteLine("   #" + i + " age " + ch.AgeYears + " [" + string.Join(", ", tr) + "] marked by " + ch.Backstory.Count + " event(s)");
             foreach (var line in ch.Biography) Console.WriteLine("      " + line);
         }
+    }
+
+    // ---------- seasonal loop (M2b) ----------
+
+    static World SmallWorld(ulong seed, int settlements, Action<SimParams> tweak = null)
+    {
+        var p = new SimParams { Settlements = settlements, PopulationPerSettlement = 10_000 };
+        tweak?.Invoke(p);
+        return World.Create(Create(), p, seed);
+    }
+
+    static void Test_CohortFlows()
+    {
+        var d = Create();
+        var c = MakeCohort(d, 100_000);
+        var before = Snapshot(c);
+        long[] traitsBefore = (long[])c.TraitCounts.Clone();
+        double m0 = c.AxisMean(Ambition), s0 = c.AxisStd(Ambition);
+        var rng = new Pcg32(5);
+        var slice = c.Take(25_000, rng);
+        Check(slice.Count == 25_000 && c.Count == 75_000, "counts split exactly");
+        Near(slice.Axes[Ambition].Mean, m0, 1e-9, "slice keeps the mean");
+        Near(slice.Axes[Ambition].StdDev, s0, 1e-9, "slice keeps the std");
+        Near(c.AxisMean(Ambition), m0, 1e-9, "remainder keeps the mean");
+        bool traitsOk = true;
+        for (int t = 0; t < 8; t++) if (slice.TraitCounts[t] + c.TraitCounts[t] != traitsBefore[t]) traitsOk = false;
+        Check(traitsOk, "trait counts split without loss");
+        c.Absorb(slice);
+        var after = Snapshot(c);
+        for (int i = 0; i < before.Length; i++) Near(after[i], before[i], 1e-6 * Math.Max(1, Math.Abs(before[i])), "stat " + i + " restored");
+        var r = RunningStats.FromMoments(1000, 4.0, 2.0);
+        r.Shift(1.5, 0.75);
+        Near(r.Mean, 5.5, 1e-9, "shift moves the mean");
+        Near(r.Variance, 4.75, 1e-9, "shift adds variance");
+        var all = MakeCohort(d, 10).Take(50, rng);
+        Check(all.Count == 10, "taking more than everyone takes everyone");
+    }
+
+    static void Test_LoopDeterminism()
+    {
+        var a = SmallWorld(7, 8); var b = SmallWorld(7, 8); var c = SmallWorld(8, 8);
+        Simulator.Run(a, 400); Simulator.Run(b, 400); Simulator.Run(c, 400);
+        Console.WriteLine("  state hash after 100 years, seed 7: " + a.StateHash().ToString("x16"));
+        Check(a.StateHash() == b.StateHash(), "same seed, same world");
+        Check(a.StateHash() != c.StateHash(), "different seed, different world");
+        Check(a.Chronicle.Count == b.Chronicle.Count, "same chronicle length");
+    }
+
+    static void Test_LoopAging()
+    {
+        // No deaths, births, hunger, plague or raids: only aging. People are conserved and band 0 drains at 1/40 per season.
+        var w = SmallWorld(3, 4, p =>
+        {
+            for (int b = 0; b < p.AgeBandCount; b++) { p.MortalityAnnual[b] = 0; p.FertilityAnnual[b] = 0; }
+            p.HungerMortality = 0; p.PlagueRate = 0; p.RaidRate = 0; p.LandPerPerson = 50;
+        });
+        long pop0 = w.Population, band0 = 0, band2 = 0;
+        foreach (var s in w.Settlements) band0 += s.Cohorts[0].Count;
+        foreach (var s in w.Settlements) band2 += s.Cohorts[2].Count;
+        double farm2Before = w.Settlements[0].Cohorts[2].SkillMean(Farming);
+        Simulator.Run(w, 40);
+        long after0 = 0; foreach (var s in w.Settlements) after0 += s.Cohorts[0].Count;
+        Check(w.Population == pop0, "population conserved (" + pop0 + " -> " + w.Population + ")");
+        Near(after0 / (double)band0, Math.Pow(1 - 1 / 40.0, 40), 0.02, "band 0 drains at 1/40 per season");
+        Check(w.Chronicle.Count == 0, "no events");
+        // World generation builds band skills from the same growth table aging applies, so they stay put.
+        Near(w.Settlements[0].Cohorts[2].SkillMean(Farming), farm2Before, 0.05, "aging keeps band 2 farming skill stationary");
+    }
+
+    static void Test_LoopStability()
+    {
+        var w = SmallWorld(11, 20);
+        long pop0 = w.Population;
+        Simulator.Run(w, 800);
+        double ratio = (double)w.Population / pop0;
+        Check(ratio > 0.8 && ratio < 1.25, "population stays near its start (" + ratio.ToString("F2") + "x)");
+        int famines = 0, collapsed = 0;
+        foreach (var e in w.Chronicle) if (e.Type == WorldEventType.Famine) famines++;
+        foreach (var s in w.Settlements) if (s.Population < 1000) collapsed++;
+        double perCentury = famines / 20.0 / 2.0;
+        Check(perCentury > 0.3 && perCentury < 5, "famines happen but are not constant (" + perCentury.ToString("F2") + " / settlement / century)");
+        Check(collapsed == 0, "no settlement collapses");
+    }
+
+    static void Test_LoopScarcity()
+    {
+        // Half the land: food binds hard, so famines, grievance, riots and rebel leaders must appear and link up.
+        var w = SmallWorld(21, 10, p => { p.LandPerPerson = 0.6; p.PreventiveLow = 0.6; p.PreventiveHigh = 0.8; });
+        Simulator.Run(w, 400);
+        var byId = new Dictionary<ulong, WorldEvent>();
+        foreach (var e in w.Chronicle) byId[e.Id] = e;
+        int famines = 0, riots = 0, riotsFromFamine = 0, promos = 0, promoLinked = 0;
+        foreach (var e in w.Chronicle)
+        {
+            if (e.Type == WorldEventType.Famine) famines++;
+            if (e.Type == WorldEventType.Riot)
+            {
+                riots++;
+                foreach (var c in e.Causes) if (byId.TryGetValue(c, out var ce) && ce.Type == WorldEventType.Famine) { riotsFromFamine++; break; }
+            }
+            if (e.Type == WorldEventType.Promotion)
+            {
+                promos++;
+                if (e.Causes.Count == 1 && byId.TryGetValue(e.Causes[0], out var r) && r.Type == WorldEventType.Riot && r.Settlement == e.Settlement) promoLinked++;
+            }
+        }
+        int famineInHistory = 0;
+        foreach (var s in w.Settlements) for (int i = 0; i < s.History.Count; i++) if (s.History[i].Type == Famine) famineInHistory++;
+        int famineBackstory = 0;
+        foreach (var ch in w.Characters) foreach (var x in ch.Backstory) if (x.EventType == Famine) { famineBackstory++; break; }
+        Check(famines > 10, "famines occur (" + famines + ")");
+        Check(famineInHistory > 0, "closed famines enter cohort history");
+        Check(riots > 5 && riotsFromFamine > riots / 2, "riots occur and most cite a famine (" + riotsFromFamine + "/" + riots + ")");
+        Check(promos == riots && promos == w.Characters.Count, "every riot promotes a leader (budget not reached)");
+        Check(promoLinked == promos, "each promotion is caused by a riot in its settlement");
+        Check(famineBackstory > 0, "some leaders carry a famine in their backstory (" + famineBackstory + "/" + w.Characters.Count + ")");
+        bool defiant = false; foreach (var ch in w.Characters) if (Array.IndexOf(ch.Traits, Defiant) >= 0) defiant = true;
+        Check(defiant, "rebel leaders include the defiant");
+    }
+
+    static void Test_LoopRaids()
+    {
+        var w = SmallWorld(31, 10, p => { p.RaidRate = 0.15; p.PlagueRate = 0; });
+        Simulator.Run(w, 200);
+        int raids = 0; bool partyOk = true; long deaths = 0;
+        foreach (var e in w.Chronicle)
+            if (e.Type == WorldEventType.Raid)
+            {
+                raids++; deaths += e.Deaths;
+                if (e.OtherParty < w.Params.RaiderPartyBase || e.OtherParty >= w.Params.RaiderPartyBase + w.Params.RaiderBands) partyOk = false;
+            }
+        double safety = 0; foreach (var s in w.Settlements) safety += s.Safety / w.Settlements.Count;
+        int raidInHistory = 0;
+        foreach (var s in w.Settlements) for (int i = 0; i < s.History.Count; i++) if (s.History[i].Type == DefaultDefs.Raid) raidInHistory++;
+        Check(raids > 50, "frequent raids (" + raids + ")");
+        Check(partyOk, "raids name a raider band");
+        Check(deaths > 0, "raids kill");
+        Check(safety < 0.95, "safety is depressed (" + safety.ToString("F2") + ")");
+        Check(raidInHistory == raids, "every raid enters cohort history");
+    }
+
+    static void Test_LoopBudget()
+    {
+        var w = SmallWorld(41, 10, p => { p.LandPerPerson = 0.6; p.PreventiveLow = 0.6; p.PreventiveHigh = 0.8; p.NotableBudget = 3; });
+        Simulator.Run(w, 400);
+        int riots = 0; foreach (var e in w.Chronicle) if (e.Type == WorldEventType.Riot) riots++;
+        Check(w.Characters.Count == 3 && riots > 3, "budget of 3 holds (" + w.Characters.Count + " characters, " + riots + " riots)");
     }
 }

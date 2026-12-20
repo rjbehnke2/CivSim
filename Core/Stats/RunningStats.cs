@@ -45,5 +45,29 @@ namespace CivSim.Core.Stats
         public void Merge(RunningStats o) { N += o.N; Sum += o.Sum; SumSq += o.SumSq; }
 
         public RunningStats Clone() { return new RunningStats { N = N, Sum = Sum, SumSq = SumSq }; }
+
+        /// <summary>
+        /// Split off k "average" members: the returned stats have k members with this group's mean and variance,
+        /// and this group keeps the rest (same mean and variance). How cohort-level flows (deaths, aging, migration)
+        /// move people without tracking individuals.
+        /// </summary>
+        public RunningStats TakeAverage(long k)
+        {
+            if (k <= 0) return new RunningStats();
+            if (k >= N) { var all = Clone(); N = 0; Sum = 0; SumSq = 0; return all; }
+            double f = (double)k / N;
+            var part = new RunningStats { N = k, Sum = Sum * f, SumSq = SumSq * f };
+            N -= k; Sum -= part.Sum; SumSq -= part.SumSq;
+            return part;
+        }
+
+        /// <summary>Shift every member by delta and add independent noise of variance addVar (e.g. learning with
+        /// individual differences). Mean += delta, variance += addVar.</summary>
+        public void Shift(double delta, double addVar)
+        {
+            if (N <= 0) return;
+            SumSq += 2 * delta * Sum + N * (delta * delta + addVar);
+            Sum += N * delta;
+        }
     }
 }

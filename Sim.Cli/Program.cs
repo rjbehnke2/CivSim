@@ -1,0 +1,271 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using CivSim.Core.Characters;
+using CivSim.Core.Definitions;
+using CivSim.Core.Simulation;
+
+// Headless runner for the CivSim core (DESIGN 5.3): single runs for reading, batch runs for tuning.
+//
+//   civsim run    [--seed N] [--years Y] [--settlements S] [--csv file] [--chronicle K]
+//   civsim batch  [--seeds N] [--first-seed N] [--years Y] [--settlements S] [--csv file]
+//   civsim people [--seed N] [--years Y] [--settlements S] [--count K]
+public static class Program
+{
+    public static int Main(string[] args)
+    {
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        if (args.Length == 0 || args[0] == "-h" || args[0] == "--help") { Usage(); return 0; }
+        Dictionary<string, string> opt;
+        try { opt = ParseOptions(args, 1); }
+        catch (ArgumentException e) { Console.Error.WriteLine(e.Message); Usage(); return 2; }
+        try
+        {
+            switch (args[0])
+            {
+                case "run": return RunOne(opt);
+                case "batch": return Batch(opt);
+                case "people": return People(opt);
+                default: Console.Error.WriteLine("Unknown command: " + args[0]); Usage(); return 2;
+            }
+        }
+        catch (FormatException e) { Console.Error.WriteLine("Bad option value: " + e.Message); return 2; }
+    }
+
+    static void Usage()
+    {
+        Console.WriteLine("civsim run    [--seed N] [--years Y] [--settlements S] [--csv file] [--chronicle K]");
+        Console.WriteLine("civsim batch  [--seeds N] [--first-seed N] [--years Y] [--settlements S] [--csv file]");
+        Console.WriteLine("civsim people [--seed N] [--years Y] [--settlements S] [--count K]");
+        Console.WriteLine("Defaults: seed 1, years 300, settlements 50, seeds 100, chronicle 0, count 5.");
+    }
+
+    static Dictionary<string, string> ParseOptions(string[] args, int start)
+    {
+        var d = new Dictionary<string, string>();
+        for (int i = start; i < args.Length; i++)
+        {
+            if (!args[i].StartsWith("--")) throw new ArgumentException("Unexpected argument: " + args[i]);
+            if (i + 1 >= args.Length) throw new ArgumentException("Missing value for " + args[i]);
+            d[args[i].Substring(2)] = args[++i];
+        }
+        return d;
+    }
+
+    static int Int(Dictionary<string, string> o, string k, int def) { return o.TryGetValue(k, out var v) ? int.Parse(v, CultureInfo.InvariantCulture) : def; }
+    static string Str(Dictionary<string, string> o, string k) { return o.TryGetValue(k, out var v) ? v : null; }
+
+    static World NewWorld(ulong seed, int settlements)
+    {
+        var p = new SimParams { Settlements = settlements };
+        return World.Create(DefaultDefs.Create(), p, seed);
+    }
+
+    // ---------- yearly metrics ----------
+
+    sealed class YearStats
+    {
+        public int Year;
+        public long Population;
+        public double FoodSatisfaction, Grievance;
+        public int Famines, Plagues, Raids, Riots, Promotions;
+        public long FamineDeaths, PlagueDeaths, RaidDeaths;
+    }
+
+    /// <summary>Run a world for the given years, collecting one row per year.</summary>
+    static List<YearStats> Simulate(World w, int years)
+    {
+        var rows = new List<YearStats>();
+        int seen = 0;
+        for (int y = 0; y < years; y++)
+        {
+            double sat = 0;
+            for (int q = 0; q < 4; q++)
+            {
+                Simulator.Step(w);
+                double ps = 0; long pp = 0;
+                foreach (var s in w.Settlements) { ps += s.FoodSatisfaction * s.Population; pp += s.Population; }
+                sat += pp > 0 ? ps / pp / 4 : 0;
+            }
+            var r = new YearStats { Year = w.Year, Population = w.Population, FoodSatisfaction = sat };
+            double g = 0; long adults = 0;
+            foreach (var s in w.Settlements)
+                for (int b = w.Params.AdultBandMin; b <= w.Params.AdultBandMax; b++) { g += s.Cohorts[b].Grievance * s.Cohorts[b].Count; adults += s.Cohorts[b].Count; }
+            r.Grievance = adults > 0 ? g / adults : 0;
+            for (; seen < w.Chronicle.Count; seen++)
+            {
+                var e = w.Chronicle[seen];
+                switch (e.Type)
+                {
+                    case WorldEventType.Famine: r.Famines++; break;
+                    case WorldEventType.Plague: r.Plagues++; break;
+                    case WorldEventType.Raid: r.Raids++; break;
+                    case WorldEventType.Riot: r.Riots++; break;
+                    case WorldEventType.Promotion: r.Promotions++; break;
+                }
+            }
+            rows.Add(r);
+        }
+        // Deaths are attributed to events as they happen; sum them by the year each event started.
+        foreach (var e in w.Chronicle)
+        {
+            int idx = e.Season / 4;
+            if (idx < 0 || idx >= rows.Count) continue;
+            if (e.Type == WorldEventType.Famine) rows[idx].FamineDeaths += e.Deaths;
+            else if (e.Type == WorldEventType.Plague) rows[idx].PlagueDeaths += e.Deaths;
+            else if (e.Type == WorldEventType.Raid) rows[idx].RaidDeaths += e.Deaths;
+        }
+        return rows;
+    }
+
+    static void WriteCsv(string path, IEnumerable<YearStats> rows, string prefixHeader = null, Func<YearStats, string> prefix = null)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine((prefixHeader != null ? prefixHeader + "," : "") + "year,population,food_satisfaction,adult_grievance,famines,plagues,raids,riots,promotions,famine_deaths,plague_deaths,raid_deaths");
+        foreach (var r in rows)
+            sb.AppendLine((prefix != null ? prefix(r) + "," : "") + string.Join(",", r.Year, r.Population, r.FoodSatisfaction.ToString("F4"), r.Grievance.ToString("F4"),
+                r.Famines, r.Plagues, r.Raids, r.Riots, r.Promotions, r.FamineDeaths, r.PlagueDeaths, r.RaidDeaths));
+        File.WriteAllText(path, sb.ToString());
+    }
+
+    // ---------- commands ----------
+
+    static int RunOne(Dictionary<string, string> o)
+    {
+        ulong seed = (ulong)Int(o, "seed", 1);
+        int years = Int(o, "years", 300), settlements = Int(o, "settlements", 50), chronicle = Int(o, "chronicle", 0);
+        var w = NewWorld(seed, settlements);
+        long pop0 = w.Population;
+        var rows = Simulate(w, years);
+
+        Console.WriteLine("Seed " + seed + ", " + settlements + " settlements, " + years + " years. Population " + pop0.ToString("N0") + " -> " + w.Population.ToString("N0"));
+        Console.WriteLine();
+        Console.WriteLine("  years      population   food   griev  famines plagues  raids  riots  promoted");
+        int step = Math.Max(1, years / 20);
+        for (int i = 0; i < rows.Count; i += step)
+        {
+            var chunk = rows.Skip(i).Take(step).ToList();
+            var last = chunk[chunk.Count - 1];
+            Console.WriteLine(string.Format("  {0,4}-{1,-4} {2,12:N0}  {3,5:F2}  {4,5:F2}  {5,7} {6,7} {7,6} {8,6} {9,9}",
+                chunk[0].Year - 1, last.Year - 1, last.Population, chunk.Average(r => r.FoodSatisfaction), chunk.Average(r => r.Grievance),
+                chunk.Sum(r => r.Famines), chunk.Sum(r => r.Plagues), chunk.Sum(r => r.Raids), chunk.Sum(r => r.Riots), chunk.Sum(r => r.Promotions)));
+        }
+        Console.WriteLine();
+        Totals(rows, w);
+        Console.WriteLine("State hash: " + w.StateHash().ToString("x16"));
+
+        if (chronicle > 0)
+        {
+            Console.WriteLine();
+            Console.WriteLine("Last " + chronicle + " chronicle entries:");
+            foreach (var e in w.Chronicle.Skip(Math.Max(0, w.Chronicle.Count - chronicle))) Console.WriteLine("  " + e);
+        }
+        var csv = Str(o, "csv");
+        if (csv != null) { WriteCsv(csv, rows); Console.WriteLine("Wrote " + csv); }
+        return 0;
+    }
+
+    static void Totals(List<YearStats> rows, World w)
+    {
+        int years = rows.Count;
+        double per = 100.0 / Math.Max(1, years) / Math.Max(1, w.Settlements.Count);
+        Console.WriteLine("Per settlement per century: famines " + (rows.Sum(r => r.Famines) * per).ToString("F2")
+            + ", plagues " + (rows.Sum(r => r.Plagues) * per).ToString("F2")
+            + ", raids " + (rows.Sum(r => r.Raids) * per).ToString("F2")
+            + ", riots " + (rows.Sum(r => r.Riots) * per).ToString("F2"));
+        Console.WriteLine("Deaths attributed: famine " + rows.Sum(r => r.FamineDeaths).ToString("N0") + ", plague " + rows.Sum(r => r.PlagueDeaths).ToString("N0")
+            + ", raids " + rows.Sum(r => r.RaidDeaths).ToString("N0"));
+        int withBackstory = w.Characters.Count(c => c.Backstory.Count > 0);
+        Console.WriteLine("Notable characters: " + w.Characters.Count + " (" + withBackstory + " with a formative backstory)");
+    }
+
+    static int Batch(Dictionary<string, string> o)
+    {
+        int n = Int(o, "seeds", 100), first = Int(o, "first-seed", 1), years = Int(o, "years", 300), settlements = Int(o, "settlements", 50);
+        var results = new (long pop0, long pop, List<YearStats> rows, int chars, int backstory, int collapsed, ulong hash)[n];
+        Parallel.For(0, n, i =>
+        {
+            var w = NewWorld((ulong)(first + i), settlements);
+            long pop0 = w.Population;
+            var rows = Simulate(w, years);
+            int collapsed = w.Settlements.Count(s => s.Population < 0.1 * (pop0 / Math.Max(1, settlements)));
+            results[i] = (pop0, w.Population, rows, w.Characters.Count, w.Characters.Count(c => c.Backstory.Count > 0), collapsed, w.StateHash());
+        });
+
+        double per = 100.0 / Math.Max(1, years) / Math.Max(1, settlements);
+        Console.WriteLine(n + " seeds (" + first + ".." + (first + n - 1) + "), " + settlements + " settlements, " + years + " years. Distribution across seeds:");
+        Console.WriteLine();
+        Console.WriteLine("  metric                                  p10        p50        p90");
+        Row("final population / initial", results.Select(r => (double)r.pop / r.pop0));
+        Row("mean food satisfaction", results.Select(r => r.rows.Average(y => y.FoodSatisfaction)));
+        Row("mean adult grievance", results.Select(r => r.rows.Average(y => y.Grievance)));
+        Row("famines / settlement / century", results.Select(r => r.rows.Sum(y => y.Famines) * per));
+        Row("plagues / settlement / century", results.Select(r => r.rows.Sum(y => y.Plagues) * per));
+        Row("raids / settlement / century", results.Select(r => r.rows.Sum(y => y.Raids) * per));
+        Row("riots / settlement / century", results.Select(r => r.rows.Sum(y => y.Riots) * per));
+        Row("famine deaths / initial pop (%)", results.Select(r => 100.0 * r.rows.Sum(y => y.FamineDeaths) / r.pop0));
+        Row("notable characters", results.Select(r => (double)r.chars));
+        Row("  with formative backstory (%)", results.Select(r => r.chars > 0 ? 100.0 * r.backstory / r.chars : 0));
+        Row("settlements collapsed (<10%)", results.Select(r => (double)r.collapsed));
+
+        var csv = Str(o, "csv");
+        if (csv != null)
+        {
+            var all = new List<(int seed, YearStats row)>();
+            for (int i = 0; i < n; i++) foreach (var r in results[i].rows) all.Add((first + i, r));
+            var lookup = all.ToDictionary(x => x.row, x => x.seed);
+            WriteCsv(csv, all.Select(x => x.row), "seed", r => lookup[r].ToString());
+            Console.WriteLine("Wrote " + csv);
+        }
+        return 0;
+    }
+
+    static void Row(string name, IEnumerable<double> values)
+    {
+        var v = values.OrderBy(x => x).ToArray();
+        Console.WriteLine(string.Format("  {0,-34} {1,10:F2} {2,10:F2} {3,10:F2}", name, Q(v, 0.1), Q(v, 0.5), Q(v, 0.9)));
+    }
+
+    static double Q(double[] sorted, double q)
+    {
+        if (sorted.Length == 0) return double.NaN;
+        double pos = q * (sorted.Length - 1);
+        int lo = (int)Math.Floor(pos), hi = Math.Min(sorted.Length - 1, lo + 1);
+        return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+    }
+
+    static int People(Dictionary<string, string> o)
+    {
+        ulong seed = (ulong)Int(o, "seed", 1);
+        int years = Int(o, "years", 300), settlements = Int(o, "settlements", 50), count = Int(o, "count", 5);
+        var w = NewWorld(seed, settlements);
+        Simulate(w, years);
+        var byId = w.Chronicle.ToDictionary(e => e.Id);
+        var d = w.Defs;
+        // Most storied first: most formative experiences, then earliest.
+        var chosen = w.Characters.OrderByDescending(c => c.Backstory.Count).ThenBy(c => c.Id).Take(count).ToList();
+        Console.WriteLine(w.Characters.Count + " notable characters after " + years + " years (seed " + seed + "). The " + chosen.Count + " with the richest backstories:");
+        foreach (var c in chosen)
+        {
+            Console.WriteLine();
+            var tr = c.Traits.Select(t => d.Traits[t].Name);
+            Console.WriteLine("  Character " + c.Id + ", settlement " + c.CohortOrigin.Settlement + ", age " + c.AgeYears + " at rising [" + string.Join(", ", tr) + "]");
+            var eff = c.EffectiveAxes(d);
+            Console.WriteLine("    " + string.Join("  ", d.Axes.Select((a, i) => a.Name + " " + eff[i].ToString("+0.0;-0.0"))));
+            foreach (var line in c.Biography) Console.WriteLine("    " + line);
+            // Causal chain: the promotion's riot, and what the riot was caused by.
+            var promo = w.Chronicle.FirstOrDefault(e => e.Type == WorldEventType.Promotion && e.CharacterId == c.Id);
+            if (promo != null && promo.Causes.Count > 0 && byId.TryGetValue(promo.Causes[0], out var riot))
+            {
+                Console.WriteLine("    why: " + riot);
+                foreach (var cid in riot.Causes) if (byId.TryGetValue(cid, out var cause)) Console.WriteLine("      <- " + cause);
+            }
+        }
+        return 0;
+    }
+}

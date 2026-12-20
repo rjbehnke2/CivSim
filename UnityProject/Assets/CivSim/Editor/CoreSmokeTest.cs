@@ -2,6 +2,7 @@ using System;
 using CivSim.Core.Cohorts;
 using CivSim.Core.Definitions;
 using CivSim.Core.Promotion;
+using CivSim.Core.Simulation;
 using UnityEditor;
 using UnityEngine;
 using static CivSim.Core.Definitions.DefaultDefs;
@@ -45,6 +46,15 @@ namespace CivSim.Editor
             ulong h = RunHistory(2024, true);
             Debug.Log("[CivSim] world hash with formative history, seed 2024: " + h.ToString("x16"));
             if (h != 0x2fcb2f09edfd4088UL) { Debug.LogError("[CivSim] formative-history hash differs from the .NET reference"); ok = false; }
+
+            // Seasonal loop (M2b): 100 years of a small world must match the .NET reference exactly.
+            var p = new SimParams { Settlements = 8, PopulationPerSettlement = 10_000 };
+            var world = World.Create(Create(), p, 7);
+            Simulator.Run(world, 400);
+            ulong wh = world.StateHash();
+            Debug.Log("[CivSim] seasonal loop, seed 7, 100 years: population " + world.Population + ", " + world.Chronicle.Count
+                + " chronicle events, " + world.Characters.Count + " characters, state hash " + wh.ToString("x16"));
+            if (wh != 0xdecab807a5478e9fUL) { Debug.LogError("[CivSim] seasonal-loop hash differs from the .NET reference"); ok = false; }
 
             // Round trip: promote then demote restores the cohort's sufficient statistics.
             var d = Create();

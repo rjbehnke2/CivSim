@@ -1,0 +1,146 @@
+using System;
+
+namespace CivSim.Core.Simulation
+{
+    /// <summary>
+    /// Every tunable of the M2b seasonal loop in one place. Values are first guesses meant to be tuned with
+    /// Sim.Cli batch runs, not research. Per-band arrays are indexed by age band (10 years each; the last band is open).
+    /// Rates marked "annual" are converted to per season inside the loop.
+    /// </summary>
+    public sealed class SimParams
+    {
+        // ---- World generation ----
+        public int Settlements = 50;
+        public long PopulationPerSettlement = 20_000;
+        /// <summary>Std of per-settlement personality offsets (cohort-z units), so settlements differ in temperament.</summary>
+        public double CultureSpread = 0.3;
+        /// <summary>Land = population x this x U(1 - LandSpread, 1 + LandSpread). Food per year at saturating labor.</summary>
+        public double LandPerPerson = 1.3, LandSpread = 0.3;
+        /// <summary>Starting food stores in years of consumption.</summary>
+        public double InitialStoresYears = 0.5;
+        public double[] InitialAxisStd = { 1, 1, 1, 1, 1, 1 };
+        public double[] InitialTraitFreq = { 0.08, 0.03, 0.10, 0.12, 0.06, 0.10, 0.08, 0.10 };
+
+        // ---- Demography ----
+        public int AgeBandCount = 10;
+        public double[] MortalityAnnual = { 0.035, 0.005, 0.007, 0.009, 0.013, 0.02, 0.035, 0.07, 0.15, 0.3 };
+        /// <summary>Annual births per person in the band (no sexes modeled), at full food.</summary>
+        public double[] FertilityAnnual = { 0, 0.012, 0.14, 0.09, 0.015, 0, 0, 0, 0, 0 };
+        /// <summary>Births scale with food satisfaction^FertilityFoodPower.</summary>
+        public double FertilityFoodPower = 2.0;
+        /// <summary>Preventive check (late marriage when land is scarce): fertility x clamp((r - Low) / (High - Low),
+        /// Min, 1), where r is the smoothed ratio of harvest to annual need. Keeps population below the land's limit
+        /// with a buffer, so not every bad harvest is a famine.</summary>
+        public double PreventiveLow = 1.0, PreventiveHigh = 1.35, PreventiveMin = 0.25;
+        /// <summary>Weight of the newest harvest in the smoothed ratio.</summary>
+        public double ProsperitySmoothing = 0.3;
+
+        // ---- Skills (newborns, then learning when aging into the next band) ----
+        public double[] ChildSkillMean = { 0.3, 0.3, 0.2, 0.1, 0.1 };
+        public double[] ChildSkillVar = { 0.1, 0.1, 0.05, 0.02, 0.02 };
+        /// <summary>[band entered][skill]: mean skill gained on entering the band (negative = decline).</summary>
+        public double[][] SkillGrowth =
+        {
+            new double[] { 0, 0, 0, 0, 0 },
+            new[] { 2.5, 1.0, 0.8, 0.3, 0.2 },
+            new[] { 3.0, 2.0, 2.2, 0.8, 0.8 },
+            new[] { 1.0, 1.0, 0.5, 0.4, 0.8 },
+            new[] { 0.5, 0.5, -0.3, 0.3, 0.6 },
+            new[] { 0.0, 0.2, -0.8, 0.2, 0.4 },
+            new[] { -0.8, -0.3, -1.2, 0.2, 0.2 },
+            new[] { -1.5, -0.8, -1.2, 0.0, -0.3 },
+            new[] { -1.5, -1.0, -0.8, -0.3, -0.5 },
+            new[] { -1.0, -1.0, -0.5, -0.5, -0.5 },
+        };
+        /// <summary>[band entered][skill]: variance added on entering the band (individual differences in learning).</summary>
+        public double[][] SkillGrowthVar =
+        {
+            new double[] { 0, 0, 0, 0, 0 },
+            new[] { 1.5, 0.8, 0.6, 0.3, 0.2 },
+            new[] { 3.0, 2.5, 2.5, 1.0, 0.8 },
+            new[] { 1.0, 1.0, 0.5, 0.3, 0.6 },
+            new[] { 0.5, 0.5, 0.2, 0.2, 0.4 },
+            new[] { 0.2, 0.2, 0.2, 0.1, 0.2 },
+            new double[] { 0, 0, 0, 0, 0 },
+            new double[] { 0, 0, 0, 0, 0 },
+            new double[] { 0, 0, 0, 0, 0 },
+            new double[] { 0, 0, 0, 0, 0 },
+        };
+
+        // ---- Food (placeholder until the M5 economy) ----
+        /// <summary>Share of a band's people who work the fields.</summary>
+        public double[] LaborShare = { 0, 0.5, 1, 1, 1, 0.9, 0.5, 0.2, 0, 0 };
+        /// <summary>Food eaten per person per year, relative to an adult.</summary>
+        public double[] ConsumptionShare = { 0.6, 0.9, 1, 1, 1, 1, 0.9, 0.8, 0.8, 0.8 };
+        /// <summary>Food per worker-year at the reference farming skill, before land saturation.</summary>
+        public double BaseProductivity = 4.0;
+        /// <summary>Productivity multiplier = ProductivityFloor + ProductivityPerSkill * mean farming skill of workers.</summary>
+        public double ProductivityFloor = 0.4, ProductivityPerSkill = 0.1;
+        /// <summary>Harvest happens once a year, in this season of the year (0 spring .. 3 winter).</summary>
+        public int HarvestSeason = 2;
+        /// <summary>Fraction of stores lost per season.</summary>
+        public double Spoilage = 0.04;
+        /// <summary>Climate: yearly AR(1) state, harvest x exp(vol * state - vol^2 / 2).</summary>
+        public double ClimatePersistence = 0.4, ClimateVolatilityMin = 0.12, ClimateVolatilityMax = 0.28;
+
+        // ---- Hunger, famine ----
+        /// <summary>Extra per-season death probability at total starvation, times the band's vulnerability.</summary>
+        public double HungerMortality = 0.10;
+        public double HungerMortalityPower = 1.5;
+        public double[] HungerVulnerability = { 1.5, 1.0, 0.8, 0.8, 0.9, 1.0, 1.3, 1.6, 2.0, 2.0 };
+        /// <summary>A famine starts when food satisfaction falls below this, ends when it is back above FamineEnd.</summary>
+        public double FamineStart = 0.8, FamineEnd = 0.95;
+        /// <summary>Peak shortfall (1 - satisfaction) that counts as severity 1.</summary>
+        public double FamineFullShortfall = 1.0;
+
+        // ---- Plague ----
+        public double PlagueRate = 0.003;
+        public double PlagueMortality = 0.15;
+        public double[] PlagueVulnerability = { 1.5, 0.8, 0.7, 0.8, 1.0, 1.2, 1.5, 2.0, 2.5, 2.5 };
+
+        // ---- Raids (the safety need) ----
+        /// <summary>Base per-season raid chance = RaidRate x U(1 - RaidRateSpread, 1 + RaidRateSpread) per settlement,
+        /// scaled by (RaidLureFloor + min(stores per capita, RaidLureCap)): full granaries attract raiders.</summary>
+        public double RaidRate = 0.012, RaidRateSpread = 0.5, RaidLureFloor = 0.5, RaidLureCap = 1.5;
+        /// <summary>Defense = min(RaidDefenseMax, RaidDefensePerSkill x mean combat skill of fighters); severity x (1 - defense).</summary>
+        public double RaidDefensePerSkill = 0.04, RaidDefenseMax = 0.6;
+        public double RaidDeathRate = 0.02, RaidLoot = 0.5, RaidSafetyHit = 0.7;
+        /// <summary>Raider bands are abstract outside parties; ids RaiderPartyBase .. +RaiderBands-1.</summary>
+        public int RaiderBands = 20, RaiderPartyBase = 1000;
+        /// <summary>Safety recovers toward 1 by this fraction of the gap per season.</summary>
+        public double SafetyRecovery = 0.05;
+
+        // ---- Grievance and riots ----
+        public double GrievanceFromHunger = 0.6, GrievanceFromInsecurity = 0.15, GrievanceDecay = 0.08;
+        public double[] GrievanceAgeFactor = { 0, 0.6, 1.2, 1.1, 1.0, 0.9, 0.8, 0.7, 0.6, 0.6 };
+        /// <summary>Riots: when adult grievance exceeds the threshold, per-season chance =
+        /// RiotRate x (g - threshold) / (1 - threshold) x exp(RiotTemperament x (adult aggression - adult patience)).</summary>
+        public double RiotThreshold = 0.45, RiotRate = 0.5, RiotTemperament = 0.5;
+        public int RiotCooldownSeasons = 8;
+        /// <summary>A riot vents this fraction of every cohort's grievance.</summary>
+        public double RiotRelief = 0.4;
+        /// <summary>Events in the settlement within this many seasons are listed as a riot's causes.</summary>
+        public int RiotCauseWindow = 8;
+        /// <summary>Adult bands considered for riots and rebel leaders (inclusive).</summary>
+        public int AdultBandMin = 2, AdultBandMax = 5;
+
+        // ---- Promotion ----
+        /// <summary>Total notable characters allowed (DESIGN 4.10). Riots past the budget promote no one.</summary>
+        public int NotableBudget = 2000;
+        public double RebelTemperature = 0.6;
+        public int RebelCandidates = 32;
+
+        /// <summary>History buffer shared by a settlement's cohorts. Must cover the formative windows of everyone alive.</summary>
+        public int HistoryCapacity = 256;
+
+        public void Validate()
+        {
+            int b = AgeBandCount;
+            if (b < AdultBandMax + 1) throw new ArgumentException("AgeBandCount too small.");
+            foreach (var a in new[] { MortalityAnnual, FertilityAnnual, LaborShare, ConsumptionShare, HungerVulnerability,
+                                       PlagueVulnerability, GrievanceAgeFactor })
+                if (a.Length != b) throw new ArgumentException("Per-band arrays must have AgeBandCount entries.");
+            if (SkillGrowth.Length != b || SkillGrowthVar.Length != b) throw new ArgumentException("Skill growth tables need AgeBandCount rows.");
+        }
+    }
+}
