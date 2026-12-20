@@ -54,6 +54,7 @@ public static class Program
         Run("Loop: scarcity causes famines, grievance, riots and rebel leaders", Test_LoopScarcity);
         Run("Loop: raids hit safety and enter history", Test_LoopRaids);
         Run("Loop: notable budget caps promotions", Test_LoopBudget);
+        Run("Loop: burn-in removes the startup transient", Test_LoopBurnIn);
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
         return _failures == 0 ? 0 : 1;
@@ -598,7 +599,7 @@ public static class Program
         var w = SmallWorld(3, 4, p =>
         {
             for (int b = 0; b < p.AgeBandCount; b++) { p.MortalityAnnual[b] = 0; p.FertilityAnnual[b] = 0; }
-            p.HungerMortality = 0; p.PlagueRate = 0; p.RaidRate = 0; p.LandPerPerson = 50;
+            p.HungerMortality = 0; p.PlagueRate = 0; p.RaidRate = 0; p.LandPerPerson = 50; p.BurnInYears = 0;
         });
         long pop0 = w.Population, band0 = 0, band2 = 0;
         foreach (var s in w.Settlements) band0 += s.Cohorts[0].Count;
@@ -639,7 +640,7 @@ public static class Program
         foreach (var e in w.Chronicle)
         {
             if (e.Type == WorldEventType.Famine) famines++;
-            if (e.Type == WorldEventType.Riot)
+            if (e.Type == WorldEventType.Riot && e.Season >= 0)
             {
                 riots++;
                 foreach (var c in e.Causes) if (byId.TryGetValue(c, out var ce) && ce.Type == WorldEventType.Famine) { riotsFromFamine++; break; }
@@ -689,7 +690,34 @@ public static class Program
     {
         var w = SmallWorld(41, 10, p => { p.LandPerPerson = 0.6; p.PreventiveLow = 0.6; p.PreventiveHigh = 0.8; p.NotableBudget = 3; });
         Simulator.Run(w, 400);
-        int riots = 0; foreach (var e in w.Chronicle) if (e.Type == WorldEventType.Riot) riots++;
+        int riots = 0; foreach (var e in w.Chronicle) if (e.Type == WorldEventType.Riot && e.Season >= 0) riots++;
         Check(w.Characters.Count == 3 && riots > 3, "budget of 3 holds (" + w.Characters.Count + " characters, " + riots + " riots)");
+    }
+
+    static void Test_LoopBurnIn()
+    {
+        // 12 worlds x 20 settlements. Famines per settlement-year in years 0-29 must match years 30-149:
+        // without burn-in the first decades were far off (6.5 vs 2 per century, then 0.8 vs 1.8 when started at the mean).
+        long early = 0, late = 0; bool prehistoryOk = true, foundersMarked = true;
+        for (ulong seed = 1; seed <= 12; seed++)
+        {
+            var w = SmallWorld(100 + seed, 20);
+            Check(w.Season == 0, "world starts at season 0 after burn-in");
+            foreach (var e in w.Chronicle) if (e.Season >= 0 || e.Type == WorldEventType.Promotion) prehistoryOk = false;
+            int hist = 0; foreach (var s in w.Settlements) hist += s.History.Count;
+            if (hist == 0 || w.Characters.Count != 0) foundersMarked = false;
+            int start = w.Chronicle.Count;
+            Simulator.Run(w, 600);
+            for (int i = start; i < w.Chronicle.Count; i++)
+            {
+                var e = w.Chronicle[i];
+                if (e.Type != WorldEventType.Famine) continue;
+                if (e.Season < 120) early++; else late++;
+            }
+        }
+        double re = early / (12.0 * 20 * 30), rl = late / (12.0 * 20 * 120);
+        Check(prehistoryOk, "prehistory events have negative seasons, and nobody is promoted before year 0");
+        Check(foundersMarked, "the founding generation starts with an event history, and no characters");
+        Check(rl > 0 && Math.Abs(re / rl - 1) < 0.3, "early famine rate matches the steady state (" + (re * 100).ToString("F2") + " vs " + (rl * 100).ToString("F2") + " per settlement per century)");
     }
 }

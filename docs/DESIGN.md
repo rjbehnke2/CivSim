@@ -66,6 +66,7 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D19 | Core.Tests and Sim.Cli target **.NET 10 LTS** (SDK in `~/.dotnet`); Core stays netstandard2.1 | net8.0 couldn't run here; 10 is the current LTS |
 | D20 | A settlement's cohorts **share one event history** (256 events) | The formative window is age-based, so each person only sees events from their own youth; aging needs no history copying |
 | D21 | **Preventive check** on fertility (falls as the smoothed harvest-to-need ratio drops from 1.35 to 1.0) | Without it population sits at the food limit and every bad harvest is a famine (first run: 23 famines per settlement per century) |
+| D22 | Worlds start at equilibrium plus a **60-year burn-in** ("prehistory") before year 0 | Without it the first ~15-45 years were a transient (seed 42: 49 famines in years 0-14 vs ~14 afterwards). The burn-in also gives the founding generation a real formative history. Prehistory events stay in the chronicle with negative seasons; nobody is promoted before year 0 |
 
 ---
 
@@ -181,7 +182,7 @@ Full design, with what M2b covers in **bold**:
 
 What `Simulator.Step` does per settlement each season (all tunables in `SimParams`):
 
-- **World:** N settlements (default 50 × 20,000 people), each with one cohort per 10-year age band (10 bands, last one open), one occupation (farmers), culture and faith. Per settlement: land (carrying capacity), climate volatility, raid exposure, and a small personality offset so temperaments differ. Starting age pyramid from baseline survival; starting skills per band from the same growth table aging uses.
+- **World:** N settlements (default 50, mean 20,000 people, size ±30%), each with one cohort per 10-year age band (10 bands, last one open), one occupation (farmers), culture and faith. Per settlement: climate volatility, raid exposure, and a small personality offset so temperaments differ. Land is proportional to starting size (1.3 food-years per person, about the equilibrium). Starting age pyramid comes from baseline survival, and starting skills per band from the same growth table aging uses. Stores (1.5 years) and prosperity (1.25) start at their steady-state values. Then **60 years of prehistory** run before year 0 (D22).
 - **Climate:** a yearly AR(1) state (persistence 0.4), so droughts can run for years. The harvest is multiplied by `exp(vol·state − vol²/2)`.
 - **Food:** one harvest a year (autumn) = land × (1 − e^(−labor·productivity/land)) × climate. Labor is weighted by age band, and productivity rises with workers' mean farming skill. Each season everyone eats (children and elders less), and stores spoil 4% per season. Food satisfaction = share of need met.
 - **Famine:** an episode opens when satisfaction < 0.8 and closes when it is back ≥ 0.95. Severity = peak shortfall. The closed famine enters the cohort history (dated to its end season), so the survivors' formative history includes it.
@@ -317,23 +318,29 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - New: `Core/Simulation/` (`SimParams`, `World`, `Settlement`, `Simulator`, `WorldEvent`, `Profiles`), `Cohort.Take/Absorb` + `PopulationSlice`, `RunningStats.TakeAverage/Shift`, `Cohort.Grievance`, cohorts can share a `CohortHistory`, a `raid` formative event kind. `Sim.Cli/` (`civsim run | batch | people`).
 - Decisions D16-D21. Toolchain: .NET 10.0.405 SDK in `~/.dotnet` (Microsoft's install script; PATH not changed); Core.Tests retargeted to net10.0.
 - Tuning found: (1) with fertility responding only to current hunger, population sat at the food limit, with 23 famines per settlement per century, hence the preventive check (D21). (2) Famine severity saturated (42% at 1.0), so severity is now the plain peak shortfall (mean ~0.56).
-- **Batch baseline** (100 seeds × 50 settlements × 300 years, ~50 s), p10 / p50 / p90:
+- **Startup transient fixed** (after the first walkthrough).
+  - The cause was all settlements starting at 20,000 people while land per person ranged 0.93-1.67. Poor settlements starved down (×0.81 by year 30) and rich ones boomed (×1.21). Stores also started at 0.5 years against a steady state of ~1.5.
+  - Starting every settlement at the mean equilibrium overcorrected: famines then ran at 0.78 vs 1.8 per settlement per century for ~45 years, because the real steady state has a spread of settlements near and far from their limits.
+  - Fix (D22): equilibrium start plus a 60-year burn-in. Famines in years 0-14 are now 1.93 vs 1.70-1.90 in later slices (40 seeds). Seed 42: 14 famines in years 0-14 (was 49).
+  - Found on the way: `WorldEvent.IsOpen` used `EndSeason = -1` as a sentinel, which breaks with negative seasons. It's an explicit flag now.
+- **Batch baseline** (100 seeds × 50 settlements × 300 years after year 0, ~50 s), p10 / p50 / p90:
 
   | metric | p10 | p50 | p90 |
   |---|---|---|---|
-  | final population / initial | 0.97 | 1.01 | 1.05 |
-  | famines / settlement / century | 1.76 | 2.00 | 2.28 |
+  | final population / initial | 0.97 | 1.00 | 1.02 |
+  | famines / settlement / century | 1.57 | 1.85 | 2.06 |
   | plagues / settlement / century | 1.06 | 1.19 | 1.29 |
-  | raids / settlement / century | 7.0 | 7.5 | 7.9 |
-  | riots / settlement / century | 0.51 | 0.61 | 0.71 |
-  | famine deaths over 300 years / initial pop | 27% | 31% | 36% |
-  | notable characters | 77 | 91 | 106 |
-  | with a formative backstory | 47% | 56% | 62% |
+  | raids / settlement / century | 7.0 | 7.6 | 7.9 |
+  | riots / settlement / century | 0.49 | 0.59 | 0.70 |
+  | famine deaths over 300 years / initial pop | 23% | 28% | 32% |
+  | notable characters | 73 | 89 | 105 |
+  | with a formative backstory | 53% | 61% | 67% |
   | settlements collapsed | 0 | 0 | 0 |
 
 - **Legibility check** (`civsim people`): leaders print with their formative events, and the riot that raised them with its causes. For example: "Age 24: survived a famine" → riot caused by a famine that killed 1,788.
 - Tests: 257 checks pass (53 new): flows keep statistics exact; loop determinism; aging alone conserves people, moves 1/40 per season, and keeps band skills stationary; the default world is stable for 200 years; scarcity produces famines, history entries, riots citing famines, and riot-caused promotions with famine backstories; raids name their band, kill, depress safety and enter history; the notable budget holds.
-- **Reference hash:** `SimParams { Settlements = 8, PopulationPerSettlement = 10_000 }`, seed 7, 400 seasons → `decab807a5478e9f`, identical under Unity's Mono and .NET 10. The Unity smoke test asserts it.
+- **Reference hash:** `SimParams { Settlements = 8, PopulationPerSettlement = 10_000 }`, seed 7, 400 seasons after year 0 → `8cdedf23eaf658f5` (was `decab807a5478e9f` before the burn-in), identical under Unity's Mono and .NET 10. The Unity smoke test asserts it.
+- Tests: 272 checks after the burn-in fix (a new test checks that the early famine rate matches the steady state, prehistory has negative seasons and no promotions, and founders start with history).
 - Fixed while testing: the starting age pyramid broke with zero mortality (division by ~0).
 - **Limitations:**
   - Aggregates are very stable across seeds, because 50 independent settlements average out. Drama will need interaction (M5 graph, polities).
@@ -456,3 +463,4 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-19 | M1.5: UnityProject/ created (6000.7.1f1, URP); Core compiles in Unity; smoke test passes; seed-2024 hash matches across Mono and .NET 10. Fixed the manifest path in 5.1 |
 | 2026-12-19 | M2a: formative history implemented (D13-D15); 204 checks pass; M1 hash unchanged; history hash matches across Mono and .NET 10 |
 | 2026-12-19 | M2b: seasonal loop (demography, food + safety, grievance, riots, rebel leaders) and Sim.Cli (D16-D21); .NET 10 SDK installed; 257 checks pass; loop hash matches across Mono and .NET 10; batch baseline recorded in 6.7 |
+| 2026-12-19 | Startup transient fixed: equilibrium start + 60-year burn-in (D22); IsOpen sentinel bug fixed; 272 checks; new loop reference hash `8cdedf23eaf658f5` (matches Mono) |

@@ -33,7 +33,12 @@ namespace CivSim.Core.Simulation
             Promoter = new Promoter(defs, seed);
         }
 
-        public int Year { get { return Season / 4; } }
+        public int Year { get { return YearOf(Season); } }
+
+        /// <summary>Year of an absolute season (floor division, so prehistory seasons map to negative years).</summary>
+        public static int YearOf(int season) { return (int)Math.Floor(season / 4.0); }
+        /// <summary>Season within the year, 0 (spring) .. 3 (winter), also for negative seasons.</summary>
+        public static int SeasonOfYear(int season) { return ((season % 4) + 4) % 4; }
 
         public long Population
         {
@@ -87,10 +92,11 @@ namespace CivSim.Core.Simulation
             for (int si = 0; si < p.Settlements; si++)
             {
                 var rng = new Pcg32(SeedMix.Of(seed, 0x6E6E, (ulong)si));
+                double size = p.PopulationPerSettlement * (1 + p.SizeSpread * (2 * rng.NextDouble() - 1));
                 var s = new Settlement
                 {
                     Id = si + 1,
-                    Land = p.PopulationPerSettlement * p.LandPerPerson * (1 + p.LandSpread * (2 * rng.NextDouble() - 1)),
+                    Prosperity = p.InitialProsperity,
                     ClimateVolatility = p.ClimateVolatilityMin + (p.ClimateVolatilityMax - p.ClimateVolatilityMin) * rng.NextDouble(),
                     ClimateState = rng.NextGaussian(),
                     RaidRate = p.RaidRate * (1 + p.RaidRateSpread * (2 * rng.NextDouble() - 1)),
@@ -102,16 +108,21 @@ namespace CivSim.Core.Simulation
 
                 for (int b = 0; b < nB; b++)
                 {
-                    long count = (long)Math.Round(p.PopulationPerSettlement * share[b] / total);
+                    long count = (long)Math.Round(size * share[b] / total);
                     var c = new Cohort(defs, new CohortKey(s.Id, b, Occupation, Culture, Faith), s.History);
                     for (int i = 0; i < nA; i++) c.Axes[i] = RunningStats.FromMoments(count, axisMean[i], p.InitialAxisStd[i]);
                     for (int k = 0; k < nS; k++) c.Skills[k] = RunningStats.FromMoments(count, skillMean[b][k], Math.Sqrt(skillVar[b][k]));
                     for (int t = 0; t < c.TraitCounts.Length; t++) c.TraitCounts[t] = (long)Math.Round(p.InitialTraitFreq[t] * count);
                     s.Cohorts[b] = c;
                 }
+                s.Land = s.Population * p.LandPerPerson;
                 s.FoodStores = p.InitialStoresYears * Simulator.AnnualConsumption(s, p);
                 w.Settlements.Add(s);
             }
+
+            // Prehistory: run the loop from -BurnInYears to year 0.
+            w.Season = -4 * Math.Max(0, p.BurnInYears);
+            Simulator.Run(w, -w.Season);
             return w;
         }
 

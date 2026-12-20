@@ -51,7 +51,7 @@ namespace CivSim.Core.Simulation
             if (pop <= 0) return;
 
             // ---- 1. Environment ----
-            if (season % 4 == 0)
+            if (World.SeasonOfYear(season) == 0)
             {
                 double rho = p.ClimatePersistence;
                 s.ClimateState = rho * s.ClimateState + Math.Sqrt(1 - rho * rho) * rng.NextGaussian();
@@ -87,7 +87,7 @@ namespace CivSim.Core.Simulation
             }
 
             // ---- 2. Food ----
-            if (season % 4 == p.HarvestSeason)
+            if (World.SeasonOfYear(season) == p.HarvestSeason)
             {
                 double labor = 0;
                 for (int b = 0; b < nB; b++) labor += s.Cohorts[b].Count * p.LaborShare[b];
@@ -110,7 +110,7 @@ namespace CivSim.Core.Simulation
                 if (s.OpenFamine == null)
                 {
                     s.OpenFamine = w.NewEvent(WorldEventType.Famine, s, 0);
-                    s.OpenFamine.EndSeason = -1;
+                    s.OpenFamine.IsOpen = true;
                     Remember(s, s.OpenFamine, p);
                 }
                 s.OpenFamine.Severity = Math.Max(s.OpenFamine.Severity, Math.Min(1.0, (1 - sat) / p.FamineFullShortfall));
@@ -119,6 +119,7 @@ namespace CivSim.Core.Simulation
             {
                 var f = s.OpenFamine;
                 f.EndSeason = season;
+                f.IsOpen = false;
                 s.History.Record(new CohortEvent { Id = f.Id, Type = DefaultDefs.Famine, Season = season, Severity = f.Severity, OtherParty = -1 });
                 s.OpenFamine = null;
             }
@@ -219,7 +220,7 @@ namespace CivSim.Core.Simulation
             }
             foreach (var c in s.Cohorts) c.Grievance *= 1 - p.RiotRelief;
 
-            if (from == null || w.Characters.Count >= p.NotableBudget) return;
+            if (from == null || w.Characters.Count >= p.NotableBudget || season < 0) return; // no notables in prehistory
             var req = new PromotionRequest
             {
                 CohortKey = from.Key, CauseEventId = riot.Id, Season = season, CharacterId = w.NextCharacterId++,

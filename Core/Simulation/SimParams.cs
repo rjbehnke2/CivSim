@@ -11,13 +11,23 @@ namespace CivSim.Core.Simulation
     {
         // ---- World generation ----
         public int Settlements = 50;
+        /// <summary>Mean settlement size. Each settlement gets PopulationPerSettlement x U(1 - SizeSpread, 1 + SizeSpread)
+        /// people and land in proportion, so every settlement starts at the same land per person.</summary>
         public long PopulationPerSettlement = 20_000;
+        public double SizeSpread = 0.3;
         /// <summary>Std of per-settlement personality offsets (cohort-z units), so settlements differ in temperament.</summary>
         public double CultureSpread = 0.3;
-        /// <summary>Land = population x this x U(1 - LandSpread, 1 + LandSpread). Food per year at saturating labor.</summary>
-        public double LandPerPerson = 1.3, LandSpread = 0.3;
-        /// <summary>Starting food stores in years of consumption.</summary>
-        public double InitialStoresYears = 0.5;
+        /// <summary>Land (food per year at saturating labor) = starting population x this. 1.3 is about where the
+        /// preventive check balances births and deaths, so settlements start near equilibrium instead of starving
+        /// down or booming for the first decades.</summary>
+        public double LandPerPerson = 1.3;
+        /// <summary>Starting food stores in years of consumption, and starting smoothed harvest ratio: the steady-state
+        /// values at the start of a year (measured over years 50-250 with default params).</summary>
+        public double InitialStoresYears = 1.5, InitialProsperity = 1.25;
+        /// <summary>Years of "prehistory" simulated before year 0, so the world starts in its steady state (the spread
+        /// of settlements near and far from their limits) and the founding generation has a formative history.
+        /// Prehistory events stay in the chronicle with negative seasons; nobody is promoted before year 0.</summary>
+        public int BurnInYears = 60;
         public double[] InitialAxisStd = { 1, 1, 1, 1, 1, 1 };
         public double[] InitialTraitFreq = { 0.08, 0.03, 0.10, 0.12, 0.06, 0.10, 0.08, 0.10 };
 

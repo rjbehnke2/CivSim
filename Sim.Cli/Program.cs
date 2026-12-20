@@ -81,7 +81,7 @@ public static class Program
     static List<YearStats> Simulate(World w, int years)
     {
         var rows = new List<YearStats>();
-        int seen = 0;
+        int seen = w.Chronicle.Count; // skip prehistory (burn-in) events
         for (int y = 0; y < years; y++)
         {
             double sat = 0;
@@ -114,6 +114,7 @@ public static class Program
         // Deaths are attributed to events as they happen; sum them by the year each event started.
         foreach (var e in w.Chronicle)
         {
+            if (e.Season < 0) continue;
             int idx = e.Season / 4;
             if (idx < 0 || idx >= rows.Count) continue;
             if (e.Type == WorldEventType.Famine) rows[idx].FamineDeaths += e.Deaths;

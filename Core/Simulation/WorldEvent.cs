@@ -13,8 +13,10 @@ namespace CivSim.Core.Simulation
         public ulong Id;
         public WorldEventType Type;
         public int Season;
-        /// <summary>Last season of an episode (famine); equal to Season for one-season events. -1 while open.</summary>
+        /// <summary>Last season of an episode (famine); equal to Season for one-season events. Updated while open.</summary>
         public int EndSeason;
+        /// <summary>True while an episode (famine) is still going. Seasons can be negative (prehistory), so this is a flag.</summary>
+        public bool IsOpen;
         public int Settlement;
         public double Severity;
         /// <summary>Raider band for raids; -1 otherwise.</summary>
@@ -24,11 +26,9 @@ namespace CivSim.Core.Simulation
         public long Deaths;
         public List<ulong> Causes = new List<ulong>();
 
-        public bool IsOpen { get { return EndSeason < 0; } }
-
         public override string ToString()
         {
-            string when = "Y" + (Season / 4) + "S" + (Season % 4);
+            string when = "Y" + World.YearOf(Season) + "S" + World.SeasonOfYear(Season);
             string s = when + " #" + Id + " " + Type + " in settlement " + Settlement;
             if (Type == WorldEventType.Famine) s += IsOpen ? " (ongoing)" : " (" + (EndSeason - Season + 1) + " seasons)";
             if (Type != WorldEventType.Promotion) s += ", severity " + Severity.ToString("F2");
