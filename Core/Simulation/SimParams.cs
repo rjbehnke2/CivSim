@@ -14,7 +14,7 @@ namespace CivSim.Core.Simulation
         /// <summary>Mean settlement size. Each settlement gets PopulationPerSettlement x U(1 - SizeSpread, 1 + SizeSpread)
         /// people and land in proportion, so every settlement starts at the same land per person.</summary>
         public long PopulationPerSettlement = 20_000;
-        public double SizeSpread = 0.3;
+        public double SizeSpread = 0.2;
         /// <summary>Std of per-settlement personality offsets (cohort-z units), so settlements differ in temperament.</summary>
         public double CultureSpread = 0.3;
         /// <summary>Land (food per year at saturating labor) = starting population x this. 1.3 is about where the
@@ -137,7 +137,7 @@ namespace CivSim.Core.Simulation
         public double[] GrievanceAgeFactor = { 0, 0.6, 1.2, 1.1, 1.0, 0.9, 0.8, 0.7, 0.6, 0.6 };
         /// <summary>Riots: when adult grievance exceeds the threshold, per-season chance =
         /// RiotRate x (g - threshold) / (1 - threshold) x exp(RiotTemperament x (adult aggression - adult patience)).</summary>
-        public double RiotThreshold = 0.45, RiotRate = 0.5, RiotTemperament = 0.5;
+        public double RiotThreshold = 0.40, RiotRate = 0.5, RiotTemperament = 0.5;
         public int RiotCooldownSeasons = 8;
         /// <summary>A riot vents this fraction of every cohort's grievance.</summary>
         public double RiotRelief = 0.4;
@@ -198,7 +198,82 @@ namespace CivSim.Core.Simulation
         /// people and an axis std above SplitStdRatio x InitialAxisStd splits by 2-means on SplitDraws drafts.
         /// At most MaxCohortsPerBand cohorts per band.</summary>
         public double SplitStdRatio = 1.5;
-        public int SplitCheckYears = 10, SplitDraws = 200, MaxCohortsPerBand = 4;
+        public int SplitCheckYears = 10, SplitDraws = 200, MaxCohortsPerBand = 6;
+
+        // ---- Map (M5) ----
+        /// <summary>Sites = Settlements x (1 + SiteSurplus); the rest start empty and can be founded. Sites keep at least
+        /// SiteMinDistance apart (one site per unit area) and link to their LinkNeighbours nearest plus a spanning tree.</summary>
+        public double SiteSurplus = 0.5, SiteMinDistance = 0.6;
+        public int LinkNeighbours = 3;
+        /// <summary>Log std of site fertility (land per site) and of craft materials.</summary>
+        public double FertilitySpread = 0.25, MaterialsSpread = 0.5;
+
+        // ---- Occupations and goods (M5) ----
+        /// <summary>Starting shares of farmers, artisans and soldiers in the working bands (1 and up; children farm).</summary>
+        public double[] InitialOccupationShare = { 0.85, 0.10, 0.05 };
+        /// <summary>Artisans and soldiers learn their trade: extra growth of their primary skill (crafting, combat) on
+        /// entering each band.</summary>
+        public double[] OccupationSkillBonus = { 0, 1.0, 1.5, 0.8, 0.3, 0, 0, 0, 0, 0 };
+        /// <summary>People who change jobs are selected: the mover's primary-skill mean is SelectionZ std above the
+        /// cohort's (exponential tilt, Splitter.TakeShifted).</summary>
+        public double SelectionZ = 0.5;
+        /// <summary>Goods per unit of artisans' effective labor x site materials. Goods decay GoodsDecay a year. Tools:
+        /// farm output x (1 + ToolBonus x gpc / (gpc + ToolHalf)), gpc = goods per person.</summary>
+        public double GoodsProductivity = 1.4, GoodsDecay = 0.1, ToolBonus = 0.35, ToolHalf = 1.0;
+        /// <summary>Local goods price in food = GoodsValue x (prosperity / InitialProsperity) x food satisfaction x
+        /// (ToolHalf / gpc)^PriceElasticity.</summary>
+        public double GoodsValue = 1.7, PriceElasticity = 0.5;
+        /// <summary>Each spring, the settlement's target artisan share is multiplied by 1 + OccupationMobility x (artisan
+        /// income / farmer income - 1), the change capped at MaxOccupationShift, the share at least MinOccupationSeed.
+        /// Every band 1..ShiftBandMax closes JobCatchUp of its gap to the artisan and soldier targets a year.</summary>
+        public double OccupationMobility = 0.2, MaxOccupationShift = 0.15, MinOccupationSeed = 0.01, JobCatchUp = 0.3;
+        public int ShiftBandMax = 5;
+        /// <summary>Soldiers: target share = SoldierShareMin + SoldierShareRaid x raid pressure (smoothed yearly raid
+        /// severity, weight RaidPressureSmoothing), capped at SoldierShareMax. Older soldiers (above ShiftBandMax) retire
+        /// to farming at RetireRate a year.</summary>
+        public double SoldierShareMin = 0.02, SoldierShareRaid = 0.4, SoldierShareMax = 0.12, RaidPressureSmoothing = 0.2, RetireRate = 0.25;
+        /// <summary>Defense = min(RaidDefenseMax, militia (RaidDefensePerSkill x mean combat skill) + SoldierDefense x
+        /// soldiers' effective labor / all labor).</summary>
+        public double SoldierDefense = 4.0;
+        /// <summary>Notables work by their own skill, minus NotableAgitation x standing of their time.</summary>
+        public double NotableAgitation = 0.5;
+        /// <summary>Goods per person add GoodsLure x gpc to the raid lure; raids loot goods like food.</summary>
+        public double GoodsLure = 0.1;
+
+        // ---- Trade (M5) ----
+        /// <summary>Along each link, per season, a share Access = exp(-distance / TradeRange) of the flow gets through,
+        /// and TradeLoss x distance of what is sent is lost on the way. Food: FoodTradeRate x access x half the gap in
+        /// years of stores, the giver keeping FoodKeepYears; paid in goods (up to PayShare of the buyer's goods), and
+        /// FoodGiftShare of the unpaid part still goes (kin, credit). Goods: GoodsTradeRate x access x (1 - cheap price /
+        /// dear price) of the seller's goods, paid in food at the mean price from the buyer's spare stores.</summary>
+        public double TradeRange = 1.0, TradeLoss = 0.05, FoodTradeRate = 0.15, FoodKeepYears = 0.5, PayShare = 0.5, FoodGiftShare = 0.3, GoodsTradeRate = 0.1;
+
+        // ---- Migration, founding, abandonment (M5) ----
+        /// <summary>Each spring, people move along links toward more attractive neighbours: rate = MigrationRate x access
+        /// x (attractiveness gap - MigrationThreshold), at most MigrationMax a year out of a settlement. Attractiveness =
+        /// MigFood x min(prosperity, 1.6) + MigSafety x safety - MigGrievance x adult grievance + MigRoom x room
+        /// (log of land per person vs LandPerPerson, clamped to +-1). Bands move by MigrationAgeWeight.</summary>
+        public double MigrationRate = 0.05, MigrationMax = 0.03, MigrationThreshold = 0.1;
+        public double MigFood = 1.0, MigSafety = 0.5, MigGrievance = 1.0, MigRoom = 0.3;
+        public double[] MigrationAgeWeight = { 0.8, 1.2, 1.5, 1.0, 0.6, 0.3, 0.2, 0.1, 0.1, 0.1 };
+        /// <summary>Migrants (and founders) lean curious and ambitious, less orthodox (z shifts of their axis means).</summary>
+        public double MigrantCuriosity = 0.3, MigrantAmbition = 0.2, MigrantOrthodoxy = -0.2;
+        /// <summary>Moves of at least this many people enter the chronicle.</summary>
+        public long MigrationEventMin = 300;
+        /// <summary>Each spring a crowded settlement (population >= FoundingMinPop, prosperity below FoundingProsperity)
+        /// with an empty linked site founds a new settlement with probability FoundingRate: FoundingShare of its people
+        /// leave with FoundingStoresYears of their food.</summary>
+        public double FoundingRate = 0.02, FoundingProsperity = 1.05, FoundingShare = 0.08, FoundingStoresYears = 1.0;
+        public long FoundingMinPop = 8000;
+        /// <summary>A settlement below AbandonPopulation is abandoned: everyone moves to its most attractive neighbour.</summary>
+        public long AbandonPopulation = 300;
+
+        // ---- Spreading unrest (M5) ----
+        /// <summary>A riot raises linked settlements' adult grievance by RiotContagion x access x severity x (1 - g).</summary>
+        public double RiotContagion = 0.1;
+        /// <summary>Each spring a movement whose leader has standing >= FactionSpreadStanding opens a branch in a linked
+        /// settlement with probability FactionSpreadRate x access (BranchShare x FactionShare of its adults).</summary>
+        public double FactionSpreadStanding = 0.55, FactionSpreadRate = 0.25, BranchShare = 0.5;
 
         /// <summary>History buffer shared by a settlement's cohorts. Must cover the formative windows of everyone alive.</summary>
         public int HistoryCapacity = 256;
@@ -208,8 +283,9 @@ namespace CivSim.Core.Simulation
             int b = AgeBandCount;
             if (b < AdultBandMax + 1) throw new ArgumentException("AgeBandCount too small.");
             foreach (var a in new[] { MortalityAnnual, FertilityAnnual, LaborShare, ConsumptionShare, HungerVulnerability,
-                                       PlagueVulnerability, GrievanceAgeFactor })
+                                       PlagueVulnerability, GrievanceAgeFactor, OccupationSkillBonus, MigrationAgeWeight })
                 if (a.Length != b) throw new ArgumentException("Per-band arrays must have AgeBandCount entries.");
+            if (InitialOccupationShare.Length != 3) throw new ArgumentException("InitialOccupationShare needs farmers, artisans, soldiers.");
             if (SkillGrowth.Length != b || SkillGrowthVar.Length != b) throw new ArgumentException("Skill growth tables need AgeBandCount rows.");
         }
     }

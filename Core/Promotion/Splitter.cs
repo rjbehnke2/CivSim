@@ -54,6 +54,53 @@ namespace CivSim.Core.Promotion
             return slice;
         }
 
+        /// <summary>
+        /// Carve out k members selected by an exponential tilt, without drafts (M5: jobs, migrants, founders). For an
+        /// independent normal marginal, tilting by exp(lambda x) shifts the mean by lambda sigma^2 and keeps the spread,
+        /// so the slice's mean on dimension j moves by shiftZ[j] of the cohort's std. Each dimension's shift is halved
+        /// until the rest keeps MinRestVariance of the variance (as in Estimate). Traits are taken in proportion
+        /// (stochastic rounding, one draw per trait). Null shifts mean no tilt. Grievance: the cohort's.
+        /// </summary>
+        public static PopulationSlice TakeShifted(Cohort c, long k, double[] axisShiftZ, double[] skillShiftZ, Pcg32 rng)
+        {
+            int nA = c.Axes.Length, nS = c.Skills.Length, nT = c.TraitCounts.Length;
+            long n = c.Count;
+            if (k <= 0 || n <= 0) return PopulationSlice.Empty(nA, nS, nT);
+            if (k >= n)
+            {
+                for (int t = 0; t < nT; t++) rng.NextDouble();
+                return c.TakeAll();
+            }
+            var slice = PopulationSlice.Empty(nA, nS, nT);
+            slice.Grievance = c.Grievance;
+            for (int j = 0; j < nA + nS; j++)
+            {
+                var parent = j < nA ? c.Axes[j] : c.Skills[j - nA];
+                double z = j < nA ? (axisShiftZ != null ? axisShiftZ[j] : 0) : (skillShiftZ != null ? skillShiftZ[j - nA] : 0);
+                double pm = parent.Mean, pv = parent.Variance;
+                RunningStats st;
+                for (int tries = 0; ; tries++)
+                {
+                    st = RunningStats.FromMoments(k, pm + z * Math.Sqrt(pv), Math.Sqrt(pv));
+                    if (z == 0) break;
+                    double rn = n - k, rs = parent.Sum - st.Sum, rss = parent.SumSq - st.SumSq;
+                    double rv = rss / rn - (rs / rn) * (rs / rn);
+                    if (rv >= MinRestVariance * pv) break;
+                    z = tries >= 6 ? 0 : z * 0.5;
+                }
+                if (j < nA) slice.Axes[j] = st; else slice.Skills[j - nA] = st;
+            }
+            double f = (double)k / n;
+            for (int t = 0; t < nT; t++)
+            {
+                double x = Math.Max(0, c.TraitCounts[t]) * f, fl = Math.Floor(x);
+                long m = (long)fl + (rng.NextDouble() < x - fl ? 1 : 0);
+                slice.TraitCounts[t] = Math.Max(0, Math.Min(m, c.TraitCounts[t]));
+            }
+            c.Carve(slice);
+            return slice;
+        }
+
         /// <summary>Statistical split: 2-means on drafted members' base axes (in baseline-std units), started from the two halves of
         /// the axis with the largest spread relative to baseline. Carves out the cluster on that axis's high side and
         /// returns it, or returns null (no change) when either side would have fewer than minSize people.</summary>

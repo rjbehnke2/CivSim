@@ -30,8 +30,8 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | Character lifecycle | **Implemented and tested (first pass)** | M3: aging, death, standing, movements, suppression, lazy heirs and houses. Section 4.8 |
 | Cohort splitting and merging | **Implemented and tested (first pass)** | M4: several cohorts per band (groups); movement factions (event-driven) and a statistical 2-means safety net; merging with hysteresis. Section 4.6 |
 | Formative history (backstories) | **Implemented and tested** | M2a. Event content is placeholder; the M2b loop records famines, plagues and raids |
-| Seasonal simulation loop | **Implemented and tested (first pass)** | M2b: demography, placeholder food + safety needs, grievance, riots, rebel leaders. Section 4.8 |
-| Economy / resources / settlements | Not designed in detail | |
+| Seasonal simulation loop | **Implemented and tested (first pass)** | M2b: demography, placeholder food + safety needs, grievance, riots, rebel leaders. M5 adds production by occupation and the flows between settlements. Section 4.8 |
+| Economy / resources / settlements | **Implemented and tested (first pass)** | M5: a map of sites and links (abstract graph), farmers, artisans and soldiers, goods as tools and wealth, trade, migration, founding and abandonment, spreading unrest. Sections 4.7, 4.9 |
 | Ideas system (religion, tech, culture) | Sketched only | Ideas spread through a social network |
 | Polities and conflict | Sketched only | |
 | Chronicle (causal event log) | Sketched only | `Event.causes` field is the key |
@@ -82,6 +82,16 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D34 | **Statistical split on excess spread** (Q-D9): every 10 years, a cohort of ≥ 1,000 whose axis std exceeds 1.5× baseline splits by 2-means on 200 drafts, standardized by the *baseline* std; halves need ≥ 500 people; at most 4 cohorts per band | Cohorts store only means and variances, so excess spread is the only visible sign of mixing. Standardizing by the cohort's own std hid the very axis that triggered the split |
 | D35 | **Merging and hysteresis**: non-main cohorts under 50 people merge into the main cohort; factions under 100 dissolve; split groups re-merge when their axis means are within 0.25 pooled std. A 2-means half of an over-spread axis is ~2.7 std from the other and well under the split ratio, so splits don't thrash | Q-D9's values, chosen by experiment; revisit when beliefs and migration mix populations |
 | D36 | **Riots always say why**: a riot cites famines, plagues, raids and suppressions in the 2-year window; if there are none, the latest within 4 years (grievance lingers, longer in factions); and an established leader's riot also cites their previous riot | After M3-M4, 7-8% of riots cited nothing: they came 2-3.5 years after the last shock, or from a leader's agitation. Chronicle only, so the simulation and hashes are unchanged |
+| D37 | **The world is an abstract graph of sites** (Q2): 1.5 sites per starting settlement, scattered with a minimum spacing on a square of one site per unit area, each linked to its 3 nearest neighbours plus a spanning tree (always connected). Sites have log-normal *fertility* (land, std 0.25) and *materials* (craft resources, std 0.5), smoothed once over the links so regions form. The starting settlements take the best land, with some luck; the rest are empty | Cheap, deterministic, and enough for distance, chokepoints and isolation. A viewer can draw it as a map. A grid can come later if borders need it |
+| D38 | **Occupations are cohorts**: farmers (the main cohort of each band, still first), artisans and soldiers, keyed by `CohortKey.Occupation`. Children all farm; groups (factions, splits) are farmers. People who change jobs are carved out by an exponential tilt (`Splitter.TakeShifted`: the mover's primary-skill mean sits 0.5 std above the cohort's), and artisans and soldiers learn their trade faster as they age | Selection and learning make artisans better craftsmen and soldiers better fighters than farmers of their age, with exact conservation. The analytic tilt needs no drafts, so job changes stay cheap |
+| D39 | **Effective labor is linear in individuals**: sum over people of labor share × (0.4 + 0.1 × primary skill). Notables work by their own skill, less 0.5 × standing of their time; prisoners don't work | Promotion moves a person's output from the cohort to the character exactly, so the economy can't jump (DESIGN 4.9; the output-equivalence test checks it to 1e-12). Land saturation applies to the settlement's total, after the sum |
+| D40 | **Goods are tools and wealth**: artisans make goods (× site materials); goods decay 10% a year, raise farm output by up to 35% (`ToolBonus` × gpc / (gpc + 1)), lure raiders a little and are looted. A local price (value × food abundance × (1 / gpc)^0.5) sets artisans' income; the settlement's target artisan share moves with income relative to farming, and every band closes 30% of its gap to it each year | Jobs follow need and reward, and settlements specialize by terrain (artisan share vs materials, correlation 0.90). A target that tracked the current share ratcheted down, because children start on the farm and bands always lag, so the target is a state of its own |
+| D41 | **Soldiers follow raid pressure**: target share 2% + 0.4 × smoothed yearly raid severity (at most 12%); defense = militia (everyone's combat skill) + 4 × soldiers' share of effective labor, capped at 0.6. Old soldiers retire to the farm | The safety need now shapes the job mix; a settlement that keeps getting raided arms itself and feeds the soldiers |
+| D42 | **Trade along links**, every season, in a fixed edge order: food flows from fuller to emptier granaries (paid in goods when the buyer has them, partly a gift otherwise; the giver keeps half a year), and goods flow from cheap to dear markets, paid in food. A share exp(−distance) of the flow gets through, and 5% per unit distance is lost | Neighbours soften each other's famines, and craft towns eat by selling goods. About 7% of the harvest moves between settlements |
+| D43 | **Migration** each spring toward more attractive neighbours (food, safety, low grievance, room), up to 3% of a settlement a year, mostly young adults and children; only farmers move, tilted curious and ambitious, and they bring their food. Moves of 300+ people enter the chronicle, citing the push (famine, raid, riot) | People vote with their feet; migration mixes populations, the first real input for the statistical split (still idle: cultures differ by only 0.3 std) |
+| D44 | **Founding and abandonment**: each spring a crowded settlement (at least 8,000 people, smoothed harvest/need < 1.05) founds a new one on an empty linked site with probability 0.02, sending 8% of its people with a year's food. A settlement below 300 people is abandoned to its most attractive neighbour, notables included | Worlds grow onto free land (about 11 foundings per world in 300 years, population ×1.18 median) and could shrink. Abandonment is a safety valve that normal runs don't reach |
+| D45 | **Unrest spreads**: a riot raises linked settlements' adult grievance by 0.1 × access × severity and becomes a citable cause there; a movement whose leader is at standing ≥ 0.55 opens *branches* in linked settlements (chance 0.25 × access a year, half the founding share), led from home | Movements now have reach (Q-D13): ~4 branches per world, 14% of riots cite a neighbour's riot |
+| D46 | **Riot threshold 0.45 → 0.40** | Trade and migration softened hunger and riots fell to 0.42 per settlement per century; 0.40 restores ~0.70 |
 
 ---
 
@@ -113,7 +123,7 @@ Character
 ### 4.3 Cohort
 
 ```
-CohortKey = (settlement, age_band, occupation, culture, faith, group)   # group: 0 = main cohort (M4)
+CohortKey = (settlement, age_band, occupation, culture, faith, group)   # group: 0 = main cohort (M4); occupation: 1 farmer, 2 artisan, 3 soldier (M5)
 Cohort
   sufficient statistics: per-axis (n, sum, sumsq); per-skill (n, sum, sumsq); per-trait count
   collective state: needs satisfaction, grievance, wealth, literacy, beliefs, loyalty   [designed, not built]
@@ -176,10 +186,12 @@ Since M2b the seasonal loop records famines, plagues and raids (a sixth kind, `r
 - **Statistical splits** (safety net, D34): excess spread on an axis triggers 2-means on drafts standardized by the baseline spread. With today's dynamics this never fires (populations don't mix); it is there for beliefs and migration.
 - **Merging** (D35): small cohorts merge into the main cohort, factions below their minimum dissolve, split groups re-merge when close. Hysteresis comes from the gap between the split and merge criteria.
 
-### 4.7 Supporting entities (sketched)
+### 4.7 Supporting entities (Site and Settlement implemented, M5; the rest sketched)
 
 ```
-Settlement   location, resources, infrastructure, carrying capacity, climate state, cohorts
+Site         position, links (distance), land (fertility), materials, climate volatility, settlement or empty
+Settlement   site, land, materials, food stores, goods, jobs (artisan target, raid pressure), climate state,
+             cohorts by band x occupation x group, notables, groups, houses, recent events
 Polity       ruler, capital, laws, institutions, treasury, legitimacy, relations
 Idea         kind (belief|tech|custom|ideology), prerequisites, effects, mutation rate,
              origin character, parent_idea_id   <- schisms and syncretism
@@ -200,24 +212,27 @@ Full design, with what M2b covers in **bold**:
 
 What `Simulator.Step` does per settlement each season (all tunables in `SimParams`):
 
-- **World:** N settlements (default 50, mean 20,000 people, size ±30%), each with one cohort per 10-year age band (10 bands, last one open), one occupation (farmers), culture and faith. Per settlement: climate volatility, raid exposure, and a small personality offset so temperaments differ. Land is proportional to starting size (1.3 food-years per person, about the equilibrium). Starting age pyramid comes from baseline survival, and starting skills per band from the same growth table aging uses. Stores (1.5 years) and prosperity (1.25) start at their steady-state values. Then **60 years of prehistory** run before year 0 (D22).
+- **World:** a map of 1.5 × N sites (D37); N settlements (default 50) on the best land, each sized by its site's land (mean 20,000 people × fertility, ±20%), with cohorts per 10-year age band (10 bands, last one open) and occupation: 85% farmers, 10% artisans and 5% soldiers in the working bands (D38), one culture and faith. Per settlement: climate volatility (the site's), raid exposure, and a small personality offset so temperaments differ. Land is 1.3 food-years per person at the start, about the equilibrium; goods start at their equilibrium. Starting age pyramid comes from baseline survival, and starting skills per band from the same growth table aging uses. Stores (1.5 years) and prosperity (1.25) start at their steady-state values. Then **60 years of prehistory** run before year 0 (D22).
 - **Climate:** a yearly AR(1) state (persistence 0.4), so droughts can run for years. Each settlement's climate mixes a world-wide state and its own, `√0.5·global + √0.5·local` (D23), so bad years are often shared. The harvest is multiplied by `exp(vol·climate − vol²/2)`.
-- **Food:** one harvest a year (autumn) = land × (1 − e^(−labor·productivity/land)) × climate. Labor is weighted by age band, and productivity rises with workers' mean farming skill. Each season everyone eats (children and elders less), and stores spoil 4% per season. Food satisfaction = share of need met.
+- **Food and goods (M5, `Economy`):** one harvest a year (autumn) = land × (1 − e^(−4 × farmers' effective labor × tools / land)) × climate, and artisans make goods = 1.4 × their effective labor × materials (D39, D40). Effective labor is weighted by age band and rises with the primary skill (farming, crafting). Each season everyone eats (children and elders less), and stores spoil 4% per season. Food satisfaction = share of need met.
 - **Famine:** an episode opens when satisfaction < 0.8 and closes when it is back ≥ 0.95. Severity = peak shortfall. The closed famine enters the cohort history (dated to its end season), so the survivors' formative history includes it.
 - **Plague:** local outbreaks at 0.3% per season per settlement with heavy-tailed severity (Pareto from 0.1, index 1.6, capped at 1: median ~0.15, ~8% at 0.5 or more). Extra deaths = 0.5 × severity × band vulnerability, weighted toward the young and old. **Pandemics** (D24): a 0.1% chance per season for the whole world (a `Pandemic` chronicle entry, settlement 0) with severity 0.4-1. Each settlement is reached with probability 0.75 within 4 seasons, at 50-100% of the pandemic's severity, and each outbreak cites the pandemic. Enters history.
-- **Raids (safety need):** chance per season grows with stored food per head (granaries attract raiders). Severity is reduced by defense, which rises with fighters' mean combat skill. Raids kill working-age people, loot stores and knock safety down (it recovers 5% of the gap per season). The raider band (one of 20) is the event's other party. Enters history as the `raid` formative kind.
+- **Raids (safety need):** chance per season grows with stored food (and a little with goods) per head: granaries attract raiders. Severity is reduced by defense: everyone's combat skill plus the soldiers' (D41). Raids kill working-age people, loot stores and knock safety down (it recovers 5% of the gap per season). The raider band (one of 20) is the event's other party. Enters history as the `raid` formative kind.
 - **Deaths:** baseline mortality by band plus hunger, plague and raid terms. Deaths above baseline are attributed to their event in the chronicle. People are removed as cohort-average members (`Cohort.Take`), which keeps the cohort's mean and variance.
 - **Births:** by band fertility × food satisfaction² × the preventive check (D21; range 1.0-1.45, floor 0.2 since D25). Baseline mortality and fertility are pre-modern (D25). Newborns take the parent bands' pooled personality distribution and trait frequencies, plus childhood skills.
 - **Aging:** 1/40 of each band moves up each season. Movers learn (or decline) skills per the growth table: their mean shifts and individual differences add variance.
 - **Grievance:** per cohort, 0-1. It rises with hunger and insecurity (weighted by age, highest for young adults) and decays 8% per season.
 - **Notables (M3):** each living notable faces their age band's death hazard (baseline, hunger, plague, raid; the death cites the famine, plague or raid), ages a year each spring (skills change by the growth table at each band), and updates *standing*: × (1 − 0.03) per season, plus 0.1 × max(0, (g − 0.25) / 0.75) × (1 − standing) with g the adult grievance. Prisoners only decay until release. Standing below 0.15 for 5 years → the leader returns to their current band's cohort with current values (D28, D29). A dead or returned leader leaves a house (D30). Own RNG stream per settlement per season.
 - **Cohort groups (M4):** after the notables, with their own RNG stream: leaders found or grow factions, members drift back (`FactionAttrition` × (1 − standing), or 8% a season when leaderless), small or close cohorts merge, dead groups dissolve, and every 10 years over-spread cohorts split (section 4.6). Riot grievance weights faction members double (D33).
-- **Riots:** when adult grievance passes 0.45 − 0.1 × S (S = the strongest active leader's standing), a per-season chance that rises with grievance, with the settlement's aggression-minus-patience temperament, and × (1 + S) (8-season cooldown). A riot lists the settlement's recent famines, plagues and raids as its causes and vents 40% of grievance. An active leader with S ≥ 0.2 leads it (+0.3 × (1 − S) standing). Otherwise a new **rebel leader** rises from an adult cohort weighted by count × grievance (rebel profile, temperature 1.2 since D26, with a leadership weight), possibly as an heir; the Promotion entry cites the riot. Either way the leader may then be **suppressed**: chance 0.2 × (0.5 + S) × exp(0.3 × aggression z); 35% executions (martyr: adult grievance + 0.15 × (1 − g)), else prison. Past the living-notable budget no one new rises (D27, D28).
+- **Riots:** when adult grievance passes 0.40 − 0.1 × S (0.45 before D46) (S = the strongest active leader's standing), a per-season chance that rises with grievance, with the settlement's aggression-minus-patience temperament, and × (1 + S) (8-season cooldown). A riot lists the settlement's recent famines, plagues and raids as its causes and vents 40% of grievance. An active leader with S ≥ 0.2 leads it (+0.3 × (1 − S) standing). Otherwise a new **rebel leader** rises from an adult cohort weighted by count × grievance (rebel profile, temperature 1.2 since D26, with a leadership weight), possibly as an heir; the Promotion entry cites the riot. Either way the leader may then be **suppressed**: chance 0.2 × (0.5 + S) × exp(0.3 × aggression z); 35% executions (martyr: adult grievance + 0.15 × (1 − g)), else prison. Past the living-notable budget no one new rises (D27, D28).
+- **Between settlements (M5, `Links`, after every settlement has stepped):** abandonment, trade (D42) and riot contagion (D45) each season; each spring job changes (D40, D41), migration (D43), founding (D44) and branches of movements (D45). Fixed edge and settlement order; streams per season (links) and per settlement per season (jobs).
 - **Determinism:** one RNG stream per settlement per season (`hash(seed, settlement, season)`) and one world stream per season (shared climate, pandemics), each with a fixed draw order; `World.StateHash()` hashes the full state.
 
 ### 4.9 Contribution model
 
-Character output = `skill × role × tools`. Cohort output = `count × mean skill × tech multiplier`. **These must agree in expectation**, or promoting a person will make the economy jump. (Test not yet written; see 6.4.)
+Character output = `skill × role × tools`. Cohort output = `count × mean skill × tech multiplier`. **These must agree in expectation**, or promoting a person will make the economy jump.
+
+**Implemented (M5, D39):** effective labor is a sum over people of labor share × (0.4 + 0.1 × primary skill), so a cohort's output is exactly the sum of its members' and a character's is the same formula with their own skill and role (1 − 0.5 × standing; 0 in prison). Tools and land saturation apply to the settlement's total. `Test_OutputEquivalence` promotes a farmer, an artisan and a soldier: each occupation's output is unchanged to 1e-12, the character contributes exactly what the cohort lost, and demotion restores it.
 
 ### 4.10 Guardrails
 
@@ -238,7 +253,8 @@ CivSim/
     CivSim.Core.asmdef, package.json   (Unity local package)
     Directory.Build.props              (build output to bin~/ obj~/ so Unity ignores it)
   Core.Tests/       dependency-free console test runner
-  Core/Simulation/  World, Settlement, SimParams, Simulator (seasonal loop), WorldEvent (chronicle)
+  Core/Simulation/  World, Settlement, SimParams, Simulator (seasonal loop), WorldEvent (chronicle),
+                    Groups (M4), Map, Economy, Links (M5)
   Sim.Cli/          headless runner (net10.0): civsim run | batch | people | analyze
   UnityProject/     Unity 6000.7.1f1 project (URP); references ../Core as a local package
     Assets/CivSim/Editor/   CivSim.Editor asmdef + CoreSmokeTest (menu CivSim > Run Core Smoke Test)
@@ -315,7 +331,7 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - One global correlation matrix; per-culture matrices not supported yet.
 - Age bands below adulthood can be promoted; nothing enforces a minimum age yet.
 - **Audit finding:** affinities make contradictory trait/axis combinations unlikely but not impossible (an earlier run produced a Defiant + Craven leader with high aggression). Decide whether to add hard incompatibility rules (Q-D3).
-- **Output-equivalence test not written** (character contribution vs cohort mean contribution); required before the economy exists (see 4.9).
+- ~~**Output-equivalence test not written**~~ Written in M5 (4.9).
 - Profiles do not yet weight leadership skill, so rebel leaders' best skills are essentially random.
 
 ### 6.5 M1.5: Unity hookup (complete)
@@ -510,6 +526,63 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
   - Over 1,000 years, 75% of settlements riot 3+ times and 3% never have a famine.
 - **Found and fixed:** 7-8% of riots cited no cause. They came 2-3.5 years after the last shock, just past the 2-year cause window, now that factions keep grievance longer and leaders lower the riot threshold. D36 makes every riot cite its lingering cause or its leader's previous riot: riots citing a cause rose 92% → 100%. Hashes unchanged.
 - **Noted, not changed:** the heir share ramps from 6% in the first century to ~30% after, because no one is promoted during the burn-in, so no houses exist at year 0.
+
+### 6.12 M5: Settlements, resources, and economy (complete, first pass)
+
+- Design answers: an abstract graph; food and goods with three jobs (farmers, artisans, soldiers); trade, migration, founding new settlements and spreading movements along links; notables work by their own skill. Decisions D37-D46.
+- **New code:**
+  - `Map` (sites, links, terrain), `Economy` (effective labor, production, prices, defense, job changes) and `Links` (abandonment, trade, contagion, migration, founding, branches)
+  - `Splitter.TakeShifted` (exponential-tilt carve, no drafts)
+  - On `Settlement`: site, materials, goods, artisan target, raid pressure, trade and migration counters, founding and abandonment
+  - `Groups.Branch` and `DissolveAll`; `World.Sites`, `Edges` and `AddSettlement`
+  - Events `Migration`, `Founding`, `Abandonment`
+  - `civsim run` prints settlements, jobs, goods and migration; `analyze` counts settlement-years (settlements come and go) and has an economy section (J)
+- **Results** (`civsim analyze`, seeds 1-30, 300 years):
+  - **Balance kept:**
+    - famines 1.65, plagues 1.51, raids 7.8 and riots 0.70 per settlement per century
+    - demography (life expectancy 31), pandemics (one per 237 years per world), leader temperaments and lifecycle, and recovery times
+  - **Jobs:** artisans 16% of labor at the median (p10 3%, p90 29%), soldiers 2.6% (p90 5%). Artisan share follows local materials (correlation 0.90) and not fertility (−0.02): settlements specialize.
+  - **Goods and trade:** goods per person 0.5 / 1.4 / 3.4 (p10 / median / p90). Food moved between settlements is 6.7% of the harvest. The top 10% traders have more links (4.1 vs 3.6) and twice the goods per person.
+  - **Migration:** 3.2 migrants per 1,000 people a year; 0.3 chronicled moves per settlement per century.
+  - **Growth:**
+    - About 11 settlements are founded per world (50 → 61), and they grow to a median 16,600 people.
+    - World population at year 300 is 0.99 / 1.18 / 1.30 × its start (p10 / median / p90). Each world's lowest point is a median 0.88× its start.
+    - No settlement was abandoned.
+  - **Unrest:** 115 movement branches in 30 worlds; 14% of riots cite a neighbour's riot.
+- **Changed and why:**
+  - **Famines vary more between settlements:** dispersion 3.8 → 10.4, and 35% of the starting settlements never starve (was 16%). Connected, well-traded places are buffered; isolated and craft-heavy ones are exposed.
+  - **Riot causes:** riots citing famine fell from 84% to 61%, while 53% cite raids and 14% a neighbour's riot.
+  - **Movements:** smaller (peak median 460) and fewer takeovers, since they recruit from farmers only.
+- **Found while building:**
+  - **The artisan target ratcheted down:** artisans dwindled to 3-4% while earning 50% more than farmers, because the target followed the current share and young bands always lag (D40).
+  - **Goods value:** first set so artisans earned half of farmers' income at the start; 1.7 makes the starting mix close to equilibrium (premium ≈ 1).
+  - **Goods lure:** a lure of 0.5 pushed raids to 11-12 per settlement per century; 0.1 restores ~7.8.
+  - **Founding:** at harvest/need < 1.25 and 3% a year every world filled all 25 free sites; 1.05 and 2% leave growth varied (7-14 foundings).
+  - **Riots fell to 0.42:** trade and migration relieve hunger, so the threshold went to 0.40 (D46).
+- **Reference hashes:**
+  - the 6.7 setup → `3e0bc9bdb5133adc` (was `5b10b94a3f35529d`; this small world now founds settlements)
+  - the groups reference world → `83a24dc95597819e`
+  - Both are identical under Unity's Mono and .NET 10. M1 and M2a hashes are unchanged.
+- **Tests:** 398 checks (59 new).
+  - **Map:** connected, spaced, deterministic per seed; terrain spread near its parameters; neighbours correlated.
+  - **`TakeShifted`:** exact shift, spread kept, conservation, guard.
+  - **Output equivalence:** all three jobs, agitation and prison.
+  - **Jobs:**
+    - artisans out-craft and soldiers out-fight farmers of their age
+    - job changes conserve each band
+    - specialization by materials
+  - **Trade:** feeds an empty granary, and conserves food and goods without losses.
+  - **Migration:** conserves people and food, drains a miserable place at most 3% a year, takes the curious, and chronicles big moves.
+  - **Founding and abandonment:** both conserve people; a new settlement is linked to its parent, has its site's land, and runs; an abandoned one stays empty.
+  - **Contagion:** raises neighbours' grievance and is citable.
+  - **200-year loop:** deterministic, with foundings and migration; stores and goods stay finite, job shares stay in range, and artisans and farmers earn about the same.
+  - The stability and burn-in tests now run with founding off, since founding grows the world on purpose.
+- **Limitations:**
+  - One price per settlement, no markets, merchants, ownership or inequality within a settlement (Q-D14).
+  - Goods are a single good.
+  - Only farmers migrate or found settlements; children of artisans start on the farm.
+  - Growth stops once free sites are taken, until technology raises yields (Q-D15).
+  - `analyze` is slower (46 s vs 18 s) with ~28 cohorts per settlement.
 ---
 
 ## 7. Roadmap
@@ -521,7 +594,7 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - [x] **M2b:** `Sim.Cli` headless runner plus first **seasonal loop** (cohort births/deaths/needs/grievance, no player input)
 - [x] **M3:** Demotion rules and character lifecycle (aging, death, descendants inherit tendencies)
 - [x] **M4:** Cohort splitting and merging (event-driven first, statistical later)
-- [ ] **M5:** Settlements, resources, and economy (cohort output model; output-equivalence test)
+- [x] **M5:** Settlements, resources, and economy (cohort output model; output-equivalence test)
 
 ### Phase 2: Emergent systems (one at a time)
 - [ ] Ideas system: spread through contact and trade, mutation, schisms, syncretism, conversion
@@ -561,7 +634,7 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 
 ### Design direction
 - **Q1. Era and time span.** Prehistory to modern, or one era (e.g. bronze to medieval)? *Start with a single era to limit tech-tree and system breadth.*
-- **Q2. World model.** Hex/grid map, or an abstract graph of settlements? *Abstract graph first; it is cheaper and still supports geography effects.*
+- ~~**Q2. World model.**~~ Abstract graph of sites (D37), M5.
 - **Q3. Scale targets.** How many settlements, how many total people, how many simultaneous characters? *~50-200 settlements, millions of people, ~500-2,000 notable characters.*
 - **Q4. Goal structure.** Pure sandbox, scenarios with objectives, or both? *Sandbox first.*
 - **Q5. Real versus fictional world.** Real Earth, procedural fantasy-free world, or either? *Procedural.*
@@ -578,7 +651,9 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 - **Q-D4. Needs and mood.** Which needs exist (food, safety, status, belonging, meaning)? How does mood aggregate into cohort grievance? How should a character's formative backstory (e.g. a conquest by party X) turn into grievance?
 - ~~**Q-D11. What riot leaders do.**~~ Resolved: movements with standing, repeat riots, and suppression by an abstract authority (D27). Real goals and actions come with character AI; suppression moves to polities.
 - **Q-D12. Heir drift.** Heirs are selected as rebels on top of inheriting a rebel's personality, so houses drift toward extremes (heirs' median aggression z 1.8 vs 1.4; bounded near 2 with heritability 0.4). Keep, weaken (lower heritability or a milder heir profile), or let some heirs reject the family cause?
-- **Q-D13. Movements' reach.** Movements are local and rare (13% of leaders, ~5% of adults while they last) and only change riot odds. Should they spread between settlements, outlive leaders longer, or carry an idea once the ideas system exists?
+- **Q-D13. Movements' reach.** Partly answered in M5: movements open branches in linked settlements and riots spread grievance next door (D45). Still open: should movements outlive their leaders longer, or carry an idea once the ideas system exists?
+- **Q-D14. Inequality and markets.** Each settlement has one price and no owners, so no rich and poor within it. Add wealth by occupation (artisans, soldiers, landholders), taxes and rents, and let inequality feed grievance? Merchants and markets as places?
+- **Q-D15. Growth.** Worlds grow by founding until free sites run out (about 11 of 25 used in 300 years), then hold. Should technology (an idea) raise yields, should land degrade, and should the map have room to keep expanding?
 - **Q-D10. Formative event content.** The six event kinds and their nudge values are placeholders. Which events matter, and how strong should they be? (Tune with M2b batch runs.)
 - **Q-D5. Ideas representation.** How are beliefs stored per character and per cohort, and how does an idea mutate? This is the next major design problem.
 - **Q-D6. Technology.** Emergent from conditions or partially authored? How much content do we write by hand?
@@ -604,7 +679,7 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | Scope creep ("simulate everything") | Single era, abstract map, phased roadmap |
 | Player can't tell why things happened | Build chronicle and causal links early (Phase 3), not last |
 | Interventions feel like random button presses | Define interpretable levers and budget before building the UI |
-| Promotion causes economy discontinuities | Output-equivalence test before M5 |
+| Promotion causes economy discontinuities | Output-equivalence test (written in M5; exact) |
 | Promotion storms during crises | Per-settlement caps and notable budget |
 | Unity pricing or terms change | Core is engine-independent; re-check terms before shipping |
 | ~~Core hasn't been compiled in Unity yet~~ | Resolved in M1.5 |
@@ -630,3 +705,4 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-19 | M3 (6.9): character lifecycle: aging, death, standing, movements, suppression, demotion with current values, lazy heirs and houses (D27-D30); Q-D1, Q-D2, Q-D8, Q-D11 resolved, Q-D12 opened; 309 checks; loop reference hash `f29352c24b1cd91a` (matches Mono) |
 | 2026-12-19 | M4 (6.10): several cohorts per band, exact carve-out splits via the promotion sampler, movement factions, statistical 2-means split, merging with hysteresis (D31-D35); Q-D9 given first values, Q-D13 opened; 339 checks; loop hash `5b10b94a3f35529d` and groups hash `e25ef693ad59f223` (both match Mono) |
 | 2026-12-19 | Balance check after M3-M4 (6.11): 60×300 and 20×1,000-year runs and a per-century drift table; balance unchanged except riots +13% (intended); no long-run drift; riots always cite a cause (D36); hashes unchanged |
+| 2026-12-19 | M5 (6.12): map of sites and links, farmers/artisans/soldiers with goods as tools and wealth, trade, migration, founding and abandonment, spreading unrest (D37-D46); output-equivalence test; Q2 resolved, Q-D13 partly answered, Q-D14 and Q-D15 opened; 398 checks; loop hash `3e0bc9bdb5133adc`, groups hash `83a24dc95597819e` (both match Mono) |

@@ -4,14 +4,33 @@ using CivSim.Core.Cohorts;
 namespace CivSim.Core.Simulation
 {
     /// <summary>
-    /// A place and its people: one cohort per age band (single occupation, culture and faith for now), sharing one
-    /// event history. Settlements are independent in M2b (no graph, migration or trade).
+    /// A place and its people: cohorts by age band, occupation and group (single culture and faith for now), sharing
+    /// one event history. Sits on a map site (M5) and trades, swaps migrants and spreads unrest along the site's links.
     /// </summary>
     public sealed class Settlement
     {
         public int Id;
+        /// <summary>The map site (M5).</summary>
+        public int SiteId;
         /// <summary>Food per year at saturating labor (the land's carrying capacity).</summary>
         public double Land;
+        /// <summary>Craft resources here (the site's), multiplying artisans' output.</summary>
+        public double Materials = 1.0;
+        /// <summary>Goods: tools and wealth (M5). Raise farm output, lure raiders, trade for food.</summary>
+        public double Goods;
+        /// <summary>The share of working people the settlement wants in crafts (moves with artisans' relative income).</summary>
+        public double ArtisanTarget = 0.1;
+        /// <summary>Last harvest and goods made, and the effective labor of farmers, artisans and soldiers then.</summary>
+        public double LastHarvest, LastGoodsMade, FarmLabor, CraftLabor, SoldierLabor;
+        /// <summary>Raid severity summed over the current year, and its smoothed yearly value (drives soldiering).</summary>
+        public double RaidsThisYear, RaidPressure;
+        /// <summary>Flows this year (reset each spring) and their totals since the start, for analysis.</summary>
+        public double FoodTradedYear, GoodsTradedYear, TradeVolume;
+        public long MigrantsIn, MigrantsOut;
+        /// <summary>Founded during the run (season and parent settlement), or 0 for the starting settlements.</summary>
+        public int FoundedSeason = int.MinValue, FoundedFrom;
+        public bool Abandoned;
+        public int AbandonedSeason;
         public double ClimateVolatility;
         /// <summary>Local AR(1) climate state in standard units, updated each spring.</summary>
         public double ClimateState;
@@ -46,11 +65,22 @@ namespace CivSim.Core.Simulation
 
         public long CountInBand(int band) { long n = 0; foreach (var c in Bands[band]) n += c.Count; return n; }
 
-        /// <summary>The cohort of a group in a band, or null.</summary>
-        public Cohort Find(int band, int group)
+        /// <summary>The cohort of a group in a band, or null. Group 0 means the main (farming) cohort.</summary>
+        public Cohort Find(int band, int group) { return group == 0 ? Bands[band][0] : Find(band, group, World.Occupation); }
+
+        /// <summary>The cohort of a group and occupation in a band, or null.</summary>
+        public Cohort Find(int band, int group, int occupation)
         {
-            foreach (var c in Bands[band]) if (c.Key.Group == group) return c;
+            foreach (var c in Bands[band]) if (c.Key.Group == group && c.Key.Occupation == occupation) return c;
             return null;
+        }
+
+        /// <summary>People in a band with an occupation (all groups).</summary>
+        public long CountInOccupation(int band, int occupation)
+        {
+            long n = 0;
+            foreach (var c in Bands[band]) if (c.Key.Occupation == occupation) n += c.Count;
+            return n;
         }
 
         /// <summary>The ongoing famine, if any.</summary>
@@ -62,6 +92,7 @@ namespace CivSim.Core.Simulation
         public readonly List<Characters.Character> Notables = new List<Characters.Character>();
         /// <summary>Live cohort groups here (factions, statistical splits), in creation order (M4).</summary>
         public readonly List<int> GroupIds = new List<int>();
+        public bool Alive { get { return !Abandoned; } }
         /// <summary>Remembered houses of former leaders (M3 lazy heirs), oldest first.</summary>
         public readonly List<House> Houses = new List<House>();
 
@@ -86,6 +117,10 @@ namespace CivSim.Core.Simulation
         public ulong FormedEvent;
         public long PeakSize;
         public bool Dissolved;
+        /// <summary>For a branch in another settlement (M5): the home faction's id, else -1.</summary>
+        public int ParentGroup = -1;
+        /// <summary>A home faction's branches (group ids), in founding order.</summary>
+        public readonly List<int> Branches = new List<int>();
     }
 
     /// <summary>A remembered leader whose heirs may rise later (Q-D8, lazy heirs). One entry per house, updated when a

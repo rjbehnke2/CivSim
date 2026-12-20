@@ -68,6 +68,15 @@ public static class Program
         Run("Groups: group operations conserve people and statistics", Test_GroupsConserve);
         Run("Groups: movements form, age, lose members and dissolve", Test_LoopFactions);
         Run("Groups: determinism and cross-runtime reference hash", Test_GroupsDeterminism);
+        Run("Map: sites, links and terrain", Test_Map);
+        Run("Splitter: exponential-tilt carve", Test_TakeShifted);
+        Run("Economy: output equivalence (DESIGN 4.9)", Test_OutputEquivalence);
+        Run("Economy: jobs, selection, specialization", Test_Jobs);
+        Run("Links: trade", Test_Trade);
+        Run("Links: migration", Test_Migration);
+        Run("Links: founding and abandonment", Test_FoundingAndAbandonment);
+        Run("Links: riot contagion", Test_Contagion);
+        Run("Loop: economy and links over 200 years", Test_LoopEconomy);
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
         return _failures == 0 ? 0 : 1;
@@ -629,7 +638,8 @@ public static class Program
 
     static void Test_LoopStability()
     {
-        var w = SmallWorld(11, 20);
+        // Founding off: this is about drift in the starting settlements (founding grows the world on purpose).
+        var w = SmallWorld(11, 20, p => p.FoundingRate = 0);
         long pop0 = w.Population;
         Simulator.Run(w, 800);
         double ratio = (double)w.Population / pop0;
@@ -724,7 +734,7 @@ public static class Program
         long early = 0, late = 0; bool prehistoryOk = true, foundersMarked = true;
         for (ulong seed = 1; seed <= 12; seed++)
         {
-            var w = SmallWorld(100 + seed, 20);
+            var w = SmallWorld(100 + seed, 20, p => p.FoundingRate = 0);
             Check(w.Season == 0, "world starts at season 0 after burn-in");
             foreach (var e in w.Chronicle) if (e.Season >= 0 || e.Type == WorldEventType.Promotion) prehistoryOk = false;
             int hist = 0; foreach (var s in w.Settlements) hist += s.History.Count;
@@ -1073,7 +1083,7 @@ public static class Program
                     for (int ci = 1; ci < list.Count; ci++)
                     {
                         var c = list[ci];
-                        if (c.Count < w.Params.MinCohortSize) noTiny = false;
+                        if (c.Key.Group != 0 && c.Count < w.Params.MinCohortSize) noTiny = false;
                         if (!Simulator.IsFaction(w, c)) continue;
                         if (b > w.Params.AdultBandMax) oldBand++;
                         if (World.SeasonOfYear(w.Season) != 0 || b < w.Params.AdultBandMin || b > w.Params.AdultBandMax) continue;
@@ -1083,7 +1093,7 @@ public static class Program
                 }
         }
         Check(mainFirst, "each band's first cohort is always the main cohort");
-        Check(noTiny, "no non-main cohort lingers below the minimum size after a step");
+        Check(noTiny, "no group cohort lingers below the minimum size after a step");
         var F = new List<CohortGroup>(); foreach (var g in w.Groups.Values) if (g.Kind == GroupKind.Faction) F.Add(g);
         Check(F.Count > 3, "movements form (" + F.Count + ")");
         Check(samples > 20 && aggressive > 0.9 * samples, "faction cohorts are more aggressive than their band's main cohort (" + aggressive + "/" + samples + ")");
@@ -1119,6 +1129,245 @@ public static class Program
         var w = World.Create(Create(), p, 11);
         Simulator.Run(w, 400);
         return w;
+    }
+
+    // ---------------- M5: settlements, resources, economy ----------------
+
+    static void Test_Map()
+    {
+        var p = new SimParams();
+        var a = Map.Generate(p, 5, out var ea); var b = Map.Generate(p, 5, out _); var c = Map.Generate(p, 6, out _);
+        Check(a.Count == 75, "sites = settlements x 1.5 (" + a.Count + ")");
+        Check(Map.Connected(a), "every site can reach every other");
+        bool same = true, differs = false, spaced = true, linked = true;
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i].X != b[i].X || a[i].Fertility != b[i].Fertility) same = false;
+            if (a[i].X != c[i].X) differs = true;
+            if (a[i].Links.Count < 1) linked = false;
+            for (int j = 0; j < i; j++) if (Map.Dist(a[i], a[j]) < p.SiteMinDistance - 1e-9) spaced = false;
+        }
+        Check(same && differs, "the map depends only on the seed");
+        Check(spaced && linked, "sites keep their spacing, and every site has a link");
+        int edges = 0; foreach (var s in a) edges += s.Links.Count;
+        Check(edges == 2 * ea.Count, "edges list each link once (" + ea.Count + " links, " + (edges / (double)a.Count).ToString("F1") + " per site)");
+        double lf = 0, lf2 = 0, lm = 0, lm2 = 0;
+        foreach (var s in a) { lf += Math.Log(s.Fertility); lf2 += Math.Log(s.Fertility) * Math.Log(s.Fertility); lm += Math.Log(s.Materials); lm2 += Math.Log(s.Materials) * Math.Log(s.Materials); }
+        double sf = Math.Sqrt(lf2 / a.Count - Math.Pow(lf / a.Count, 2)), sm = Math.Sqrt(lm2 / a.Count - Math.Pow(lm / a.Count, 2));
+        Check(sf > 0.6 * p.FertilitySpread && sf < 1.6 * p.FertilitySpread && sm > 0.6 * p.MaterialsSpread && sm < 1.6 * p.MaterialsSpread,
+            "terrain spread near its parameters (fertility " + sf.ToString("F2") + ", materials " + sm.ToString("F2") + ")");
+        // Neighbours resemble each other (smoothing).
+        double num = 0, den = 0, mean = lm / a.Count;
+        foreach (var s in a) foreach (var l in s.Links) { num += (Math.Log(s.Materials) - mean) * (Math.Log(a[l.To - 1].Materials) - mean); den += Math.Pow(Math.Log(s.Materials) - mean, 2); }
+        Check(num / den > 0.2, "neighbours' materials are correlated (" + (num / den).ToString("F2") + ")");
+
+        var w = SmallWorld(5, 12);
+        int settled = 0; foreach (var s in w.Sites) if (s.SettlementId > 0) settled++;
+        Check(w.Settlements.Count == 12 && settled == 12, "a world starts with its settlements on distinct sites, the rest empty");
+        bool landOk = true; foreach (var s in w.Settlements) if (s.Land != w.Sites[s.SiteId - 1].Land || w.Sites[s.SiteId - 1].SettlementId != s.Id) landOk = false;
+        Check(landOk, "a settlement's land and site agree");
+    }
+
+    static void Test_TakeShifted()
+    {
+        var d = Create();
+        var c = MakeCohort(d, 20_000);
+        var before = Totals(new[] { c }, d.Traits.Length);
+        double craft0 = c.SkillMean(Crafting), craftSd = c.SkillStd(Crafting), cur0 = c.AxisMean(Curiosity);
+        var shift = new double[d.Skills.Length]; shift[Crafting] = 0.5;
+        var slice = Splitter.TakeShifted(c, 2_000, null, shift, new Pcg32(3));
+        var sc = new Cohort(d, c.Key); sc.Absorb(slice);
+        Check(slice.Count == 2_000 && c.Count == 18_000, "exactly k people move");
+        Near(sc.SkillMean(Crafting), craft0 + 0.5 * craftSd, 1e-9, "the slice's crafting mean is 0.5 std higher");
+        Near(sc.SkillStd(Crafting), craftSd, 1e-9, "the slice keeps the cohort's spread");
+        Near(sc.AxisMean(Curiosity), cur0, 1e-9, "untilted axes are an average slice");
+        Check(c.SkillMean(Crafting) < craft0, "the rest is a little less crafty");
+        Check(SameTotals(before, Totals(new[] { c, sc }, d.Traits.Length)), "people, sums and traits are conserved");
+        // A huge shift on a small remainder is pulled back so the rest stays valid.
+        var c2 = MakeCohort(d, 1_000);
+        var big = new double[d.Skills.Length]; big[Crafting] = 5;
+        Splitter.TakeShifted(c2, 900, null, big, new Pcg32(4));
+        Check(c2.Skills[Crafting].Variance >= Splitter.MinRestVariance * SkillStd[Crafting] * SkillStd[Crafting] - 1e-9, "the rest keeps a valid spread");
+    }
+
+    static void Test_OutputEquivalence()
+    {
+        // DESIGN 4.9: a character's output (skill x role) and the cohort's (count x mean skill) agree, so promotion
+        // moves output from the cohort to the character without a jump, and demotion moves it back.
+        var w = SmallWorld(21, 4, p => p.NotableAgitation = 0);
+        var s = w.Settlements[0];
+        foreach (int occ in Economy.Occupations)
+        {
+            var c = s.Find(3, 0, occ);
+            if (c == null || c.Count < 10) { Check(false, Economy.Name(occ) + " cohort exists in band 3"); continue; }
+            double before = Economy.EffectiveLabor(w, s, occ);
+            var ch = w.Promoter.Promote(c, Req(c, 9000 + occ, 1, 1.0, RebelProfile(w.Defs)));
+            ch.Settlement = s.Id;
+            s.Notables.Add(ch);
+            double after = Economy.EffectiveLabor(w, s, occ);
+            Near(after / before, 1, 1e-12, Economy.Name(occ) + ": promotion leaves the occupation's output unchanged");
+            double cohortOnly = Economy.EffectiveLabor(w, s, occ, false);
+            double own = w.Params.LaborShare[3] * (w.Params.ProductivityFloor + w.Params.ProductivityPerSkill * ch.SkillLevels[Economy.PrimarySkill(occ)]);
+            Near(before - cohortOnly, own, 1e-9 * before, Economy.Name(occ) + ": the character contributes exactly what the cohort lost");
+            // Agitation and prison take their time off work.
+            ch.Standing = 0.5; w.Params.NotableAgitation = 0.5;
+            Near(before - Economy.EffectiveLabor(w, s, occ), 0.25 * own, 1e-9 * before, Economy.Name(occ) + ": a leader at standing 0.5 works 75%");
+            ch.Status = CharacterStatus.Imprisoned;
+            Near(Economy.EffectiveLabor(w, s, occ), cohortOnly, 1e-9 * before, Economy.Name(occ) + ": prisoners don't work");
+            ch.Status = CharacterStatus.Active; ch.Standing = 0; w.Params.NotableAgitation = 0;
+            s.Notables.Remove(ch);
+            w.Promoter.Demote(c, ch);
+            Near(Economy.EffectiveLabor(w, s, occ) / before, 1, 1e-12, Economy.Name(occ) + ": demotion restores it");
+        }
+    }
+
+    static void Test_Jobs()
+    {
+        var w = SmallWorld(23, 12);
+        Simulator.Run(w, 400);
+        int crafty = 0, martial = 0, n = 0;
+        foreach (var s in w.Settlements)
+            for (int b = 2; b <= 4; b++)
+            {
+                var f = s.Main(b); var a = s.Find(b, 0, Economy.Artisan); var so = s.Find(b, 0, Economy.Soldier);
+                if (a == null || so == null || a.Count < 30 || so.Count < 30) continue;
+                n++;
+                if (a.SkillMean(Crafting) > f.SkillMean(Crafting)) crafty++;
+                if (so.SkillMean(Combat) > f.SkillMean(Combat)) martial++;
+            }
+        Check(n > 10 && crafty == n && martial == n, "artisans out-craft and soldiers out-fight the farmers of their age (" + crafty + ", " + martial + " of " + n + ")");
+        // Job changes move people between cohorts without creating or losing anyone.
+        var s0 = w.Settlements[0];
+        var before = Totals(s0.AllCohorts, w.Defs.Traits.Length);
+        s0.ArtisanTarget *= 1.5; s0.RaidPressure = 0.3;
+        long[] bands = new long[s0.BandCount]; for (int b = 0; b < s0.BandCount; b++) bands[b] = s0.CountInBand(b);
+        Economy.ShiftOccupations(w, s0, new Pcg32(1));
+        bool bandsKept = true; for (int b = 0; b < s0.BandCount; b++) if (s0.CountInBand(b) != bands[b]) bandsKept = false;
+        Check(bandsKept && SameTotals(before, Totals(s0.AllCohorts, w.Defs.Traits.Length)), "job changes conserve each band's people and statistics");
+        // Specialization: more artisans where materials are rich.
+        var xs = new List<double>(); var ys = new List<double>();
+        foreach (var s in w.Settlements)
+        {
+            if (!s.Alive) continue;
+            double all = 0; foreach (var o in Economy.Occupations) all += Economy.Labor(w, s, o);
+            xs.Add(Math.Log(s.Materials)); ys.Add(Economy.Labor(w, s, Economy.Artisan) / all);
+        }
+        double r = Correlation(xs, ys);
+        Check(r > 0.5, "artisans concentrate where materials are rich (correlation " + r.ToString("F2") + ")");
+    }
+
+    static void Test_Trade()
+    {
+        var w = SmallWorld(25, 12, p => p.TradeLoss = 0);
+        double food = 0, goods = 0; foreach (var s in w.Settlements) { food += s.FoodStores; goods += s.Goods; }
+        // A starving settlement next to full granaries.
+        Settlement hungry = null;
+        foreach (var s in w.Settlements) { foreach (var _ in Links.Neighbours(w, s)) { hungry = s; break; } if (hungry != null) break; }
+        hungry.FoodStores = 0;
+        foreach (var (o, _) in Links.Neighbours(w, hungry)) o.FoodStores = 2 * Simulator.AnnualConsumption(o, w.Params);
+        double f2 = 0, g2 = 0; foreach (var s in w.Settlements) { f2 += s.FoodStores; g2 += s.Goods; }
+        Links.Trade(w);
+        double f3 = 0, g3 = 0; foreach (var s in w.Settlements) { f3 += s.FoodStores; g3 += s.Goods; }
+        Check(hungry.FoodStores > 0, "neighbours send food to a settlement with empty granaries (" + hungry.FoodStores.ToString("N0") + ")");
+        Near(f3 / f2, 1, 1e-12, "without transport losses, trade conserves food");
+        Near(g3 / g2, 1, 1e-12, "and goods");
+        // With losses, totals only fall.
+        w.Params.TradeLoss = 0.05;
+        Links.Trade(w);
+        double f4 = 0, g4 = 0; foreach (var s in w.Settlements) { f4 += s.FoodStores; g4 += s.Goods; }
+        Check(f4 <= f3 + 1e-6 && g4 <= g3 + 1e-6, "with transport losses, totals can only fall");
+    }
+
+    static void Test_Migration()
+    {
+        var w = SmallWorld(27, 12, p => p.MigrationEventMin = 1);
+        Settlement a = null;
+        foreach (var s in w.Settlements) { foreach (var _ in Links.Neighbours(w, s)) { a = s; break; } if (a != null) break; }
+        // A miserable place: hungry, unsafe and angry.
+        a.Prosperity = 0.5; a.Safety = 0.2;
+        foreach (var c in a.AllCohorts) c.Grievance = 0.9;
+        long pop = w.Population, popA = a.Population;
+        double cur = a.Main(2).AxisMean(Curiosity);
+        double food = 0; foreach (var s in w.Settlements) food += s.FoodStores;
+        int start = w.Chronicle.Count;
+        Links.Migrate(w, new Pcg32(9));
+        double food2 = 0; foreach (var s in w.Settlements) food2 += s.FoodStores;
+        Check(w.Population == pop, "migration conserves people");
+        Near(food2 / food, 1, 1e-12, "migrants carry their food");
+        Check(a.Population < popA && a.MigrantsOut > 0, "people leave the miserable settlement (" + (popA - a.Population) + ")");
+        Check(a.Population >= popA * (1 - w.Params.MigrationMax) - 10, "at most MigrationMax a year");
+        Check(a.Main(2).AxisMean(Curiosity) < cur, "the curious leave first");
+        bool ev = false;
+        for (int i = start; i < w.Chronicle.Count; i++) if (w.Chronicle[i].Type == WorldEventType.Migration && w.Chronicle[i].Settlement == a.Id && w.Chronicle[i].OtherParty > 0) ev = true;
+        Check(ev, "a large move enters the chronicle with its destination");
+    }
+
+    static void Test_FoundingAndAbandonment()
+    {
+        var w = SmallWorld(29, 8, p => { p.FoundingRate = 1; p.FoundingProsperity = 99; });
+        long pop = w.Population; int n = w.Settlements.Count;
+        Links.Found(w, new Pcg32(2));
+        Check(w.Settlements.Count > n, "crowded settlements found new ones (" + (w.Settlements.Count - n) + ")");
+        Check(w.Population == pop, "founding conserves people");
+        var s = w.Settlements[n];
+        var parent = w.Settlements[s.FoundedFrom - 1];
+        bool linked = false; foreach (var l in w.Sites[parent.SiteId - 1].Links) if (l.To == s.SiteId) linked = true;
+        Check(linked && w.Sites[s.SiteId - 1].SettlementId == s.Id && s.FoodStores > 0, "the new settlement sits on an empty site linked to its parent, with food");
+        Check(s.Land == w.Sites[s.SiteId - 1].Land && s.Population < 0.15 * parent.Population + 100, "it has the site's land and a small founding party");
+        Simulator.Run(w, 40);
+        Check(s.Population > 0 && !double.IsNaN(s.FoodStores) && !double.IsNaN(s.Goods), "the new settlement runs");
+
+        // Abandonment: everyone (and every notable) moves to a neighbour.
+        var small = w.Settlements[1];
+        foreach (var c in small.AllCohorts) c.Take(Math.Max(0, c.Count - 10), new Pcg32(3));
+        long pop2 = w.Population, smallPop = small.Population;
+        Links.Abandon(w);
+        Check(!small.Alive && small.Population == 0 && w.Sites[small.SiteId - 1].SettlementId == 0, "a settlement below the minimum is abandoned and its site freed (" + smallPop + " people)");
+        Check(w.Population == pop2, "abandonment conserves people");
+        Simulator.Run(w, 8);
+        Check(small.Population == 0, "an abandoned settlement stays empty");
+    }
+
+    static void Test_Contagion()
+    {
+        var w = SmallWorld(31, 12);
+        Settlement a = null;
+        foreach (var s in w.Settlements) { foreach (var _ in Links.Neighbours(w, s)) { a = s; break; } if (a != null) break; }
+        var riot = w.NewEvent(WorldEventType.Riot, a, 0.8);
+        w.RiotsThisSeason.Add(riot);
+        var g0 = new Dictionary<int, double>();
+        foreach (var (o, _) in Links.Neighbours(w, a)) g0[o.Id] = Simulator.AdultGrievance(w, o);
+        Links.Contagion(w);
+        bool up = g0.Count > 0, cited = true;
+        foreach (var (o, _) in Links.Neighbours(w, a)) { if (Simulator.AdultGrievance(w, o) <= g0[o.Id]) up = false; if (!o.Recent.Contains(riot)) cited = false; }
+        Check(up, "a riot raises its neighbours' grievance");
+        Check(cited, "and becomes a citable cause next door");
+    }
+
+    static void Test_LoopEconomy()
+    {
+        var a = SmallWorld(33, 16); var b = SmallWorld(33, 16);
+        int start = a.Chronicle.Count;
+        Simulator.Run(a, 800); Simulator.Run(b, 800);
+        Check(a.StateHash() == b.StateHash(), "same seed, same world, economy and links included");
+        int found = 0; long migr = 0;
+        for (int i = start; i < a.Chronicle.Count; i++) if (a.Chronicle[i].Type == WorldEventType.Founding) found++;
+        foreach (var s in a.Settlements) migr += s.MigrantsIn;
+        Check(found > 0 && migr > 0, "over 200 years settlements are founded (" + found + ") and people migrate (" + migr.ToString("N0") + ")");
+        bool finite = true, jobs = true;
+        foreach (var s in a.Settlements)
+        {
+            if (double.IsNaN(s.FoodStores) || double.IsNaN(s.Goods) || s.Goods < 0 || s.FoodStores < 0) finite = false;
+            if (!s.Alive || s.Population < 2000) continue;
+            double all = 0; foreach (var o in Economy.Occupations) all += Economy.Labor(a, s, o);
+            double art = Economy.Labor(a, s, Economy.Artisan) / all, sol = Economy.Labor(a, s, Economy.Soldier) / all;
+            if (art < 0.005 || art > 0.5 || sol > a.Params.SoldierShareMax + 0.03) jobs = false;
+        }
+        Check(finite, "stores and goods stay finite and non-negative");
+        Check(jobs, "job shares stay in range");
+        double prem = 0; int np = 0;
+        foreach (var s in a.Settlements) if (s.Alive && s.Population > 2000) { prem += Economy.CraftPremium(a, s); np++; }
+        Near(prem / np, 1, 0.35, "artisans and farmers earn about the same on average (equilibrium)");
     }
 
     static void Test_GroupsDeterminism()

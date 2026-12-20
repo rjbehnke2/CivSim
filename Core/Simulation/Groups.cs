@@ -135,6 +135,47 @@ namespace CivSim.Core.Simulation
             if (slice != null) Simulator.GroupCohort(w, s, b, grp.Id).Absorb(slice);
         }
 
+        /// <summary>A movement opens a branch in a linked settlement (M5): BranchShare x FactionShare of its adult bands,
+        /// led by the same leader from home.</summary>
+        public static CohortGroup Branch(World w, Settlement s, CohortGroup parent, Character leader, Pcg32 rng)
+        {
+            var p = w.Params;
+            var grp = new CohortGroup { Id = w.NextGroupId++, Kind = GroupKind.Faction, Settlement = s.Id, LeaderId = leader.Id, FounderId = parent.FounderId, FormedSeason = w.Season, ParentGroup = parent.Id };
+            w.Groups.Add(grp.Id, grp);
+            s.GroupIds.Add(grp.Id);
+            parent.Branches.Add(grp.Id);
+            for (int b = p.AdultBandMin; b <= p.AdultBandMax; b++) AddFollowers(w, s, grp, b, p.BranchShare * p.FactionShare, rng);
+            long n = GroupSize(s, grp.Id);
+            grp.PeakSize = n;
+            var ev = w.NewEvent(WorldEventType.Faction, s, leader.Standing);
+            ev.CharacterId = leader.Id;
+            ev.Detail = "branch of the movement in settlement " + parent.Settlement + ", " + n + " followers";
+            ev.Causes.Add(parent.FormedEvent);
+            grp.FormedEvent = ev.Id;
+            Simulator.Remember(s, ev, p);
+            leader.Biography.Add("Season " + w.Season + ": the movement spread to settlement " + s.Id + " (" + n + " followers, event " + ev.Id + ").");
+            return grp;
+        }
+
+        /// <summary>Dissolve every group of a settlement (before it is abandoned): members return to the main cohorts.</summary>
+        public static void DissolveAll(World w, Settlement s)
+        {
+            foreach (var gid in s.GroupIds)
+            {
+                var grp = w.Groups[gid];
+                for (int b = 0; b < s.BandCount; b++)
+                {
+                    var c = s.Find(b, gid);
+                    if (c == null) continue;
+                    if (c.Count > 0) s.Main(b).Absorb(c.TakeAll());
+                    s.Bands[b].Remove(c);
+                }
+                grp.Dissolved = true;
+                grp.DissolvedSeason = w.Season;
+            }
+            s.GroupIds.Clear();
+        }
+
         /// <summary>A new leader takes over the settlement's most recent leaderless faction, if any.</summary>
         public static CohortGroup TakeOver(World w, Settlement s, Character leader)
         {
@@ -171,6 +212,7 @@ namespace CivSim.Core.Simulation
                 for (int ci = list.Count - 1; ci >= 1; ci--)
                 {
                     var c = list[ci];
+                    if (c.Key.Group == 0) continue; // an occupation's own cohort, not a group
                     var grp = w.Groups[c.Key.Group];
                     bool small = c.Count < p.MinCohortSize;
                     bool close = grp.Kind == GroupKind.Split && c.Count > 0 && list[0].Count > 0 && Distance(c, list[0]) < p.MergeDistance;
@@ -193,13 +235,14 @@ namespace CivSim.Core.Simulation
                 s.GroupIds.RemoveAt(i);
                 var ev = w.NewEvent(grp.Kind == GroupKind.Faction ? WorldEventType.FactionEnd : WorldEventType.Merge, s, 0);
                 ev.Causes.Add(grp.FormedEvent);
-                ev.Detail = grp.Kind == GroupKind.Faction ? "movement of character " + grp.FounderId + " dissolved after " + (w.Season - grp.FormedSeason) / 4 + " years (peak " + grp.PeakSize + ")"
+                string what = grp.ParentGroup >= 0 ? "branch of the movement of character " + grp.FounderId : "movement of character " + grp.FounderId;
+                ev.Detail = grp.Kind == GroupKind.Faction ? what + " dissolved after " + (w.Season - grp.FormedSeason) / 4 + " years (peak " + grp.PeakSize + ")"
                                                           : "split group " + gid + " merged back";
                 if (grp.LeaderId >= 0)
                 {
                     var leader = w.CharacterById(grp.LeaderId);
                     ev.CharacterId = leader.Id;
-                    if (leader.Alive) leader.Biography.Add("Season " + w.Season + ": the movement dissolved (event " + ev.Id + ").");
+                    if (leader.Alive) leader.Biography.Add("Season " + w.Season + ": " + (grp.ParentGroup >= 0 ? "the branch in settlement " + s.Id : "the movement") + " dissolved (event " + ev.Id + ").");
                 }
             }
         }

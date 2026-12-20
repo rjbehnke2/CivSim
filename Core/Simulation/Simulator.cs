@@ -8,15 +8,17 @@ using CivSim.Core.Rng;
 namespace CivSim.Core.Simulation
 {
     /// <summary>
-    /// The M2b seasonal loop (DESIGN 4.8), per settlement:
-    ///   1. environment: climate (each spring), plague, raids
-    ///   2. food: harvest (once a year), consumption, spoilage, famine episodes
+    /// The seasonal loop (DESIGN 4.8), per settlement:
+    ///   1. environment: climate (each spring), plague, raids (defense from militia and soldiers, M5)
+    ///   2. food: harvest and goods (once a year, Economy.Produce), consumption, spoilage, famine episodes
     ///   3. demography: deaths (baseline, hunger, plague, raid), births, aging between bands
     ///   4. needs: safety recovery, cohort grievance from hunger and insecurity
     ///   5. notables (M3): aging, death, standing, release from prison, fading back into the cohort
     ///   6. riots, led by an active leader or a newly promoted one (possibly an heir), and suppression
-    /// Settlements are independent and stepped in list order, each with its own RNG streams per season
-    /// (one for the population, one for notables).
+    ///   7. cohort groups (M4)
+    /// Settlements are stepped in list order, each with its own RNG streams per season (population, notables, groups).
+    /// Then Links.Step (M5): abandonment, trade, riot contagion, and each spring job changes, migration, founding and
+    /// the spread of movements, along the map's links.
     /// </summary>
     public static class Simulator
     {
@@ -41,12 +43,14 @@ namespace CivSim.Core.Simulation
             return c.Key.Group != 0 && w.Groups.TryGetValue(c.Key.Group, out var g) && g.Kind == GroupKind.Faction;
         }
 
-        /// <summary>The cohort of a group in a band, created (empty, sharing the settlement's history) if missing.</summary>
-        public static Cohort GroupCohort(World w, Settlement s, int band, int group)
+        /// <summary>The cohort of a group and occupation in a band, created (empty, sharing the settlement's history) if
+        /// missing. Groups (factions, splits) are farmers; group 0 holds one cohort per occupation, farmers first.</summary>
+        public static Cohort GroupCohort(World w, Settlement s, int band, int group, int occupation = World.Occupation)
         {
-            var c = s.Find(band, group);
+            var c = s.Find(band, group, occupation);
             if (c != null) return c;
-            c = new Cohort(w.Defs, s.Main(band).Key.WithGroup(group), s.History);
+            var k = s.Main(band).Key;
+            c = new Cohort(w.Defs, new CohortKey(k.Settlement, band, occupation, k.Culture, k.Faith, group), s.History);
             s.Bands[band].Add(c);
             return c;
         }
@@ -59,6 +63,7 @@ namespace CivSim.Core.Simulation
                 var rng = new Pcg32(SeedMix.Of(w.Seed, (ulong)s.Id, (ulong)(uint)w.Season, StreamTag));
                 StepSettlement(w, s, rng);
             }
+            Links.Step(w);
             w.Season++;
         }
 
@@ -147,30 +152,26 @@ namespace CivSim.Core.Simulation
             }
 
             WorldEvent raid = null;
-            double storesPerCapita = s.FoodStores / pop;
+            double storesPerCapita = s.FoodStores / pop + p.GoodsLure * Economy.GoodsPerCapita(s);
             double raidChance = s.RaidRate * (p.RaidLureFloor + Math.Min(storesPerCapita, p.RaidLureCap));
             if (uRaid < raidChance)
             {
-                double defense = Math.Min(p.RaidDefenseMax, p.RaidDefensePerSkill * MeanSkill(s, DefaultDefs.Combat, p.LaborShare));
+                double defense = Economy.Defense(w, s, MeanSkill(s, DefaultDefs.Combat, p.LaborShare));
                 double sev = (0.1 + 0.9 * raidSevDraw) * (1 - defense);
                 raid = w.NewEvent(WorldEventType.Raid, s, sev);
                 raid.OtherParty = raider;
                 Remember(s, raid, p);
                 s.History.Record(new CohortEvent { Id = raid.Id, Type = DefaultDefs.Raid, Season = season, Severity = sev, OtherParty = raider });
                 s.FoodStores *= 1 - p.RaidLoot * sev;
+                s.Goods *= 1 - p.RaidLoot * sev;
                 s.Safety *= 1 - p.RaidSafetyHit * sev;
+                s.RaidsThisYear += sev;
             }
 
             // ---- 2. Food ----
             if (World.SeasonOfYear(season) == p.HarvestSeason)
             {
-                double labor = 0;
-                for (int b = 0; b < nB; b++) labor += s.CountInBand(b) * p.LaborShare[b];
-                double prod = p.BaseProductivity * (p.ProductivityFloor + p.ProductivityPerSkill * MeanSkill(s, DefaultDefs.Farming, p.LaborShare));
-                double vol = s.ClimateVolatility;
-                double climate = Math.Exp(vol * s.Climate - 0.5 * vol * vol);
-                double harvest = s.Land * (1 - Math.Exp(-labor * Math.Max(0, prod) / s.Land)) * climate;
-                s.FoodStores += harvest;
+                double harvest = Economy.Produce(w, s);
                 double ratio = harvest / Math.Max(1e-9, AnnualConsumption(s, p));
                 s.Prosperity += p.ProsperitySmoothing * (ratio - s.Prosperity);
             }
@@ -251,7 +252,8 @@ namespace CivSim.Core.Simulation
                     if (k <= 0) continue;
                     var slice = c.Take(k, rng);
                     for (int sk = 0; sk < slice.Skills.Length; sk++) slice.Skills[sk].Shift(p.SkillGrowth[b + 1][sk], p.SkillGrowthVar[b + 1][sk]);
-                    GroupCohort(w, s, b + 1, c.Key.Group).Absorb(slice);
+                    if (c.Key.Occupation != Economy.Farmer) slice.Skills[Economy.PrimarySkill(c.Key.Occupation)].Shift(p.OccupationSkillBonus[b + 1], 0);
+                    GroupCohort(w, s, b + 1, c.Key.Group, c.Key.Occupation).Absorb(slice);
                 }
             }
 
@@ -303,7 +305,8 @@ namespace CivSim.Core.Simulation
             foreach (var e in s.Recent)
             {
                 bool kind = e.Type == WorldEventType.Famine || e.Type == WorldEventType.Plague || e.Type == WorldEventType.Raid
-                         || e.Type == WorldEventType.Suppression;
+                         || e.Type == WorldEventType.Suppression || (e.Type == WorldEventType.Riot && e.Settlement != s.Id)
+                         || (e.Type == WorldEventType.Faction && e.Settlement == s.Id && e.Detail != null && e.Detail.StartsWith("branch"));
                 if (!kind) continue;
                 bool recent = e.IsOpen || season - e.EndSeason <= p.RiotCauseWindow;
                 if (recent) { if (!riot.Causes.Contains(e.Id)) riot.Causes.Add(e.Id); }
@@ -316,6 +319,7 @@ namespace CivSim.Core.Simulation
                 for (int i = s.Recent.Count - 1; i >= 0; i--)
                     if (s.Recent[i].Type == WorldEventType.Riot && s.Recent[i].CharacterId == lead.Id) { riot.Causes.Add(s.Recent[i].Id); break; }
             Remember(s, riot, p);
+            w.RiotsThisSeason.Add(riot);
             s.LastRiotSeason = season;
             double uHeir = crng.NextDouble(), uHouse = crng.NextDouble();
 
@@ -495,7 +499,7 @@ namespace CivSim.Core.Simulation
         /// <summary>Demotion (Q-D2): a faded leader rejoins their current age band with their current values (Q-D1).</summary>
         private static void Return(World w, Settlement s, Character ch)
         {
-            w.Promoter.Demote(s.Main(Band(ch, s.BandCount)), ch);
+            w.Promoter.Demote(GroupCohort(w, s, Band(ch, s.BandCount), 0, ch.CohortOrigin.Occupation), ch);
             ch.Status = CharacterStatus.Returned;
             ch.EndSeason = w.Season;
             var ev = w.NewEvent(WorldEventType.Return, s, 0);
@@ -512,7 +516,11 @@ namespace CivSim.Core.Simulation
             s.Notables.Remove(ch);
             w.LivingNotables--;
             var faction = Groups.LeadersFaction(w, ch);
-            if (faction != null) faction.LeaderId = -1; // the movement is leaderless; a later leader may take it over
+            if (faction != null)
+            {
+                faction.LeaderId = -1; // the movement is leaderless; a later leader may take it over
+                foreach (var bid in faction.Branches) if (w.Groups[bid].LeaderId == ch.Id) w.Groups[bid].LeaderId = -1;
+            }
             int id = ch.HouseId >= 0 ? ch.HouseId : ch.Id;
             ch.HouseId = id;
             var house = s.Houses.Find(x => x.Id == id);
@@ -574,7 +582,7 @@ namespace CivSim.Core.Simulation
             return false;
         }
 
-        private static void Remember(Settlement s, WorldEvent e, SimParams p)
+        internal static void Remember(Settlement s, WorldEvent e, SimParams p)
         {
             s.Recent.Add(e);
             s.Recent.RemoveAll(x => !x.IsOpen && e.Season - x.EndSeason > Math.Max(p.RiotCauseWindow, p.RiotMemoryWindow)

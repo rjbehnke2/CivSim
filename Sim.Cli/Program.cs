@@ -177,7 +177,14 @@ public static class Program
     static void Totals(List<YearStats> rows, World w)
     {
         int years = rows.Count;
-        double per = 100.0 / Math.Max(1, years) / Math.Max(1, w.Settlements.Count);
+        // Settlements founded during the run count from their founding (approximately: half the run on average).
+        double settlementYears = 0;
+        foreach (var s in w.Settlements)
+        {
+            int from = Math.Max(0, s.FoundedSeason) / 4, to = s.Alive ? years : s.AbandonedSeason / 4;
+            settlementYears += Math.Max(0, to - from);
+        }
+        double per = 100.0 / Math.Max(1, settlementYears);
         Console.WriteLine("Per settlement per century: famines " + (rows.Sum(r => r.Famines) * per).ToString("F2")
             + ", plagues " + (rows.Sum(r => r.Plagues) * per).ToString("F2")
             + ", raids " + (rows.Sum(r => r.Raids) * per).ToString("F2")
@@ -195,7 +202,15 @@ public static class Program
         Console.WriteLine("Movements: " + factions.Count + " founded (" + factions.Count(f => !f.Dissolved) + " still active), "
             + w.Characters.Count(c => c.Biography.Any(l => l.Contains("took up the movement"))) + " taken over by a new leader; peak size median "
             + (factions.Count > 0 ? factions.Select(f => f.PeakSize).OrderBy(x => x).ElementAt(factions.Count / 2).ToString("N0") : "-")
-            + "; statistical splits: " + w.Groups.Values.Count(gr => gr.Kind == GroupKind.Split));
+            + "; branches in neighbours: " + factions.Count(f => f.ParentGroup >= 0) + "; statistical splits: " + w.Groups.Values.Count(gr => gr.Kind == GroupKind.Split));
+        var alive = w.Settlements.Where(s => s.Alive && s.Population > 0).ToList();
+        double farm = 0, art = 0, sol = 0, goods = 0;
+        foreach (var s in alive) { farm += Economy.Labor(w, s, Economy.Farmer); art += Economy.Labor(w, s, Economy.Artisan); sol += Economy.Labor(w, s, Economy.Soldier); goods += s.Goods; }
+        double work = Math.Max(1e-9, farm + art + sol);
+        Console.WriteLine("Settlements: " + alive.Count + " standing (" + w.Chronicle.Count(e => e.Type == WorldEventType.Founding && e.Season >= 0) + " founded, "
+            + w.Chronicle.Count(e => e.Type == WorldEventType.Abandonment && e.Season >= 0) + " abandoned); jobs: farmers " + (farm / work).ToString("P0")
+            + ", artisans " + (art / work).ToString("P0") + ", soldiers " + (sol / work).ToString("P0") + "; goods per person " + (goods / Math.Max(1, w.Population)).ToString("F2"));
+        Console.WriteLine("Migration: " + w.Settlements.Sum(s => s.MigrantsIn).ToString("N0") + " people moved (" + w.Chronicle.Count(e => e.Type == WorldEventType.Migration && e.Season >= 0) + " chronicled moves)");
     }
 
     static int Batch(Dictionary<string, string> o)

@@ -21,6 +21,11 @@ namespace CivSim.Core.Simulation
         public readonly List<Settlement> Settlements = new List<Settlement>();
         public readonly List<Character> Characters = new List<Character>();
         public readonly List<WorldEvent> Chronicle = new List<WorldEvent>();
+        /// <summary>The map (M5): sites by id (Sites[id - 1]) and every link once.</summary>
+        public List<Site> Sites = new List<Site>();
+        public List<Edge> Edges = new List<Edge>();
+        /// <summary>Riots this season, for contagion to neighbours (cleared by Links.Step).</summary>
+        public readonly List<WorldEvent> RiotsThisSeason = new List<WorldEvent>();
 
         /// <summary>World-wide AR(1) climate state (standard units), updated each spring.</summary>
         public double GlobalClimate;
@@ -104,42 +109,60 @@ namespace CivSim.Core.Simulation
                 }
             }
 
-            for (int si = 0; si < p.Settlements; si++)
+            w.Sites = Map.Generate(p, seed, out var edges);
+            w.Edges = edges;
+            var initial = Map.InitialSites(w.Sites, p, seed);
+            for (int si = 0; si < initial.Count; si++)
             {
                 var rng = new Pcg32(SeedMix.Of(seed, 0x6E6E, (ulong)si));
-                double size = p.PopulationPerSettlement * (1 + p.SizeSpread * (2 * rng.NextDouble() - 1));
-                var s = new Settlement
-                {
-                    Id = si + 1,
-                    Prosperity = p.InitialProsperity,
-                    ClimateVolatility = p.ClimateVolatilityMin + (p.ClimateVolatilityMax - p.ClimateVolatilityMin) * rng.NextDouble(),
-                    ClimateState = rng.NextGaussian(),
-                    RaidRate = p.RaidRate * (1 + p.RaidRateSpread * (2 * rng.NextDouble() - 1)),
-                    History = new CohortHistory(p.HistoryCapacity),
-                    Bands = new List<Cohort>[nB],
-                };
+                var s = w.AddSettlement(initial[si], rng);
+                double size = initial[si].Land / p.LandPerPerson;
                 var axisMean = new double[nA];
                 for (int i = 0; i < nA; i++) axisMean[i] = p.CultureSpread * rng.NextGaussian();
-
                 for (int b = 0; b < nB; b++)
                 {
                     long count = (long)Math.Round(size * share[b] / total);
-                    var c = new Cohort(defs, new CohortKey(s.Id, b, Occupation, Culture, Faith), s.History);
+                    var c = s.Main(b);
                     for (int i = 0; i < nA; i++) c.Axes[i] = RunningStats.FromMoments(count, axisMean[i], p.InitialAxisStd[i]);
                     for (int k = 0; k < nS; k++) c.Skills[k] = RunningStats.FromMoments(count, skillMean[b][k], Math.Sqrt(skillVar[b][k]));
                     for (int t = 0; t < c.TraitCounts.Length; t++) c.TraitCounts[t] = (long)Math.Round(p.InitialTraitFreq[t] * count);
-                    s.Bands[b] = new List<Cohort> { c };
                 }
-                s.Land = s.Population * p.LandPerPerson;
-                s.Climate = Simulator.MixClimate(w.GlobalClimate, s.ClimateState, p);
+                s.Prosperity = p.InitialProsperity;
+                Economy.SetupOccupations(w, s, rng);
                 s.FoodStores = p.InitialStoresYears * Simulator.AnnualConsumption(s, p);
-                w.Settlements.Add(s);
             }
 
             // Prehistory: run the loop from -BurnInYears to year 0.
             w.Season = -4 * Math.Max(0, p.BurnInYears);
             Simulator.Run(w, -w.Season);
             return w;
+        }
+
+        /// <summary>A new, empty settlement on a site (World.Create, founding): one empty main cohort per band, the site's
+        /// land, materials and climate volatility, and a local climate state and raid rate from the given RNG.</summary>
+        public Settlement AddSettlement(Site site, Pcg32 rng)
+        {
+            var p = Params;
+            int nB = p.AgeBandCount;
+            var s = new Settlement
+            {
+                Id = Settlements.Count + 1,
+                SiteId = site.Id,
+                Land = site.Land,
+                Materials = site.Materials,
+                Prosperity = p.InitialProsperity,
+                ArtisanTarget = p.InitialOccupationShare[1],
+                ClimateVolatility = site.ClimateVolatility,
+                ClimateState = rng.NextGaussian(),
+                RaidRate = p.RaidRate * (1 + p.RaidRateSpread * (2 * rng.NextDouble() - 1)),
+                History = new CohortHistory(p.HistoryCapacity),
+                Bands = new List<Cohort>[nB],
+            };
+            for (int b = 0; b < nB; b++) s.Bands[b] = new List<Cohort> { new Cohort(Defs, new CohortKey(s.Id, b, Occupation, Culture, Faith), s.History) };
+            s.Climate = Simulator.MixClimate(GlobalClimate, s.ClimateState, p);
+            site.SettlementId = s.Id;
+            Settlements.Add(s);
+            return s;
         }
 
         /// <summary>FNV-1a over the full simulation state. Equal hashes = identical worlds (for determinism checks).</summary>
@@ -150,11 +173,12 @@ namespace CivSim.Core.Simulation
             foreach (var s in Settlements)
             {
                 h = Mix(h, Bits(s.FoodStores)); h = Mix(h, Bits(s.Safety)); h = Mix(h, Bits(s.ClimateState));
+                h = Mix(h, Bits(s.Goods)); h = Mix(h, Bits(s.ArtisanTarget)); h = Mix(h, (ulong)s.SiteId); h = Mix(h, s.Abandoned ? 1UL : 0UL);
                 h = Mix(h, (ulong)s.History.Count); h = Mix(h, Bits(s.Climate)); h = Mix(h, (ulong)s.PendingOutbreaks.Count);
                 foreach (var c in s.AllCohorts)
                 {
                     h = Mix(h, (ulong)c.Count); h = Mix(h, Bits(c.Grievance));
-                    if (c.Key.Group != 0) { h = Mix(h, (ulong)c.Key.Group); h = Mix(h, (ulong)c.Key.AgeBand); }
+                    if (c.Key.Group != 0 || c.Key.Occupation != Occupation) { h = Mix(h, (ulong)c.Key.Group); h = Mix(h, (ulong)c.Key.AgeBand); h = Mix(h, (ulong)c.Key.Occupation); }
                     foreach (var a in c.Axes) { h = Mix(h, Bits(a.Sum)); h = Mix(h, Bits(a.SumSq)); }
                     foreach (var k in c.Skills) { h = Mix(h, Bits(k.Sum)); h = Mix(h, Bits(k.SumSq)); }
                     foreach (var t in c.TraitCounts) h = Mix(h, (ulong)t);
