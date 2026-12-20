@@ -17,10 +17,11 @@ namespace CivSim.Core.Simulation
     /// </summary>
     public static class Simulator
     {
-        private const ulong StreamTag = 0x5EA5;
+        private const ulong StreamTag = 0x5EA5, WorldStreamTag = 0xC11A;
 
         public static void Step(World w)
         {
+            StepWorld(w);
             foreach (var s in w.Settlements)
             {
                 var rng = new Pcg32(SeedMix.Of(w.Seed, (ulong)s.Id, (ulong)(uint)w.Season, StreamTag));
@@ -32,6 +33,34 @@ namespace CivSim.Core.Simulation
         public static void Run(World w, int seasons)
         {
             for (int i = 0; i < seasons; i++) Step(w);
+        }
+
+        /// <summary>World-level environment: the shared climate (each spring) and pandemics. Own RNG stream per season.</summary>
+        private static void StepWorld(World w)
+        {
+            var p = w.Params;
+            var rng = new Pcg32(SeedMix.Of(w.Seed, (ulong)(uint)w.Season, WorldStreamTag));
+            if (World.SeasonOfYear(w.Season) == 0)
+            {
+                double rho = p.ClimatePersistence;
+                w.GlobalClimate = rho * w.GlobalClimate + Math.Sqrt(1 - rho * rho) * rng.NextGaussian();
+            }
+            double u = rng.NextDouble(), sevDraw = rng.NextDouble();
+            if (u >= p.PandemicRate) return;
+            var pandemic = w.NewEvent(WorldEventType.Pandemic, null, p.PandemicSeverityMin + (1 - p.PandemicSeverityMin) * sevDraw);
+            foreach (var s in w.Settlements)
+            {
+                double reach = rng.NextDouble(), local = rng.NextDouble();
+                int delay = rng.NextInt(Math.Max(1, p.PandemicSpreadSeasons));
+                if (reach >= p.PandemicReach) continue;
+                s.PendingOutbreaks.Add(new PendingOutbreak { Season = w.Season + delay, Severity = pandemic.Severity * (0.5 + 0.5 * local), Cause = pandemic.Id });
+            }
+        }
+
+        /// <summary>The climate a settlement's harvest sees: shared and local states mixed so the variance stays 1.</summary>
+        public static double MixClimate(double global, double local, SimParams p)
+        {
+            return Math.Sqrt(p.ClimateShared) * global + Math.Sqrt(1 - p.ClimateShared) * local;
         }
 
         public static double AnnualConsumption(Settlement s, SimParams p)
@@ -55,6 +84,7 @@ namespace CivSim.Core.Simulation
             {
                 double rho = p.ClimatePersistence;
                 s.ClimateState = rho * s.ClimateState + Math.Sqrt(1 - rho * rho) * rng.NextGaussian();
+                s.Climate = MixClimate(w.GlobalClimate, s.ClimateState, p);
             }
 
             // Fixed draw order below (plague roll, plague severity, raid roll, raid severity, raider band), so the
@@ -63,10 +93,23 @@ namespace CivSim.Core.Simulation
             double uRaid = rng.NextDouble(), raidSevDraw = rng.NextDouble();
             int raider = p.RaiderPartyBase + rng.NextInt(Math.Max(1, p.RaiderBands));
 
+            // A pandemic arriving this season takes the place of a local outbreak.
             WorldEvent plague = null;
-            if (uPlague < p.PlagueRate)
+            int due = s.PendingOutbreaks.FindIndex(o => o.Season <= season);
+            if (due >= 0)
             {
-                plague = w.NewEvent(WorldEventType.Plague, s, 0.2 + 0.8 * plagueSevDraw);
+                var o = s.PendingOutbreaks[due];
+                s.PendingOutbreaks.RemoveAt(due);
+                plague = w.NewEvent(WorldEventType.Plague, s, o.Severity);
+                plague.Causes.Add(o.Cause);
+            }
+            else if (uPlague < p.PlagueRate)
+            {
+                // Heavy tail: Pareto severity, capped at 1.
+                plague = w.NewEvent(WorldEventType.Plague, s, Math.Min(1.0, p.PlagueSeverityMin * Math.Pow(1 - plagueSevDraw, -1.0 / p.PlagueTailIndex)));
+            }
+            if (plague != null)
+            {
                 Remember(s, plague, p);
                 s.History.Record(new CohortEvent { Id = plague.Id, Type = DefaultDefs.Plague, Season = season, Severity = plague.Severity, OtherParty = -1 });
             }
@@ -93,7 +136,7 @@ namespace CivSim.Core.Simulation
                 for (int b = 0; b < nB; b++) labor += s.Cohorts[b].Count * p.LaborShare[b];
                 double prod = p.BaseProductivity * (p.ProductivityFloor + p.ProductivityPerSkill * MeanSkill(s, DefaultDefs.Farming, p.LaborShare));
                 double vol = s.ClimateVolatility;
-                double climate = Math.Exp(vol * s.ClimateState - 0.5 * vol * vol);
+                double climate = Math.Exp(vol * s.Climate - 0.5 * vol * vol);
                 double harvest = s.Land * (1 - Math.Exp(-labor * Math.Max(0, prod) / s.Land)) * climate;
                 s.FoodStores += harvest;
                 double ratio = harvest / Math.Max(1e-9, AnnualConsumption(s, p));

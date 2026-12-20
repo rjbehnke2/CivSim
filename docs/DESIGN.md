@@ -37,7 +37,7 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | Player levers (environment variables) | Not designed | Needs a design pass |
 | Unity project | **Created; Core compiles and runs in Unity** | M1.5. Unity 6000.7.1f1, URP 3D template, editor smoke test only |
 | Unity viewer / UI | Not started | Core is built to be engine-independent first |
-| Headless batch runner (`Sim.Cli`) | **Implemented** | M2b: `run`, `batch` (distributions across seeds), `people` (biographies with causal chains) |
+| Headless batch runner (`Sim.Cli`) | **Implemented** | M2b: `run`, `batch` (distributions across seeds), `people` (biographies with causal chains); `analyze` (balance report, section 6.8) |
 
 ---
 
@@ -67,6 +67,10 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D20 | A settlement's cohorts **share one event history** (256 events) | The formative window is age-based, so each person only sees events from their own youth; aging needs no history copying |
 | D21 | **Preventive check** on fertility (falls as the smoothed harvest-to-need ratio drops from 1.35 to 1.0) | Without it population sits at the food limit and every bad harvest is a famine (first run: 23 famines per settlement per century) |
 | D22 | Worlds start at equilibrium plus a **60-year burn-in** ("prehistory") before year 0 | Without it the first ~15-45 years were a transient (seed 42: 49 famines in years 0-14 vs ~14 afterwards). The burn-in also gives the founding generation a real formative history. Prehistory events stay in the chronicle with negative seasons; nobody is promoted before year 0 |
+| D23 | **Half of climate variance is world-wide** (one shared AR(1) state mixed with each settlement's own) | With independent weather, 50 settlements averaged out and every world ended at 0.97-1.03× its start. Shared bad years give worlds good and bad eras: 48% of famines now fall in years when ≥10% of settlements starve together |
+| D24 | **Heavy-tailed plague** (Pareto severity, index 1.6, capped at 1) plus rare **pandemics** (world event, ~1 per 240 years per world, reaching ~75% of settlements within a year) | Before, the worst plague in 9,000 world-years killed 17% of one settlement. History has rare catastrophes; now a pandemic kills ~21% of a world (max ~34%) and local outbreaks reach 50%+ at p99. Outbreaks cite the pandemic as their cause |
+| D25 | **Pre-modern demography**: life expectancy at birth ~31, about 54% reach age 10, crude birth and death rates ~35 per 1,000; preventive check retuned to 1.0-1.45 (floor 0.2) to keep famine rates where they were | The first pass (life expectancy 44, rates ~25) looked like a well-off early-modern village. Rough reference ranges for agrarian societies: life expectancy 25-35, rates 35-45 |
+| D26 | **Rebel selection temperature 1.2** (was 0.6) | At 0.6, 91% of rebel leaders were Defiant and 98% more aggressive than their cohort, against guardrail 4.10. Now 54% Defiant, 10% less aggressive than their cohort, median aggression z 1.3 |
 
 ---
 
@@ -183,17 +187,17 @@ Full design, with what M2b covers in **bold**:
 What `Simulator.Step` does per settlement each season (all tunables in `SimParams`):
 
 - **World:** N settlements (default 50, mean 20,000 people, size ±30%), each with one cohort per 10-year age band (10 bands, last one open), one occupation (farmers), culture and faith. Per settlement: climate volatility, raid exposure, and a small personality offset so temperaments differ. Land is proportional to starting size (1.3 food-years per person, about the equilibrium). Starting age pyramid comes from baseline survival, and starting skills per band from the same growth table aging uses. Stores (1.5 years) and prosperity (1.25) start at their steady-state values. Then **60 years of prehistory** run before year 0 (D22).
-- **Climate:** a yearly AR(1) state (persistence 0.4), so droughts can run for years. The harvest is multiplied by `exp(vol·state − vol²/2)`.
+- **Climate:** a yearly AR(1) state (persistence 0.4), so droughts can run for years. Each settlement's climate mixes a world-wide state and its own, `√0.5·global + √0.5·local` (D23), so bad years are often shared. The harvest is multiplied by `exp(vol·climate − vol²/2)`.
 - **Food:** one harvest a year (autumn) = land × (1 − e^(−labor·productivity/land)) × climate. Labor is weighted by age band, and productivity rises with workers' mean farming skill. Each season everyone eats (children and elders less), and stores spoil 4% per season. Food satisfaction = share of need met.
 - **Famine:** an episode opens when satisfaction < 0.8 and closes when it is back ≥ 0.95. Severity = peak shortfall. The closed famine enters the cohort history (dated to its end season), so the survivors' formative history includes it.
-- **Plague:** random (0.3% per season per settlement), severity 0.2-1, extra deaths weighted toward the young and old. Enters history.
+- **Plague:** local outbreaks at 0.3% per season per settlement with heavy-tailed severity (Pareto from 0.1, index 1.6, capped at 1: median ~0.15, ~8% at 0.5 or more). Extra deaths = 0.5 × severity × band vulnerability, weighted toward the young and old. **Pandemics** (D24): a 0.1% chance per season for the whole world (a `Pandemic` chronicle entry, settlement 0) with severity 0.4-1. Each settlement is reached with probability 0.75 within 4 seasons, at 50-100% of the pandemic's severity, and each outbreak cites the pandemic. Enters history.
 - **Raids (safety need):** chance per season grows with stored food per head (granaries attract raiders). Severity is reduced by defense, which rises with fighters' mean combat skill. Raids kill working-age people, loot stores and knock safety down (it recovers 5% of the gap per season). The raider band (one of 20) is the event's other party. Enters history as the `raid` formative kind.
 - **Deaths:** baseline mortality by band plus hunger, plague and raid terms. Deaths above baseline are attributed to their event in the chronicle. People are removed as cohort-average members (`Cohort.Take`), which keeps the cohort's mean and variance.
-- **Births:** by band fertility × food satisfaction² × the preventive check (D21). Newborns take the parent bands' pooled personality distribution and trait frequencies, plus childhood skills.
+- **Births:** by band fertility × food satisfaction² × the preventive check (D21; range 1.0-1.45, floor 0.2 since D25). Baseline mortality and fertility are pre-modern (D25). Newborns take the parent bands' pooled personality distribution and trait frequencies, plus childhood skills.
 - **Aging:** 1/40 of each band moves up each season. Movers learn (or decline) skills per the growth table: their mean shifts and individual differences add variance.
 - **Grievance:** per cohort, 0-1. It rises with hunger and insecurity (weighted by age, highest for young adults) and decays 8% per season.
-- **Riots:** when adult grievance passes 0.45, a per-season chance that rises with grievance and with the settlement's aggression-minus-patience temperament (8-season cooldown). A riot lists the settlement's recent famines, plagues and raids as its causes, vents 40% of grievance, and promotes a **rebel leader** from an adult cohort weighted by count × grievance (rebel profile, temperature 0.6, now with a leadership weight). The Promotion chronicle entry cites the riot. A riot past the notable budget promotes no one.
-- **Determinism:** one RNG stream per settlement per season (`hash(seed, settlement, season)`), with a fixed draw order; `World.StateHash()` hashes the full state.
+- **Riots:** when adult grievance passes 0.45, a per-season chance that rises with grievance and with the settlement's aggression-minus-patience temperament (8-season cooldown). A riot lists the settlement's recent famines, plagues and raids as its causes, vents 40% of grievance, and promotes a **rebel leader** from an adult cohort weighted by count × grievance (rebel profile, temperature 1.2 since D26, with a leadership weight). The Promotion chronicle entry cites the riot. A riot past the notable budget promotes no one.
+- **Determinism:** one RNG stream per settlement per season (`hash(seed, settlement, season)`) and one world stream per season (shared climate, pandemics), each with a fixed draw order; `World.StateHash()` hashes the full state.
 
 ### 4.9 Contribution model
 
@@ -219,7 +223,7 @@ CivSim/
     Directory.Build.props              (build output to bin~/ obj~/ so Unity ignores it)
   Core.Tests/       dependency-free console test runner
   Core/Simulation/  World, Settlement, SimParams, Simulator (seasonal loop), WorldEvent (chronicle)
-  Sim.Cli/          headless runner (net10.0): civsim run | batch | people
+  Sim.Cli/          headless runner (net10.0): civsim run | batch | people | analyze
   UnityProject/     Unity 6000.7.1f1 project (URP); references ../Core as a local package
     Assets/CivSim/Editor/   CivSim.Editor asmdef + CoreSmokeTest (menu CivSim > Run Core Smoke Test)
 ```
@@ -342,14 +346,70 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - **Reference hash:** `SimParams { Settlements = 8, PopulationPerSettlement = 10_000 }`, seed 7, 400 seasons after year 0 → `8cdedf23eaf658f5` (was `decab807a5478e9f` before the burn-in), identical under Unity's Mono and .NET 10. The Unity smoke test asserts it.
 - Tests: 272 checks after the burn-in fix (a new test checks that the early famine rate matches the steady state, prehistory has negative seasons and no promotions, and founders start with history).
 - Fixed while testing: the starting age pyramid broke with zero mortality (division by ~0).
+- The baseline and hash above are superseded by the balance pass (6.8).
 - **Limitations:**
-  - Aggregates are very stable across seeds, because 50 independent settlements average out. Drama will need interaction (M5 graph, polities).
+  - Aggregates were very stable across seeds, because 50 independent settlements average out (partly addressed in 6.8 by shared climate and pandemics). Lasting divergence needs interaction (M5 graph, polities).
   - Personality can't drift across generations (newborns copy the parents' distribution).
   - Characters don't act, age or die.
   - Famines are dated to their end season in cohort history.
   - Raiders are exogenous.
   - Every number is a placeholder to tune.
 
+
+### 6.8 Balance pass: realistic vs. random (complete)
+
+- New: `civsim analyze` (`Sim.Cli/Analyze.cs`) runs many worlds and reports:
+  - demography
+  - event rates and tolls
+  - structure (does climate predict famine, do riots cite causes)
+  - variety between settlements and between worlds
+  - recovery from shocks
+  - leader temperaments
+
+  Defaults: 30 seeds × 50 settlements × 300 years, ~15 s.
+- Changes (D23-D26): shared climate, heavy-tailed plague and pandemics, pre-modern demography, rebel temperature 1.2. Code: `WorldEventType.Pandemic` (settlement 0 = the world), `Settlement.Climate` (mixed) and `PendingOutbreaks`, `World.GlobalClimate`.
+- **Before / after** (`civsim analyze`, seeds 1-30):
+
+  | metric | before | after |
+  |---|---|---|
+  | life expectancy at birth (baseline) | 43.6 | 30.8 |
+  | reach age 10 | 70% | 54% |
+  | crude birth / death rate per 1,000 | 25 / 25 | 35 / 35 |
+  | famines / plagues / riots per settlement per century | 1.82 / 1.19 / 0.60 | 1.77 / 1.50 / 0.60 |
+  | worst plague toll in a settlement (p99 / max) | 17% / 17% | 54% / 56% |
+  | pandemics | none | 1 per ~240 years per world; median 21% of the world dies (max 34%) |
+  | famines in shared bad years (≥10% of settlements) | 1% | 48% |
+  | world population at year 300 / year 0 (p10-p90) | 0.97-1.01 | 0.87-1.15 |
+  | each world's lowest point vs year 0 (median) | 0.96 | 0.82 |
+  | famine within 12 months of a very bad harvest | 15.6% | 14.4% |
+  | riots citing a cause | 95% | 95% |
+  | famine dispersion between settlements (1 = pure luck) | 3.1 | 3.8 |
+  | rebel leaders Defiant / less aggressive than cohort | 91% / 2% | 54% / 10% |
+
+- **Batch baseline** (`civsim batch --seeds 100 --years 300`), p10 / p50 / p90:
+
+  | metric | p10 | p50 | p90 |
+  |---|---|---|---|
+  | final population / initial | 0.86 | 1.00 | 1.13 |
+  | famines / settlement / century | 1.35 | 1.80 | 2.19 |
+  | plagues / settlement / century | 1.13 | 1.47 | 1.93 |
+  | raids / settlement / century | 7.1 | 7.6 | 8.0 |
+  | riots / settlement / century | 0.45 | 0.60 | 0.75 |
+  | famine deaths over 300 years / initial pop | 20% | 28% | 36% |
+  | notable characters | 67 | 90 | 112 |
+  | with a formative backstory | 55% | 59% | 67% |
+  | settlements collapsed | 0 | 0 | 0 |
+- **Reference hash:** same setup as 6.7 → `004e2775f649bedd` (was `8cdedf23eaf658f5`), identical under Unity's Mono and .NET 10. The Unity smoke test asserts it. The M1 and M2a hashes are unchanged.
+- **Tests:** 285 checks (13 new).
+  - Two settlements' climates correlate at the shared share (0.5, and 0 when sharing is off), and the mixed climate keeps unit variance.
+  - A forced pandemic is a world event, reaches ~75% of 40 settlements within the spread window, is cited by every outbreak, and kills over 5% of the world.
+  - Local plague severity has the Pareto median (0.154) and tail share (~7.6% at 0.5 or more).
+- Note: `unity run UnityProject` resolved a same-named scratch project, so pass the absolute project path.
+- **Still open:**
+  - Raids stay mild (max toll 1.5%). Devastating sacks belong with conflict and polities.
+  - Pandemics rarely cause riots (plague is cited by 2% of riots). Fear and scapegoating could come with the ideas system.
+  - Settlements still return to their land's limit. Long-run divergence (growth, decline, abandonment) needs the economy and the settlement graph (M5).
+  - The reference ranges are rough agrarian figures, not calibrated to a period or region.
 ---
 
 ## 7. Roadmap
@@ -464,3 +524,4 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-19 | M2a: formative history implemented (D13-D15); 204 checks pass; M1 hash unchanged; history hash matches across Mono and .NET 10 |
 | 2026-12-19 | M2b: seasonal loop (demography, food + safety, grievance, riots, rebel leaders) and Sim.Cli (D16-D21); .NET 10 SDK installed; 257 checks pass; loop hash matches across Mono and .NET 10; batch baseline recorded in 6.7 |
 | 2026-12-19 | Startup transient fixed: equilibrium start + 60-year burn-in (D22); IsOpen sentinel bug fixed; 272 checks; new loop reference hash `8cdedf23eaf658f5` (matches Mono) |
+| 2026-12-19 | Balance pass (6.8): `civsim analyze`; shared climate (D23), heavy-tailed plague and pandemics (D24), pre-modern demography (D25), rebel temperature 1.2 (D26); 285 checks; loop reference hash `004e2775f649bedd` (matches Mono) |

@@ -13,8 +13,13 @@ namespace CivSim.Core.Simulation
         /// <summary>Food per year at saturating labor (the land's carrying capacity).</summary>
         public double Land;
         public double ClimateVolatility;
-        /// <summary>AR(1) climate state in standard units, updated each spring.</summary>
+        /// <summary>Local AR(1) climate state in standard units, updated each spring.</summary>
         public double ClimateState;
+        /// <summary>The climate the harvest sees, in standard units: the shared world state and the local state mixed
+        /// by SimParams.ClimateShared. Updated each spring.</summary>
+        public double Climate;
+        /// <summary>Pandemic outbreaks scheduled to reach this settlement.</summary>
+        public readonly List<PendingOutbreak> PendingOutbreaks = new List<PendingOutbreak>();
         public double RaidRate;
 
         public double FoodStores;
@@ -39,5 +44,13 @@ namespace CivSim.Core.Simulation
         {
             get { long n = 0; foreach (var c in Cohorts) n += c.Count; return n; }
         }
+    }
+
+    /// <summary>A pandemic's arrival at one settlement.</summary>
+    public struct PendingOutbreak
+    {
+        public int Season;
+        public double Severity;
+        public ulong Cause;
     }
 }

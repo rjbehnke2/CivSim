@@ -55,6 +55,9 @@ public static class Program
         Run("Loop: raids hit safety and enter history", Test_LoopRaids);
         Run("Loop: notable budget caps promotions", Test_LoopBudget);
         Run("Loop: burn-in removes the startup transient", Test_LoopBurnIn);
+        Run("Loop: shared climate correlates settlements", Test_LoopSharedClimate);
+        Run("Loop: pandemics reach many settlements and cite their cause", Test_LoopPandemic);
+        Run("Loop: plague severity is heavy-tailed", Test_LoopPlagueTail);
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
         return _failures == 0 ? 0 : 1;
@@ -719,5 +722,71 @@ public static class Program
         Check(prehistoryOk, "prehistory events have negative seasons, and nobody is promoted before year 0");
         Check(foundersMarked, "the founding generation starts with an event history, and no characters");
         Check(rl > 0 && Math.Abs(re / rl - 1) < 0.3, "early famine rate matches the steady state (" + (re * 100).ToString("F2") + " vs " + (rl * 100).ToString("F2") + " per settlement per century)");
+    }
+
+    static double Correlation(System.Collections.Generic.List<double> x, System.Collections.Generic.List<double> y)
+    {
+        double mx = 0, my = 0; for (int i = 0; i < x.Count; i++) { mx += x[i]; my += y[i]; } mx /= x.Count; my /= y.Count;
+        double sxy = 0, sxx = 0, syy = 0;
+        for (int i = 0; i < x.Count; i++) { sxy += (x[i] - mx) * (y[i] - my); sxx += (x[i] - mx) * (x[i] - mx); syy += (y[i] - my) * (y[i] - my); }
+        return sxy / Math.Sqrt(sxx * syy);
+    }
+
+    static void Test_LoopSharedClimate()
+    {
+        // Two settlements' climates correlate at ClimateShared (0.5 by default) and not at all when it is 0.
+        foreach (var shared in new[] { 0.5, 0.0 })
+        {
+            var w = SmallWorld(31, 2, p => { p.ClimateShared = shared; p.PlagueRate = 0; p.PandemicRate = 0; p.RaidRate = 0; });
+            var a = new System.Collections.Generic.List<double>(); var b = new System.Collections.Generic.List<double>();
+            double sa = 0, sa2 = 0;
+            for (int y = 0; y < 2000; y++)
+            {
+                Simulator.Run(w, 4);
+                a.Add(w.Settlements[0].Climate); b.Add(w.Settlements[1].Climate);
+                sa += w.Settlements[0].Climate; sa2 += w.Settlements[0].Climate * w.Settlements[0].Climate;
+            }
+            double r = Correlation(a, b), v = sa2 / a.Count - (sa / a.Count) * (sa / a.Count);
+            Check(Math.Abs(r - shared) < 0.08, "climate correlation " + r.ToString("F2") + " ~ shared share " + shared.ToString("F1"));
+            Check(Math.Abs(v - 1) < 0.15, "mixed climate keeps unit variance (" + v.ToString("F2") + ")");
+        }
+    }
+
+    static void Test_LoopPandemic()
+    {
+        // Force a pandemic in the first season of year 0: it must reach about PandemicReach of the settlements within
+        // PandemicSpreadSeasons, and every outbreak it causes must cite it.
+        var w = SmallWorld(41, 40, p => { p.PandemicRate = 0; p.PlagueRate = 0; });
+        int start = w.Chronicle.Count; long before = w.Population;
+        w.Params.PandemicRate = 1; Simulator.Step(w); w.Params.PandemicRate = 0;
+        Simulator.Run(w, w.Params.PandemicSpreadSeasons - 1);
+        var pan = w.Chronicle.Find(e => e.Type == WorldEventType.Pandemic && e.Season == 0);
+        Check(pan != null && pan.Settlement == 0, "the pandemic is a world event (settlement 0)");
+        var hits = w.Chronicle.GetRange(start, w.Chronicle.Count - start).FindAll(e => e.Type == WorldEventType.Plague);
+        Check(hits.TrueForAll(e => pan != null && e.Causes.Contains(pan.Id)), "every outbreak cites the pandemic");
+        double reach = hits.Count / 40.0;
+        Check(Math.Abs(reach - w.Params.PandemicReach) < 0.2, "reach " + reach.ToString("P0") + " ~ " + w.Params.PandemicReach.ToString("P0"));
+        Check(w.Settlements.TrueForAll(s => s.PendingOutbreaks.Count == 0), "all outbreaks arrive within the spread window");
+        long deaths = 0; foreach (var e in hits) deaths += e.Deaths;
+        Check(deaths > 0.05 * before, "a pandemic is a demographic catastrophe (" + (100.0 * deaths / before).ToString("F1") + "% of the world)");
+    }
+
+    static void Test_LoopPlagueTail()
+    {
+        // Local outbreaks: most are modest, a few are severe. Pareto(min 0.1, index 1.6) capped at 1:
+        // median ~0.15, P(severity >= 0.5) ~ 0.5^1.6 x ... ~ 7.6%.
+        var sev = new System.Collections.Generic.List<double>();
+        for (ulong seed = 1; seed <= 6; seed++)
+        {
+            var w = SmallWorld(200 + seed, 20, p => { p.PlagueRate = 0.02; p.PandemicRate = 0; });
+            int start = w.Chronicle.Count; Simulator.Run(w, 400);
+            for (int i = start; i < w.Chronicle.Count; i++) if (w.Chronicle[i].Type == WorldEventType.Plague) sev.Add(w.Chronicle[i].Severity);
+        }
+        sev.Sort();
+        double median = sev[sev.Count / 2], big = sev.FindAll(x => x >= 0.5).Count / (double)sev.Count;
+        Check(sev.Count > 500, sev.Count + " outbreaks");
+        Check(Math.Abs(median - 0.154) < 0.02, "median severity " + median.ToString("F3") + " ~ 0.154");
+        Check(Math.Abs(big - 0.076) < 0.025, "share with severity >= 0.5: " + big.ToString("P1") + " ~ 7.6%");
+        Check(sev[0] >= 0.1 - 1e-12 && sev[sev.Count - 1] <= 1, "severity within [0.1, 1]");
     }
 }

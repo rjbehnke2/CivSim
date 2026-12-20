@@ -14,6 +14,7 @@ using CivSim.Core.Simulation;
 //   civsim run    [--seed N] [--years Y] [--settlements S] [--csv file] [--chronicle K]
 //   civsim batch  [--seeds N] [--first-seed N] [--years Y] [--settlements S] [--csv file]
 //   civsim people [--seed N] [--years Y] [--settlements S] [--count K]
+//   civsim analyze [--seeds N] [--first-seed N] [--years Y] [--settlements S]
 public static class Program
 {
     public static int Main(string[] args)
@@ -31,6 +32,7 @@ public static class Program
                 case "run": return RunOne(opt);
                 case "batch": return Batch(opt);
                 case "people": return People(opt);
+                case "analyze": return Analyze.Run(Int(opt, "seeds", 30), Int(opt, "first-seed", 1), Int(opt, "years", 300), Int(opt, "settlements", 50));
                 default: Console.Error.WriteLine("Unknown command: " + args[0]); Usage(); return 2;
             }
         }
@@ -42,7 +44,8 @@ public static class Program
         Console.WriteLine("civsim run    [--seed N] [--years Y] [--settlements S] [--csv file] [--chronicle K]");
         Console.WriteLine("civsim batch  [--seeds N] [--first-seed N] [--years Y] [--settlements S] [--csv file]");
         Console.WriteLine("civsim people [--seed N] [--years Y] [--settlements S] [--count K]");
-        Console.WriteLine("Defaults: seed 1, years 300, settlements 50, seeds 100, chronicle 0, count 5.");
+        Console.WriteLine("civsim analyze [--seeds N] [--first-seed N] [--years Y] [--settlements S]");
+        Console.WriteLine("Defaults: seed 1, years 300, settlements 50, seeds 100 (analyze: 30), chronicle 0, count 5.");
     }
 
     static Dictionary<string, string> ParseOptions(string[] args, int start)

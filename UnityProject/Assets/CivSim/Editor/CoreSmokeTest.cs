@@ -54,7 +54,7 @@ namespace CivSim.Editor
             ulong wh = world.StateHash();
             Debug.Log("[CivSim] seasonal loop, seed 7, 100 years: population " + world.Population + ", " + world.Chronicle.Count
                 + " chronicle events, " + world.Characters.Count + " characters, state hash " + wh.ToString("x16"));
-            if (wh != 0x8cdedf23eaf658f5UL) { Debug.LogError("[CivSim] seasonal-loop hash differs from the .NET reference"); ok = false; }
+            if (wh != 0x004e2775f649beddUL) { Debug.LogError("[CivSim] seasonal-loop hash differs from the .NET reference"); ok = false; }
 
             // Round trip: promote then demote restores the cohort's sufficient statistics.
             var d = Create();

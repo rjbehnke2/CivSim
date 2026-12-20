@@ -1,0 +1,269 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using CivSim.Core.Definitions;
+using CivSim.Core.Simulation;
+
+/// <summary>
+/// civsim analyze: is the world plausible (demography, event rates and tolls), structured (do events have causes),
+/// and varied (do settlements and worlds develop different histories)? Runs many worlds and prints one report.
+/// </summary>
+public static class Analyze
+{
+    public static int Run(int seeds, int firstSeed, int years, int settlements)
+    {
+        var worlds = new WorldResult[seeds];
+        Parallel.For(0, seeds, i => worlds[i] = One((ulong)(firstSeed + i), years, settlements));
+        var all = worlds.SelectMany(r => r.Settlements).ToList();
+        var events = worlds.SelectMany(r => r.Events).ToList();
+        double settlementYears = all.Count * (double)years;
+        var p = new SimParams();
+
+        Console.WriteLine($"{seeds} worlds x {settlements} settlements x {years} years (seeds {firstSeed}..{firstSeed + seeds - 1}) = {all.Count} settlement histories");
+
+        Section("A. Demography (per 1,000 people per year)");
+        double py = worlds.Sum(r => r.PersonYears);
+        Console.WriteLine($"  crude birth rate {worlds.Sum(r => r.Births) / py * 1000:F1}, crude death rate {worlds.Sum(r => r.Deaths) / py * 1000:F1}"
+            + $" (baseline {worlds.Sum(r => r.BaseDeaths) / py * 1000:F1}, famine {worlds.Sum(r => r.FamineDeaths) / py * 1000:F1},"
+            + $" plague {worlds.Sum(r => r.PlagueDeaths) / py * 1000:F1}, raids {worlds.Sum(r => r.RaidDeaths) / py * 1000:F1})");
+        var (e0, s10, s20, s60) = LifeTable(p);
+        Console.WriteLine($"  baseline life table: life expectancy at birth {e0:F1} years; reach 10: {s10:0%}, 20: {s20:0%}, 60: {s60:0%}");
+        var shares = new double[p.AgeBandCount];
+        foreach (var r in worlds) for (int b = 0; b < shares.Length; b++) shares[b] += r.AgeShares[b] / worlds.Length;
+        Console.WriteLine($"  age shares by decade: {string.Join(" ", shares.Select(x => x.ToString("F2")))}");
+
+        Section("B. Event rates (per settlement per century) and tolls (deaths as % of the settlement)");
+        foreach (var t in new[] { WorldEventType.Famine, WorldEventType.Plague, WorldEventType.Raid, WorldEventType.Riot })
+        {
+            var ev = events.Where(e => e.Type == t).ToList();
+            string toll = "";
+            if (t != WorldEventType.Riot && ev.Count > 0)
+            {
+                var pct = ev.Select(e => e.DeathPct).OrderBy(x => x).ToArray();
+                toll = $"   toll median {Q(pct, .5):F1}%, p90 {Q(pct, .9):F1}%, p99 {Q(pct, .99):F1}%, max {pct[pct.Length - 1]:F1}%";
+            }
+            Console.WriteLine($"  {t,-8}{ev.Count / settlementYears * 100,6:F2}{toll}");
+        }
+        var pand = worlds.SelectMany(r => r.Pandemics).ToList();
+        if (pand.Count > 0)
+        {
+            Console.WriteLine($"  pandemics: {pand.Count} in {seeds * years} world-years (one per {seeds * (double)years / pand.Count:F0} years per world);"
+                + $" reach median {Q(pand.Select(x => x.ReachPct).OrderBy(x => x).ToArray(), .5):F0}% of settlements,"
+                + $" world deaths median {Q(pand.Select(x => x.WorldDeathPct).OrderBy(x => x).ToArray(), .5):F1}%, max {pand.Max(x => x.WorldDeathPct):F1}%");
+        }
+        else Console.WriteLine("  pandemics: none");
+
+        Section("C. Structure: do events have causes?");
+        var cy = worlds.SelectMany(r => r.ClimateYears).ToList();
+        foreach (var (lo, hi, name) in new[] { (-9.0, -1.5, "very bad"), (-1.5, -0.5, "bad"), (-0.5, 0.5, "normal"), (0.5, 1.5, "good"), (1.5, 9.0, "very good") })
+        {
+            var g = cy.Where(c => c.Climate >= lo && c.Climate < hi).ToList();
+            if (g.Count > 0) Console.WriteLine($"  {name,-9} harvests (climate z {lo,4:F1}..{hi,4:F1}): famine within 12 months in {g.Average(c => c.Famine ? 1.0 : 0):0.0%}");
+        }
+        var riots = events.Where(e => e.Type == WorldEventType.Riot).ToList();
+        if (riots.Count > 0)
+            Console.WriteLine($"  riots citing a cause: {riots.Count(r => r.Causes.Count > 0) / (double)riots.Count:0%};"
+                + $" cite famine {riots.Count(r => r.Causes.Contains(WorldEventType.Famine)) / (double)riots.Count:0%},"
+                + $" raid {riots.Count(r => r.Causes.Contains(WorldEventType.Raid)) / (double)riots.Count:0%},"
+                + $" plague {riots.Count(r => r.Causes.Contains(WorldEventType.Plague)) / (double)riots.Count:0%}");
+
+        Section("D. Variety between settlements");
+        var fam = all.Select(s => (double)s.Famines).ToArray();
+        Console.WriteLine($"  famines per settlement over {years}y: mean {fam.Average():F2}, dispersion {Var(fam) / Math.Max(1e-9, fam.Average()):F2} (1 = pure luck, >1 = places differ);"
+            + $" none {fam.Count(x => x == 0) / (double)fam.Length:0%}, 10+ {fam.Count(x => x >= 10) / (double)fam.Length:0%}");
+        var byVol = all.OrderBy(s => s.Volatility).ToList();
+        for (int t = 0; t < 3; t++)
+        {
+            var g = byVol.Skip(t * byVol.Count / 3).Take(byVol.Count / 3).ToList();
+            Console.WriteLine($"  climate volatility {g.First().Volatility:F2}-{g.Last().Volatility:F2}: famines {g.Average(s => s.Famines) / years * 100:F2}, riots {g.Average(s => s.Riots) / years * 100:F2} per century");
+        }
+        var rp = all.Select(s => (double)s.Riots).ToArray();
+        Console.WriteLine($"  riots per settlement over {years}y: none {rp.Count(x => x == 0) / (double)rp.Length:0%}, 1-2 {rp.Count(x => x >= 1 && x <= 2) / (double)rp.Length:0%}, 3+ {rp.Count(x => x >= 3) / (double)rp.Length:0%}, max {rp.Max()}");
+        var gaps = all.SelectMany(s => s.FamineGaps).OrderBy(x => x).ToArray();
+        if (gaps.Length > 0) Console.WriteLine($"  years between a settlement's famines: p10 {Q(gaps, .1):F0}, median {Q(gaps, .5):F0}, p90 {Q(gaps, .9):F0}");
+
+        Section("E. Variety between worlds (shared shocks)");
+        var wr = worlds.Select(r => r.EndPop / r.StartPop).OrderBy(x => x).ToArray();
+        Console.WriteLine($"  world population year {years} / year 0: p10 {Q(wr, .1):F2}, median {Q(wr, .5):F2}, p90 {Q(wr, .9):F2}, min {wr.First():F2}, max {wr.Last():F2}");
+        var lows = worlds.Select(r => r.LowestPop / r.StartPop).OrderBy(x => x).ToArray();
+        Console.WriteLine($"  each world's lowest point vs year 0: p10 {Q(lows, .1):F2}, median {Q(lows, .5):F2}, p90 {Q(lows, .9):F2}");
+        var worst = worlds.Select(r => 100.0 * r.WorstFamineYear / settlements).OrderBy(x => x).ToArray();
+        Console.WriteLine($"  worst single year per world (% of settlements starting a famine): median {Q(worst, .5):F0}%, max {worst.Last():F0}%");
+        Console.WriteLine($"  famines in a 'bad year' (>= 10% of settlements starting one): {worlds.Sum(r => r.FaminesInBadYears) / (double)Math.Max(1, worlds.Sum(r => r.FaminesTotal)):0%}");
+
+        Section("F. Shocks and recovery");
+        var rec = worlds.SelectMany(r => r.Recoveries).ToList();
+        var rt = rec.Where(x => x >= 0).Select(x => (double)x).OrderBy(x => x).ToArray();
+        Console.WriteLine($"  events killing >= 5% of a settlement: {rec.Count}; back to the pre-event population after median {Q(rt, .5):F0} years (p90 {Q(rt, .9):F0}); not within the run {rec.Count(x => x < 0) / (double)Math.Max(1, rec.Count):0%}");
+        var endRatio = all.Select(s => s.EndPop / s.StartPop).OrderBy(x => x).ToArray();
+        Console.WriteLine($"  settlement population year {years} / year 0: p10 {Q(endRatio, .1):F2}, median {Q(endRatio, .5):F2}, p90 {Q(endRatio, .9):F2}, min {endRatio.First():F2}, max {endRatio.Last():F2}");
+
+        Section("G. Leaders (DESIGN 4.10: not every notable should be extreme)");
+        var L = worlds.SelectMany(r => r.Leaders).ToList();
+        if (L.Count > 0)
+        {
+            var agg = L.Select(l => l.Aggression).OrderBy(x => x).ToArray();
+            var amb = L.Select(l => l.Ambition).OrderBy(x => x).ToArray();
+            Console.WriteLine($"  {L.Count} leaders. Aggression z p10/p50/p90 {Q(agg, .1):F1} / {Q(agg, .5):F1} / {Q(agg, .9):F1}; ambition z {Q(amb, .1):F1} / {Q(amb, .5):F1} / {Q(amb, .9):F1}");
+            Console.WriteLine($"  Defiant {L.Count(l => l.Defiant) / (double)L.Count:0%}, Kind {L.Count(l => l.Kind) / (double)L.Count:0%}, Craven {L.Count(l => l.Craven) / (double)L.Count:0%};"
+                + $" less aggressive than their cohort {L.Count(l => l.Aggression < 0) / (double)L.Count:0%}; with a formative backstory {L.Count(l => l.Backstory) / (double)L.Count:0%}");
+        }
+        return 0;
+    }
+
+    static void Section(string name) { Console.WriteLine(); Console.WriteLine("-- " + name + " --"); }
+
+    static (double e0, double s10, double s20, double s60) LifeTable(SimParams p)
+    {
+        double surv = 1, e0 = 0, s10 = 0, s20 = 0, s60 = 0; int age = 0;
+        for (int b = 0; b < p.AgeBandCount; b++)
+        {
+            int span = b == p.AgeBandCount - 1 ? 40 : 10;
+            for (int y = 0; y < span; y++)
+            {
+                if (age == 10) s10 = surv; if (age == 20) s20 = surv; if (age == 60) s60 = surv;
+                double q = p.MortalityAnnual[b];
+                e0 += surv * (1 - q / 2);
+                surv *= 1 - q; age++;
+            }
+        }
+        return (e0, s10, s20, s60);
+    }
+
+    static double Q(double[] s, double q)
+    {
+        if (s.Length == 0) return double.NaN;
+        double pos = q * (s.Length - 1); int lo = (int)pos, hi = Math.Min(s.Length - 1, lo + 1);
+        return s[lo] + (s[hi] - s[lo]) * (pos - lo);
+    }
+
+    static double Var(double[] x) { double m = x.Average(); return x.Sum(v => (v - m) * (v - m)) / x.Length; }
+
+    // ---------- one world ----------
+
+    sealed class WorldResult
+    {
+        public double PersonYears, Births, Deaths, BaseDeaths, FamineDeaths, PlagueDeaths, RaidDeaths, StartPop, EndPop, LowestPop;
+        public double[] AgeShares;
+        public int WorstFamineYear, FaminesInBadYears, FaminesTotal;
+        public readonly List<EventResult> Events = new List<EventResult>();
+        public readonly List<ClimateYear> ClimateYears = new List<ClimateYear>();
+        public readonly List<SettlementResult> Settlements = new List<SettlementResult>();
+        public readonly List<int> Recoveries = new List<int>();
+        public readonly List<LeaderResult> Leaders = new List<LeaderResult>();
+        public readonly List<PandemicResult> Pandemics = new List<PandemicResult>();
+    }
+    sealed class EventResult { public WorldEventType Type; public double DeathPct; public HashSet<WorldEventType> Causes = new HashSet<WorldEventType>(); }
+    sealed class SettlementResult { public double Volatility, StartPop, EndPop; public int Famines, Riots; public List<double> FamineGaps = new List<double>(); }
+    struct ClimateYear { public double Climate; public bool Famine; }
+    sealed class LeaderResult { public double Aggression, Ambition; public bool Defiant, Kind, Craven, Backstory; }
+    sealed class PandemicResult { public double ReachPct, WorldDeathPct; }
+
+    static WorldResult One(ulong seed, int years, int settlementCount)
+    {
+        var w = World.Create(DefaultDefs.Create(), new SimParams { Settlements = settlementCount }, seed);
+        var p = w.Params;
+        var r = new WorldResult { StartPop = w.Population, LowestPop = w.Population };
+        var st = w.Settlements.ToDictionary(s => s.Id, s => new SettlementResult { Volatility = s.ClimateVolatility, StartPop = s.Population });
+        var popAt = new Dictionary<ulong, long>();            // event id -> settlement population when it happened
+        var popHistory = w.Settlements.ToDictionary(s => s.Id, s => new List<long>());
+        var famineSeasons = w.Settlements.ToDictionary(s => s.Id, s => new HashSet<int>());
+        var famineYearCount = new int[years];
+        var lastFamine = new Dictionary<int, int>();
+        var climate = new List<(int id, int year, double z)>();
+        int seen = w.Chronicle.Count;
+
+        for (int y = 0; y < years; y++)
+        {
+            foreach (var s in w.Settlements) popHistory[s.Id].Add(s.Population);
+            for (int q = 0; q < 4; q++)
+            {
+                double baseDeaths = 0;
+                var popNow = new Dictionary<int, long>();
+                foreach (var s in w.Settlements)
+                {
+                    popNow[s.Id] = s.Population;
+                    for (int b = 0; b < s.Cohorts.Length; b++) baseDeaths += s.Cohorts[b].Count * (1 - Math.Pow(1 - p.MortalityAnnual[b], 0.25));
+                }
+                long worldBefore = w.Population;
+                Simulator.Step(w);
+                if (q == 0) foreach (var s in w.Settlements) climate.Add((s.Id, y, s.Climate));
+                r.PersonYears += w.Population / 4.0;
+                r.BaseDeaths += baseDeaths;
+                r.LowestPop = Math.Min(r.LowestPop, w.Population);
+                for (; seen < w.Chronicle.Count; seen++)
+                {
+                    var e = w.Chronicle[seen];
+                    popAt[e.Id] = e.Settlement > 0 ? popNow[e.Settlement] : worldBefore;
+                    if (e.Type == WorldEventType.Famine)
+                    {
+                        st[e.Settlement].Famines++; famineSeasons[e.Settlement].Add(e.Season); famineYearCount[y]++;
+                        if (lastFamine.TryGetValue(e.Settlement, out var ly)) st[e.Settlement].FamineGaps.Add(y - ly);
+                        lastFamine[e.Settlement] = y;
+                    }
+                    if (e.Type == WorldEventType.Riot) st[e.Settlement].Riots++;
+                }
+            }
+        }
+
+        var byId = w.Chronicle.ToDictionary(e => e.Id);
+        foreach (var e in w.Chronicle)
+        {
+            if (e.Season < 0 || e.Type == WorldEventType.Promotion) continue;
+            if (e.Type == WorldEventType.Pandemic)
+            {
+                var hits = w.Chronicle.Where(x => x.Type == WorldEventType.Plague && x.Causes.Contains(e.Id)).ToList();
+                r.Pandemics.Add(new PandemicResult
+                {
+                    ReachPct = 100.0 * hits.Count / settlementCount,
+                    WorldDeathPct = 100.0 * hits.Sum(x => x.Deaths) / Math.Max(1, popAt[e.Id]),
+                });
+                continue;
+            }
+            var er = new EventResult { Type = e.Type, DeathPct = 100.0 * e.Deaths / Math.Max(1, popAt[e.Id]) };
+            foreach (var c in e.Causes) if (byId.TryGetValue(c, out var ce)) er.Causes.Add(ce.Type);
+            r.Events.Add(er);
+            if (e.Type == WorldEventType.Famine) r.FamineDeaths += e.Deaths;
+            else if (e.Type == WorldEventType.Plague) r.PlagueDeaths += e.Deaths;
+            else if (e.Type == WorldEventType.Raid) r.RaidDeaths += e.Deaths;
+
+            if (e.Type != WorldEventType.Riot && e.DeathsPct(popAt[e.Id]) >= 5)
+            {
+                var h = popHistory[e.Settlement]; int y0 = e.Season / 4, back = -1;
+                for (int y = y0 + 1; y < h.Count; y++) if (h[y] >= popAt[e.Id]) { back = y - y0; break; }
+                r.Recoveries.Add(back);
+            }
+        }
+        r.Deaths = r.BaseDeaths + r.FamineDeaths + r.PlagueDeaths + r.RaidDeaths;
+        r.EndPop = w.Population;
+        r.Births = r.EndPop - r.StartPop + r.Deaths + w.Characters.Count; // promoted people leave the cohorts
+        foreach (var s in w.Settlements) st[s.Id].EndPop = s.Population;
+        r.Settlements.AddRange(st.Values);
+
+        foreach (var c in climate)
+            r.ClimateYears.Add(new ClimateYear { Climate = c.z, Famine = Enumerable.Range(c.year * 4 + p.HarvestSeason, 4).Any(x => famineSeasons[c.id].Contains(x)) });
+        r.WorstFamineYear = famineYearCount.Max();
+        r.FaminesTotal = famineYearCount.Sum();
+        r.FaminesInBadYears = famineYearCount.Where(n => n >= 0.1 * settlementCount).Sum();
+
+        foreach (var ch in w.Characters)
+        {
+            var eff = ch.EffectiveAxes(w.Defs);
+            var c = w.Settlements[ch.CohortOrigin.Settlement - 1].Cohorts[ch.CohortOrigin.AgeBand];
+            r.Leaders.Add(new LeaderResult
+            {
+                Aggression = c.AxisZ(DefaultDefs.Aggression, eff[DefaultDefs.Aggression]),
+                Ambition = c.AxisZ(DefaultDefs.Ambition, eff[DefaultDefs.Ambition]),
+                Defiant = ch.Traits.Contains(DefaultDefs.Defiant), Kind = ch.Traits.Contains(DefaultDefs.Kind),
+                Craven = ch.Traits.Contains(DefaultDefs.Craven), Backstory = ch.Backstory.Count > 0,
+            });
+        }
+        r.AgeShares = new double[p.AgeBandCount];
+        long tot = w.Population;
+        foreach (var s in w.Settlements) for (int b = 0; b < r.AgeShares.Length; b++) r.AgeShares[b] += (double)s.Cohorts[b].Count / tot;
+        return r;
+    }
+
+    static double DeathsPct(this WorldEvent e, long pop) { return 100.0 * e.Deaths / Math.Max(1, pop); }
+}

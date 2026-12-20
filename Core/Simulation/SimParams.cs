@@ -33,15 +33,15 @@ namespace CivSim.Core.Simulation
 
         // ---- Demography ----
         public int AgeBandCount = 10;
-        public double[] MortalityAnnual = { 0.035, 0.005, 0.007, 0.009, 0.013, 0.02, 0.035, 0.07, 0.15, 0.3 };
+        public double[] MortalityAnnual = { 0.06, 0.008, 0.011, 0.014, 0.019, 0.028, 0.05, 0.10, 0.20, 0.35 };
         /// <summary>Annual births per person in the band (no sexes modeled), at full food.</summary>
-        public double[] FertilityAnnual = { 0, 0.012, 0.14, 0.09, 0.015, 0, 0, 0, 0, 0 };
+        public double[] FertilityAnnual = { 0, 0.02, 0.21, 0.15, 0.03, 0, 0, 0, 0, 0 };
         /// <summary>Births scale with food satisfaction^FertilityFoodPower.</summary>
         public double FertilityFoodPower = 2.0;
         /// <summary>Preventive check (late marriage when land is scarce): fertility x clamp((r - Low) / (High - Low),
         /// Min, 1), where r is the smoothed ratio of harvest to annual need. Keeps population below the land's limit
         /// with a buffer, so not every bad harvest is a famine.</summary>
-        public double PreventiveLow = 1.0, PreventiveHigh = 1.35, PreventiveMin = 0.25;
+        public double PreventiveLow = 1.0, PreventiveHigh = 1.45, PreventiveMin = 0.2;
         /// <summary>Weight of the newest harvest in the smoothed ratio.</summary>
         public double ProsperitySmoothing = 0.3;
 
@@ -92,6 +92,9 @@ namespace CivSim.Core.Simulation
         public double Spoilage = 0.04;
         /// <summary>Climate: yearly AR(1) state, harvest x exp(vol * state - vol^2 / 2).</summary>
         public double ClimatePersistence = 0.4, ClimateVolatilityMin = 0.12, ClimateVolatilityMax = 0.28;
+        /// <summary>Share of climate variance that is world-wide (one shared AR(1) state), so bad years hit many
+        /// settlements at once and worlds get good and bad eras. 0 = every settlement on its own.</summary>
+        public double ClimateShared = 0.5;
 
         // ---- Hunger, famine ----
         /// <summary>Extra per-season death probability at total starvation, times the band's vulnerability.</summary>
@@ -104,8 +107,17 @@ namespace CivSim.Core.Simulation
         public double FamineFullShortfall = 1.0;
 
         // ---- Plague ----
+        /// <summary>Local outbreaks per settlement per season. Severity is heavy-tailed (Pareto):
+        /// min(1, PlagueSeverityMin x u^(-1 / PlagueTailIndex)), so most outbreaks are modest and a few are catastrophic.
+        /// Extra deaths in the season = PlagueMortality x severity x the band's vulnerability.</summary>
         public double PlagueRate = 0.003;
-        public double PlagueMortality = 0.15;
+        public double PlagueSeverityMin = 0.1, PlagueTailIndex = 1.6;
+        public double PlagueMortality = 0.5;
+        /// <summary>Pandemics: a world-wide chance per season. Each settlement is reached with probability PandemicReach,
+        /// after 0..PandemicSpreadSeasons-1 seasons, with severity = pandemic severity x U(0.5, 1).
+        /// Pandemic severity ~ U(PandemicSeverityMin, 1).</summary>
+        public double PandemicRate = 0.001, PandemicReach = 0.75, PandemicSeverityMin = 0.4;
+        public int PandemicSpreadSeasons = 4;
         public double[] PlagueVulnerability = { 1.5, 0.8, 0.7, 0.8, 1.0, 1.2, 1.5, 2.0, 2.5, 2.5 };
 
         // ---- Raids (the safety need) ----
@@ -137,7 +149,7 @@ namespace CivSim.Core.Simulation
         // ---- Promotion ----
         /// <summary>Total notable characters allowed (DESIGN 4.10). Riots past the budget promote no one.</summary>
         public int NotableBudget = 2000;
-        public double RebelTemperature = 0.6;
+        public double RebelTemperature = 1.2;
         public int RebelCandidates = 32;
 
         /// <summary>History buffer shared by a settlement's cohorts. Must cover the formative windows of everyone alive.</summary>

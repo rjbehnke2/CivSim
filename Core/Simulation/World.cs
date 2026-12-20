@@ -22,6 +22,9 @@ namespace CivSim.Core.Simulation
         public readonly List<Character> Characters = new List<Character>();
         public readonly List<WorldEvent> Chronicle = new List<WorldEvent>();
 
+        /// <summary>World-wide AR(1) climate state (standard units), updated each spring.</summary>
+        public double GlobalClimate;
+
         /// <summary>Absolute season index of the next step (4 per year).</summary>
         public int Season;
         public ulong NextEventId = 1;
@@ -45,9 +48,10 @@ namespace CivSim.Core.Simulation
             get { long n = 0; foreach (var s in Settlements) n += s.Population; return n; }
         }
 
+        /// <summary>A chronicle entry for a settlement, or for the whole world when s is null (Settlement = 0).</summary>
         public WorldEvent NewEvent(WorldEventType type, Settlement s, double severity)
         {
-            var e = new WorldEvent { Id = NextEventId++, Type = type, Season = Season, EndSeason = Season, Settlement = s.Id, Severity = severity };
+            var e = new WorldEvent { Id = NextEventId++, Type = type, Season = Season, EndSeason = Season, Settlement = s != null ? s.Id : 0, Severity = severity };
             Chronicle.Add(e);
             return e;
         }
@@ -61,6 +65,7 @@ namespace CivSim.Core.Simulation
             p.Validate();
             var w = new World(defs, p, seed);
             int nA = defs.Axes.Length, nS = defs.Skills.Length, nB = p.AgeBandCount;
+            w.GlobalClimate = new Pcg32(SeedMix.Of(seed, 0xC11A)).NextGaussian();
 
             // Age pyramid from baseline survival (zero growth): share_b proportional to survival to the band's midpoint.
             var share = new double[nB];
@@ -116,6 +121,7 @@ namespace CivSim.Core.Simulation
                     s.Cohorts[b] = c;
                 }
                 s.Land = s.Population * p.LandPerPerson;
+                s.Climate = Simulator.MixClimate(w.GlobalClimate, s.ClimateState, p);
                 s.FoodStores = p.InitialStoresYears * Simulator.AnnualConsumption(s, p);
                 w.Settlements.Add(s);
             }
@@ -130,11 +136,11 @@ namespace CivSim.Core.Simulation
         public ulong StateHash()
         {
             ulong h = 14695981039346656037UL;
-            h = Mix(h, (ulong)(uint)Season); h = Mix(h, NextEventId); h = Mix(h, (ulong)NextCharacterId);
+            h = Mix(h, (ulong)(uint)Season); h = Mix(h, NextEventId); h = Mix(h, (ulong)NextCharacterId); h = Mix(h, Bits(GlobalClimate));
             foreach (var s in Settlements)
             {
                 h = Mix(h, Bits(s.FoodStores)); h = Mix(h, Bits(s.Safety)); h = Mix(h, Bits(s.ClimateState));
-                h = Mix(h, (ulong)s.History.Count);
+                h = Mix(h, (ulong)s.History.Count); h = Mix(h, Bits(s.Climate)); h = Mix(h, (ulong)s.PendingOutbreaks.Count);
                 foreach (var c in s.Cohorts)
                 {
                     h = Mix(h, (ulong)c.Count); h = Mix(h, Bits(c.Grievance));
