@@ -41,7 +41,7 @@ namespace CivSim.Core.Simulation
         /// <summary>Preventive check (late marriage when land is scarce): fertility x clamp((r - Low) / (High - Low),
         /// Min, 1), where r is the smoothed ratio of harvest to annual need. Keeps population below the land's limit
         /// with a buffer, so not every bad harvest is a famine.</summary>
-        public double PreventiveLow = 1.0, PreventiveHigh = 1.45, PreventiveMin = 0.2;
+        public double PreventiveLow = 0.97, PreventiveHigh = 1.42, PreventiveMin = 0.2;
         /// <summary>Weight of the newest harvest in the smoothed ratio.</summary>
         public double ProsperitySmoothing = 0.3;
 
@@ -247,6 +247,9 @@ namespace CivSim.Core.Simulation
         /// FoodGiftShare of the unpaid part still goes (kin, credit). Goods: GoodsTradeRate x access x (1 - cheap price /
         /// dear price) of the seller's goods, paid in food at the mean price from the buyer's spare stores.</summary>
         public double TradeRange = 1.0, TradeLoss = 0.05, FoodTradeRate = 0.15, FoodKeepYears = 0.5, PayShare = 0.5, FoodGiftShare = 0.3, GoodsTradeRate = 0.1;
+        /// <summary>Food spent on goods only comes out of stores above this many years of need: people don't sell their
+        /// granary reserve for tools.</summary>
+        public double GoodsPayKeepYears = 1.0;
 
         // ---- Migration, founding, abandonment (M5) ----
         /// <summary>Each spring, people move along links toward more attractive neighbours: rate = MigrationRate x access

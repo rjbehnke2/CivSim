@@ -92,6 +92,7 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D44 | **Founding and abandonment**: each spring a crowded settlement (at least 8,000 people, smoothed harvest/need < 1.05) founds a new one on an empty linked site with probability 0.02, sending 8% of its people with a year's food. A settlement below 300 people is abandoned to its most attractive neighbour, notables included | Worlds grow onto free land (about 11 foundings per world in 300 years, population ×1.18 median) and could shrink. Abandonment is a safety valve that normal runs don't reach |
 | D45 | **Unrest spreads**: a riot raises linked settlements' adult grievance by 0.1 × access × severity and becomes a citable cause there; a movement whose leader is at standing ≥ 0.55 opens *branches* in linked settlements (chance 0.25 × access a year, half the founding share), led from home | Movements now have reach (Q-D13): ~4 branches per world, 14% of riots cite a neighbour's riot |
 | D46 | **Riot threshold 0.45 → 0.40** | Trade and migration softened hunger and riots fell to 0.42 per settlement per century; 0.40 restores ~0.70 |
+| D47 | **People don't sell their granary reserve for goods**: food paid for goods comes only from stores above 1 year of need (food relief still keeps 0.5). Preventive check retuned to 0.97-1.42 to keep the famine rate | Over 1,000 years, farming towns poor in materials sold their stores down to half a year for tools and starved constantly (67 famines vs 0 in craft towns; famine dispersion 36). With the reserve, famine-prone places are the harsh-climate ones again (dispersion 4.0 over 300 years, 3.8 before M5) |
 
 ---
 
@@ -219,7 +220,7 @@ What `Simulator.Step` does per settlement each season (all tunables in `SimParam
 - **Plague:** local outbreaks at 0.3% per season per settlement with heavy-tailed severity (Pareto from 0.1, index 1.6, capped at 1: median ~0.15, ~8% at 0.5 or more). Extra deaths = 0.5 × severity × band vulnerability, weighted toward the young and old. **Pandemics** (D24): a 0.1% chance per season for the whole world (a `Pandemic` chronicle entry, settlement 0) with severity 0.4-1. Each settlement is reached with probability 0.75 within 4 seasons, at 50-100% of the pandemic's severity, and each outbreak cites the pandemic. Enters history.
 - **Raids (safety need):** chance per season grows with stored food (and a little with goods) per head: granaries attract raiders. Severity is reduced by defense: everyone's combat skill plus the soldiers' (D41). Raids kill working-age people, loot stores and knock safety down (it recovers 5% of the gap per season). The raider band (one of 20) is the event's other party. Enters history as the `raid` formative kind.
 - **Deaths:** baseline mortality by band plus hunger, plague and raid terms. Deaths above baseline are attributed to their event in the chronicle. People are removed as cohort-average members (`Cohort.Take`), which keeps the cohort's mean and variance.
-- **Births:** by band fertility × food satisfaction² × the preventive check (D21; range 1.0-1.45, floor 0.2 since D25). Baseline mortality and fertility are pre-modern (D25). Newborns take the parent bands' pooled personality distribution and trait frequencies, plus childhood skills.
+- **Births:** by band fertility × food satisfaction² × the preventive check (D21; range 0.97-1.42 since D47, floor 0.2 since D25). Baseline mortality and fertility are pre-modern (D25). Newborns take the parent bands' pooled personality distribution and trait frequencies, plus childhood skills.
 - **Aging:** 1/40 of each band moves up each season. Movers learn (or decline) skills per the growth table: their mean shifts and individual differences add variance.
 - **Grievance:** per cohort, 0-1. It rises with hunger and insecurity (weighted by age, highest for young adults) and decays 8% per season.
 - **Notables (M3):** each living notable faces their age band's death hazard (baseline, hunger, plague, raid; the death cites the famine, plague or raid), ages a year each spring (skills change by the growth table at each band), and updates *standing*: × (1 − 0.03) per season, plus 0.1 × max(0, (g − 0.25) / 0.75) × (1 − standing) with g the adult grievance. Prisoners only decay until release. Standing below 0.15 for 5 years → the leader returns to their current band's cohort with current values (D28, D29). A dead or returned leader leaves a house (D30). Own RNG stream per settlement per season.
@@ -583,6 +584,20 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
   - Only farmers migrate or found settlements; children of artisans start on the farm.
   - Growth stops once free sites are taken, until technology raises yields (Q-D15).
   - `analyze` is slower (46 s vs 18 s) with ~28 cohorts per settlement.
+
+### 6.13 Balance check after M5
+
+- Runs: `civsim analyze` with 60 seeds × 300 years and 20 seeds × 1,000 years, plus a per-century drift table (12 worlds × 1,000 years).
+- **Stable over 1,000 years:** per-century famines 1.5-2.0, riots 0.6-0.8, raids 7.3-7.6, adult grievance 0.15-0.16, artisans 15-16% of labor, goods per person 1.5-1.6, living notables 3-7. Settlements grow from 50 to ~72 as free sites fill (population 1.10× after the first century, 1.40× by year 1,000), then can't grow further (Q-D15).
+- **Found: a famine trap.** Over 1,000 years famines were extremely concentrated (dispersion 36; 19% of settlements never starved, the worst fifth averaged 67 famines). They were predicted by *poor materials* (r = −0.59) and *few artisans* (r = −0.69), not by climate (r = 0.21). Farming towns paid for goods with food down to the half-year trade reserve, so any bad harvest became a famine, while craft towns bought food every season.
+- **Fix (D47):** goods are paid only from stores above 1 year. That halved famines (0.95), so the preventive check moved from 1.0-1.45 to 0.97-1.42 (sweep: 0.95 already gives 2.25 famines; it is a sensitive knob).
+- **After the fix:**
+  - **Rates:** famines 1.55 over 300 years and 1.70 over 1,000; riots 0.70 and 0.74; raids 7.6 and 7.5.
+  - **Famine dispersion:** 4.0 over 300 years (16% never starve; 3.8 and 16% before M5) and 10.7 over 1,000 years (9.4 in 6.11). The famine-prone fifth are now the harsh-climate settlements.
+  - **Riots:** the worst settlement's count over 1,000 years fell from 69 to 31.
+  - **Jobs and trade:** artisans' p10 rose from 2.6% to 5.8%, specialization stays at a 0.89 correlation with materials, and food trade is 4.9% of the harvest (was 7.0%).
+  - **Growth:** world population 1.21× at 300 years (p10 1.04, p90 1.39), with 14 foundings per world.
+- Reference hashes: the 6.7 setup → `727cedc09c1e11da`, the groups reference world → `1726483257679e5f`; both identical under Mono and .NET. 398 checks pass.
 ---
 
 ## 7. Roadmap
@@ -706,3 +721,4 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-19 | M4 (6.10): several cohorts per band, exact carve-out splits via the promotion sampler, movement factions, statistical 2-means split, merging with hysteresis (D31-D35); Q-D9 given first values, Q-D13 opened; 339 checks; loop hash `5b10b94a3f35529d` and groups hash `e25ef693ad59f223` (both match Mono) |
 | 2026-12-19 | Balance check after M3-M4 (6.11): 60×300 and 20×1,000-year runs and a per-century drift table; balance unchanged except riots +13% (intended); no long-run drift; riots always cite a cause (D36); hashes unchanged |
 | 2026-12-19 | M5 (6.12): map of sites and links, farmers/artisans/soldiers with goods as tools and wealth, trade, migration, founding and abandonment, spreading unrest (D37-D46); output-equivalence test; Q2 resolved, Q-D13 partly answered, Q-D14 and Q-D15 opened; 398 checks; loop hash `3e0bc9bdb5133adc`, groups hash `83a24dc95597819e` (both match Mono) |
+| 2026-12-20 | Balance check after M5 (6.13): famine trap in materials-poor farming towns found over 1,000-year runs and fixed with a granary reserve (D47); preventive check 0.97-1.42; loop hash `727cedc09c1e11da`, groups hash `1726483257679e5f` (both match Mono) |

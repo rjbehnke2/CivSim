@@ -97,7 +97,7 @@ namespace CivSim.Core.Simulation
                 if (pd <= pc) continue;
                 double mid = 0.5 * (pc + pd);
                 double q = p.GoodsTradeRate * access * (1 - pc / pd) * seller.Goods;
-                q = Math.Min(q, Math.Max(0, buyer.FoodStores - p.FoodKeepYears * nbuy) / mid);
+                q = Math.Min(q, Math.Max(0, buyer.FoodStores - p.GoodsPayKeepYears * nbuy) / mid);
                 if (q <= 0) continue;
                 seller.Goods -= q; buyer.Goods += q * arrive;
                 buyer.FoodStores -= q * mid; seller.FoodStores += q * mid * arrive;
