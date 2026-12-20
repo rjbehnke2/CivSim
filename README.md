@@ -12,7 +12,7 @@ The full design, decisions, progress, and open questions live in [docs/DESIGN.md
 | `Core.Tests/` | Dependency-free test runner. |
 | `docs/` | Design and progress document. |
 | `Sim.Cli/` | *Planned:* headless batch runner for tuning. |
-| `UnityProject/` | *Planned:* Unity viewer. |
+| `UnityProject/` | Unity 6000.7.1f1 project (URP) that references `Core/` as a local package. Viewer not built yet. |
 
 ## Running the tests
 
@@ -23,10 +23,12 @@ dotnet run -c Release
 
 ## Using the core in Unity
 
-Add this to `UnityProject/Packages/manifest.json`:
+`UnityProject/Packages/manifest.json` already references the core:
 
 ```json
 "com.civsim.core": "file:../../Core"
 ```
 
-Core build output goes to `bin~/` and `obj~/`, which Unity ignores.
+Core build output goes to `bin~/` and `obj~/`, which Unity ignores. Unity writes `.meta` files into `Core/`; commit them.
+
+To confirm the core compiles and runs in Unity, open the project and choose **CivSim > Run Core Smoke Test**, or run it headless (see docs/DESIGN.md, section 5.1).

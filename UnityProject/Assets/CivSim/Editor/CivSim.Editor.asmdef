@@ -1,0 +1,18 @@
+{
+  "name": "CivSim.Editor",
+  "rootNamespace": "CivSim.Editor",
+  "references": [
+    "CivSim.Core"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

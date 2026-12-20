@@ -1,7 +1,7 @@
 # CivSim (working title): Design and Progress
 
 **Last updated:** 2026-12-19
-**Current phase:** Phase 1, simulation core (Milestone 1 complete, Milestone 2 not started)
+**Current phase:** Phase 1, simulation core (M1 and M1.5 complete, M2 not started)
 
 This is the running document. Update the status snapshot, decisions log, open questions, and changelog at the end of each working session.
 
@@ -35,6 +35,7 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | Polities and conflict | Sketched only | |
 | Chronicle (causal event log) | Sketched only | `Event.causes` field is the key |
 | Player levers (environment variables) | Not designed | Needs a design pass |
+| Unity project | **Created; Core compiles and runs in Unity** | M1.5. Unity 6000.7.1f1, URP 3D template, editor smoke test only |
 | Unity viewer / UI | Not started | Core is built to be engine-independent first |
 | Headless batch runner (`Sim.Cli`) | Not started | Needed for tuning |
 
@@ -180,10 +181,19 @@ CivSim/
     Directory.Build.props              (build output to bin~/ obj~/ so Unity ignores it)
   Core.Tests/       dependency-free console test runner
   Sim.Cli/          [planned] headless batch runs for tuning
-  UnityProject/     [planned] viewer; references ../Core as a local package
+  UnityProject/     Unity 6000.7.1f1 project (URP); references ../Core as a local package
+    Assets/CivSim/Editor/   CivSim.Editor asmdef + CoreSmokeTest (menu CivSim > Run Core Smoke Test)
 ```
 
-Unity hookup: `"com.civsim.core": "file:../../CivSim/Core"` in `Packages/manifest.json` (adjust the path to your layout).
+Unity hookup: `"com.civsim.core": "file:../../Core"` in `UnityProject/Packages/manifest.json` (`file:` paths resolve relative to the `Packages/` folder). Unity writes `.meta` files into `Core/`; they are committed so GUIDs stay stable.
+
+Headless smoke test (needs the Unity CLI, `~/.unity/bin/unity`, and an activated license):
+
+```
+unity run UnityProject --no-tail --log-file /tmp/unity.log -- -nographics -executeMethod CivSim.Editor.CoreSmokeTest.RunBatch
+```
+
+Exit code 0 means Core compiled and the smoke test passed; the log carries the `[CivSim]` lines.
 
 ### 5.2 Determinism rules
 
@@ -238,7 +248,7 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 
 ### 6.4 Known limitations and gaps
 
-- Tests run on .NET 8 in a sandbox without NuGet. The core compiles for `netstandard2.1`, but **it has not yet been opened inside Unity**. First action when you hook it up: confirm it compiles there.
+- Tests were written against .NET 8 and also pass on .NET 10. Core now compiles and runs in Unity (M1.5, see 6.5).
 - Test runner is a plain console app; port to NUnit when convenient (each `Test_*` becomes a `[Test]`).
 - Definitions are in code; JSON loading is not implemented.
 - A promoted person is a *draw from* the distribution, not a literal member of the stored statistics. Fine for large cohorts; for very small cohorts variance can clamp at zero.
@@ -249,13 +259,21 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - **Output-equivalence test not written** (character contribution vs cohort mean contribution); required before the economy exists (see 4.9).
 - Profiles do not yet weight leadership skill, so rebel leaders' best skills are essentially random.
 
+### 6.5 M1.5: Unity hookup (complete)
+
+- Unity **6000.7.1f1** (latest LTS at the time; Intel Mac, x86_64), installed with the Unity CLI. Project created from the **Universal 3D (URP)** template with `--bare` (no Cinemachine or cloud services); template tutorial assets removed.
+- `com.civsim.core` added as a local `file:` package. `CivSim.Core.dll` compiled with **no errors or warnings**.
+- `CivSim.Editor` (editor-only asmdef) holds `CoreSmokeTest`, which mirrors `RunHistory` from `Core.Tests` plus a promote/demote round trip. Batch run exited 0 with `Core smoke test PASSED`.
+- **Cross-runtime determinism confirmed:** world hash for seed 2024 is `9e69c4b8e9590735` (seed 2025: `e9a6788dd05ef51c`) under both Unity's Mono and .NET 10 (Unity's bundled SDK, 115/115 checks). Keep these values as the reference; a change to them means history changed.
+- Not done: NUnit port, Unity Test Framework tests, a runtime (player-build) check of Core under IL2CPP.
+
 ---
 
 ## 7. Roadmap
 
 ### Phase 1: Simulation core
 - [x] **M1:** RNG, stats, definitions, cohort/character, promotion sampler, tests
-- [ ] **M1.5:** Open the core in Unity and confirm it compiles; set up local-package reference
+- [x] **M1.5:** Open the core in Unity and confirm it compiles; set up local-package reference
 - [ ] **M2a:** Formative history (cohort event ring buffer, backstory generation, nudges before scoring)
 - [ ] **M2b:** `Sim.Cli` headless runner plus first **seasonal loop** (cohort births/deaths/needs/grievance, no player input)
 - [ ] **M3:** Demotion rules and character lifecycle (aging, death, descendants inherit tendencies)
@@ -342,7 +360,7 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | Promotion causes economy discontinuities | Output-equivalence test before M5 |
 | Promotion storms during crises | Per-settlement caps and notable budget |
 | Unity pricing or terms change | Core is engine-independent; re-check terms before shipping |
-| Core hasn't been compiled in Unity yet | M1.5 |
+| ~~Core hasn't been compiled in Unity yet~~ | Resolved in M1.5 |
 
 ---
 
@@ -357,3 +375,4 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-19 | Engine discussion; Unity chosen (D5); engine-independent core adopted (D6) |
 | 2026-12-19 | Milestone 1 built: RNG, stats, definitions, cohort/character, promoter; 115 checks passing. Design corrections recorded in 6.3 |
 | 2026-12-19 | This running document created |
+| 2026-12-19 | M1.5: UnityProject/ created (6000.7.1f1, URP); Core compiles in Unity; smoke test passes; seed-2024 hash matches across Mono and .NET 10. Fixed the manifest path in 5.1 |

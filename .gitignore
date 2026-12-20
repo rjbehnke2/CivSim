@@ -10,7 +10,12 @@ obj~/
 .idea/
 *.DotSettings.user
 
-# Unity (for UnityProject/ once it exists)
+# Unity: IDE project files Unity regenerates in the project root
+UnityProject/*.csproj
+UnityProject/*.sln
+UnityProject/*.slnx
+
+# Unity
 [Ll]ibrary/
 [Tt]emp/
 [Oo]bj/
