@@ -19,6 +19,8 @@ namespace CivSim.Core.Characters
         public byte[] Passions;       // 0 none, 1 minor, 2 major
 
         public List<string> Biography = new List<string>();
+        /// <summary>Cohort events that marked this person while young, oldest first (formative history).</summary>
+        public List<FormativeExperience> Backstory = new List<FormativeExperience>();
 
         public double[] EffectiveAxes(WorldDefs defs)
         {

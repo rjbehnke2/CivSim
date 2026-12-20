@@ -18,6 +18,8 @@ namespace CivSim.Core.Cohorts
         public readonly RunningStats[] Axes;
         public readonly long[] TraitCounts;
         public readonly RunningStats[] Skills;
+        /// <summary>Notable events this cohort lived through; read by promotion for formative history.</summary>
+        public readonly CohortHistory History = new CohortHistory();
 
         public Cohort(WorldDefs defs, CohortKey key)
         {

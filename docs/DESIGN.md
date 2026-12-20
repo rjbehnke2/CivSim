@@ -1,7 +1,7 @@
 # CivSim (working title): Design and Progress
 
 **Last updated:** 2026-12-19
-**Current phase:** Phase 1, simulation core (M1 and M1.5 complete, M2 not started)
+**Current phase:** Phase 1, simulation core (M1, M1.5, M2a complete; M2b next)
 
 This is the running document. Update the status snapshot, decisions log, open questions, and changelog at the end of each working session.
 
@@ -28,7 +28,7 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | Promotion sampling | **Implemented and tested** | Milestone 1 |
 | Demotion | Basic (add stats back) | Open question on character changes since promotion (Q-D1) |
 | Cohort splitting and merging | Designed, not implemented | Event-driven and statistical splits |
-| Formative history (backstories) | Designed, not implemented | Next candidate milestone |
+| Formative history (backstories) | **Implemented and tested** | M2a. Event content is placeholder; nothing records events yet (M2b) |
 | Seasonal simulation loop | Designed, not implemented | Milestone 2 |
 | Economy / resources / settlements | Not designed in detail | |
 | Ideas system (religion, tech, culture) | Sketched only | Ideas spread through a social network |
@@ -57,6 +57,9 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D10 | UI: **UI Toolkit** (planned) | Better fit for data-heavy panels than uGUI |
 | D11 | Save format: Newtonsoft JSON while prototyping; consider MessagePack/MemoryPack later | Readable now, compact later |
 | D12 | Mechanics borrowed from RimWorld are fine; **implementation and content are original** | Mechanics are not copyrightable |
+| D13 | Formative nudges are **mean-zero redistribution**: marked +n(1−p), unmarked −n·p, Gaussian part drawn from R − D | Cohort stats already include what the cohort lived through; nudging on top would double count. Keeps "neutral = random cohort member" exact; history changes *who* is selected |
+| D14 | Characters carry a **structured backstory** (`FormativeExperience`: event id, type, season, age, severity, exposure, other party, applied shifts); grievance is a later reading of it | No grievance/mood/polity system yet (Q-D4); event ids give the chronicle its causal links |
+| D15 | Biography relevance is **profile alignment** (how much an event's nudge raises the trigger profile's score), not a trigger-kind table | No extra taxonomy to maintain; works for any profile |
 
 ---
 
@@ -119,16 +122,27 @@ Drafting a candidate:
 
 Temperature is the single storytelling knob: high means "an ordinary member of the cohort", low means "a near-perfect archetype". Use high temperatures for appointments, low for dramatic triggers. (Pins are hard conditioning and are not scaled by temperature.)
 
-### 4.5 Formative history (designed, not built)
+### 4.5 Formative history (implemented, M2a)
 
-Each cohort keeps a ring buffer of notable events (famine, plague, conquest, migration, harsh tax). When a character is promoted:
+Each cohort keeps a ring buffer (`CohortHistory`, 64 events) of notable events (`CohortEvent`: id, type, season, severity 0-1, optional other party such as the conqueror). Event kinds are `FormativeEventDef`s in `WorldDefs`: an exposure fraction plus per-axis nudges (cohort-std units), per-trait odds factors, and per-skill nudges.
 
-1. Filter events to when the character was roughly 5 to 25.
-2. Weight by relevance to the trigger and severity.
-3. Pick 1 to 3 and write them into the biography.
-4. Apply small nudges (famine survivor leans `hoarder`, conquered child gains grievance toward the conqueror). **Apply nudges before scoring** so history influences who is selected.
+While drafting each candidate (so history influences who is selected):
 
-This is what links characters to their cohort's past and gives the chronicle real causal chains.
+1. **Window:** take the cohort's events from when this candidate was 5 to 25 (by their drawn birth season) and not after the promotion season.
+2. **Marks:** each in-window event marks the candidate with probability p = severity × exposure (capped at 0.95). One RNG draw per in-window event.
+3. **Mean-zero nudges (D13):** marked candidates shift by +n(1−p), unmarked by −n·p, so the cohort mean is unchanged. The Gaussian part of the axes is drawn from R − D, where D = Σ p(1−p)·nnᵀ, so the **covariance is exactly R** too. Skills do the same per skill. Trait odds factors are normalized jointly with the personality affinity so **trait frequencies are exact** (before the existing caps and clamps). If many events pile up and R − D stops being positive definite, all nudges for that candidate shrink by a common factor.
+4. **Scoring** sees the nudged values, so a patience-seeking trigger prefers famine survivors, a rebel trigger prefers the conquered.
+
+For the chosen character:
+
+5. **Backstory (D14):** every marking event becomes a `FormativeExperience` (event id, type, season, age, severity, exposure, other party, the shifts it applied).
+6. **Biography:** up to 3 experiences, picked by severity × exp(relevance / temperature), where relevance is profile alignment (D15). They're written chronologically before the "rose from" line, e.g. "Age 9 (season 316): saw their home conquered (by party 7)."
+
+With no in-window events, the draw and RNG stream are bit-identical to M1 (tested).
+
+Placeholder event content: famine (patience+, empathy−, hoarder ×2.5, farming+), plague (orthodoxy+, zealot ×1.8), conquest (aggression+, defiant ×2, combat+, has other party), migration (curiosity+, orthodoxy−, visionary ×1.5), harsh tax (ambition+, defiant ×1.6, hoarder ×1.4, has other party).
+
+Not done: nothing records events yet (the seasonal loop, M2b, will). Cohort aging between age bands and splits must carry the history along (M3/M4). "Grievance toward the conqueror" exists only as backstory data until Q-D4 is settled.
 
 ### 4.6 Cohort splitting and merging (designed, not built)
 
@@ -267,6 +281,13 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - **Cross-runtime determinism confirmed:** world hash for seed 2024 is `9e69c4b8e9590735` (seed 2025: `e9a6788dd05ef51c`) under both Unity's Mono and .NET 10 (Unity's bundled SDK, 115/115 checks). Keep these values as the reference; a change to them means history changed.
 - Not done: NUnit port, Unity Test Framework tests, a runtime (player-build) check of Core under IL2CPP.
 
+### 6.6 M2a: Formative history (complete)
+
+- New: `CohortEvent` + `CohortHistory` (Cohorts/), `FormativeEventDef` + `WorldDefs.Events` and formative settings (Definitions/), `FormativeExperience` + `Character.Backstory` (Characters/), `Linear.TryCholesky`. `Promoter.Draft` applies formative history; `Promoter.Relevance` is public.
+- Design decisions D13-D15 (mean-zero nudges, structured backstory, profile-alignment relevance).
+- Tests: 204 checks pass (89 new). New tests cover the ring buffer, the neutral test rerun on a cohort with five events (means, stds, correlation, trait frequencies, skill means all preserved; marked shares equal exposure), the selection shift (a patience trigger picks famine survivors 70%+ vs 60% base; survivors lean hoarder), the age window (out-of-window history leaves draws bit-identical; partial windows mark only the old enough), backstory/biography shape and relevance, the round trip with history, and determinism.
+- **Reference hashes:** seed 2024 without history is still `9e69c4b8e9590735`. With the 3-event history in `RunHistory(seed, true)` it is `2fcb2f09edfd4088`. Both match under Unity's Mono and .NET 10, and the Unity smoke test now asserts both.
+
 ---
 
 ## 7. Roadmap
@@ -274,7 +295,7 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 ### Phase 1: Simulation core
 - [x] **M1:** RNG, stats, definitions, cohort/character, promotion sampler, tests
 - [x] **M1.5:** Open the core in Unity and confirm it compiles; set up local-package reference
-- [ ] **M2a:** Formative history (cohort event ring buffer, backstory generation, nudges before scoring)
+- [x] **M2a:** Formative history (cohort event ring buffer, backstory generation, nudges before scoring)
 - [ ] **M2b:** `Sim.Cli` headless runner plus first **seasonal loop** (cohort births/deaths/needs/grievance, no player input)
 - [ ] **M3:** Demotion rules and character lifecycle (aging, death, descendants inherit tendencies)
 - [ ] **M4:** Cohort splitting and merging (event-driven first, statistical later)
@@ -332,7 +353,8 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 - **Q-D1. Demotion and character change.** A character's skills, traits, and beliefs may change after promotion. On demotion, what gets folded into the cohort? *Fold the current values; the stats just absorb whatever the person became.*
 - **Q-D2. Demotion triggers.** Influence below threshold for N years? Retirement? Death? How long is "N"?
 - **Q-D3. Contradictory traits.** Add hard incompatibility rules between traits and extreme axis values, or leave it probabilistic?
-- **Q-D4. Needs and mood.** Which needs exist (food, safety, status, belonging, meaning)? How does mood aggregate into cohort grievance?
+- **Q-D4. Needs and mood.** Which needs exist (food, safety, status, belonging, meaning)? How does mood aggregate into cohort grievance? How should a character's formative backstory (e.g. a conquest by party X) turn into grievance?
+- **Q-D10. Formative event content.** The five event kinds and their nudge values are placeholders. Which events matter, and how strong should they be? (Tune with M2b batch runs.)
 - **Q-D5. Ideas representation.** How are beliefs stored per character and per cohort, and how does an idea mutate? This is the next major design problem.
 - **Q-D6. Technology.** Emergent from conditions or partially authored? How much content do we write by hand?
 - **Q-D7. Culture.** Is culture a first-class entity separate from faith? Does it carry its own correlation matrix and trait frequencies?
@@ -376,3 +398,4 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-19 | Milestone 1 built: RNG, stats, definitions, cohort/character, promoter; 115 checks passing. Design corrections recorded in 6.3 |
 | 2026-12-19 | This running document created |
 | 2026-12-19 | M1.5: UnityProject/ created (6000.7.1f1, URP); Core compiles in Unity; smoke test passes; seed-2024 hash matches across Mono and .NET 10. Fixed the manifest path in 5.1 |
+| 2026-12-19 | M2a: formative history implemented (D13-D15); 204 checks pass; M1 hash unchanged; history hash matches across Mono and .NET 10 |

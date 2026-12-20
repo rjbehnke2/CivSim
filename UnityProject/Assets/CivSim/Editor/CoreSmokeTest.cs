@@ -39,6 +39,12 @@ namespace CivSim.Editor
             Debug.Log("[CivSim] world hash seed 2024: " + a.ToString("x16") + " / " + b.ToString("x16") + ", seed 2025: " + c.ToString("x16"));
             if (a != b) { Debug.LogError("[CivSim] same seed produced different history"); ok = false; }
             if (a == c) { Debug.LogError("[CivSim] different seeds produced identical history"); ok = false; }
+            // Reference values from the .NET test runner (DESIGN 6.5 / 6.6). A mismatch means Mono and .NET disagree.
+            if (a != 0x9e69c4b8e9590735UL) { Debug.LogError("[CivSim] seed 2024 hash differs from the .NET reference"); ok = false; }
+
+            ulong h = RunHistory(2024, true);
+            Debug.Log("[CivSim] world hash with formative history, seed 2024: " + h.ToString("x16"));
+            if (h != 0x2fcb2f09edfd4088UL) { Debug.LogError("[CivSim] formative-history hash differs from the .NET reference"); ok = false; }
 
             // Round trip: promote then demote restores the cohort's sufficient statistics.
             var d = Create();
@@ -85,11 +91,18 @@ namespace CivSim.Editor
 
         static ulong Fnv(ulong h, ulong v) { unchecked { h ^= v; return h * 1099511628211UL; } }
 
-        static ulong RunHistory(ulong seed)
+        static ulong RunHistory(ulong seed, bool withHistory = false)
         {
             var d = Create();
             var promoter = new Promoter(d, seed);
             var cohorts = new[] { MakeCohort(d, 100_000, 1), MakeCohort(d, 80_000, 2), MakeCohort(d, 30_000, 3) };
+            if (withHistory)
+                foreach (var c in cohorts)
+                {
+                    c.History.Record(new CohortEvent { Id = 900, Type = Famine, Season = -110, Severity = 1.0, OtherParty = -1 });
+                    c.History.Record(new CohortEvent { Id = 901, Type = Conquest, Season = -90, Severity = 0.8, OtherParty = 4 });
+                    c.History.Record(new CohortEvent { Id = 902, Type = Plague, Season = -70, Severity = 0.6, OtherParty = -1 });
+                }
             ulong h = 14695981039346656037UL;
             int id = 0;
             for (int season = 0; season < 40; season++)

@@ -38,6 +38,14 @@ public static class Program
         Run("Conservation: removing the tail leaves a calmer cohort", Test_Conservation);
         Run("Determinism: same seed, same history", Test_Determinism);
         Run("Coherence audit (read this one)", Test_Audit);
+        Run("History: cohort event ring buffer", Test_HistoryBuffer);
+        Run("Formative: neutral promotion still reproduces a cohort with history", Test_FormativeNeutral);
+        Run("Formative: history shifts who is selected", Test_FormativeSelection);
+        Run("Formative: only events at ages 5-25 count; others change nothing", Test_FormativeWindow);
+        Run("Formative: backstory and biography", Test_FormativeBiography);
+        Run("Formative: round trip with history", Test_FormativeRoundTrip);
+        Run("Formative: determinism and M1 reference hash", Test_FormativeDeterminism);
+        Run("Formative audit (read this one)", Test_FormativeAudit);
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
         return _failures == 0 ? 0 : 1;
@@ -246,11 +254,19 @@ public static class Program
 
     static ulong Fnv(ulong h, ulong v) { unchecked { h ^= v; return h * 1099511628211UL; } }
 
-    static ulong RunHistory(ulong seed)
+    static ulong RunHistory(ulong seed, bool withHistory = false)
     {
         var d = Create();
         var promoter = new Promoter(d, seed);
         var cohorts = new[] { MakeCohort(d, 100_000, 1), MakeCohort(d, 80_000, 2), MakeCohort(d, 30_000, 3) };
+        if (withHistory)
+            foreach (var c in cohorts)
+            {
+                // Promotions run at seasons 0-39 from ages 30-39, so births are around seasons -160..-120.
+                c.History.Record(new CohortEvent { Id = 900, Type = Famine, Season = -110, Severity = 1.0, OtherParty = -1 });
+                c.History.Record(new CohortEvent { Id = 901, Type = Conquest, Season = -90, Severity = 0.8, OtherParty = 4 });
+                c.History.Record(new CohortEvent { Id = 902, Type = Plague, Season = -70, Severity = 0.6, OtherParty = -1 });
+            }
         ulong h = 14695981039346656037UL;
         int id = 0;
         for (int season = 0; season < 40; season++)
@@ -292,6 +308,233 @@ public static class Program
             string top = "";
             double bestS = -1; for (int s = 0; s < 5; s++) if (ch.SkillLevels[s] > bestS) { bestS = ch.SkillLevels[s]; top = d.Skills[s].Name; }
             Console.WriteLine("   #" + i + " age " + ch.AgeYears + " [" + string.Join(", ", tr) + "] " + string.Join(" ", ax) + " | best skill " + top + " " + bestS.ToString("F0"));
+        }
+    }
+
+    // ---------- formative history (M2a) ----------
+
+    // Promotions at season 400 from ages 30-39 have births in seasons 241..280, so events at seasons
+    // 300..344 fall inside every candidate's 5-25 window.
+    static Cohort MakeHistoryCohort(WorldDefs d, long count)
+    {
+        var c = MakeCohort(d, count);
+        c.History.Record(new CohortEvent { Id = 501, Type = Famine, Season = 304, Severity = 1.0, OtherParty = -1 });
+        c.History.Record(new CohortEvent { Id = 502, Type = Conquest, Season = 316, Severity = 0.9, OtherParty = 7 });
+        c.History.Record(new CohortEvent { Id = 503, Type = Plague, Season = 328, Severity = 0.8, OtherParty = -1 });
+        c.History.Record(new CohortEvent { Id = 504, Type = HarshTax, Season = 336, Severity = 1.0, OtherParty = 7 });
+        c.History.Record(new CohortEvent { Id = 505, Type = Migration, Season = 340, Severity = 0.6, OtherParty = -1 });
+        return c;
+    }
+
+    static bool HasMark(Character ch, ulong eventId)
+    {
+        foreach (var x in ch.Backstory) if (x.EventId == eventId) return true;
+        return false;
+    }
+
+    static void Test_HistoryBuffer()
+    {
+        var h = new CohortHistory(4);
+        for (int i = 0; i < 6; i++) h.Record(new CohortEvent { Id = (ulong)i, Type = 0, Season = i * 10, Severity = 0.5 });
+        Check(h.Count == 4, "count capped at capacity");
+        Check(h[0].Id == 2 && h[3].Id == 5, "oldest overwritten, order kept (" + h[0].Id + ".." + h[3].Id + ")");
+        var l = h.ToList(); bool ordered = true;
+        for (int i = 1; i < l.Count; i++) if (l[i].Season < l[i - 1].Season) ordered = false;
+        Check(ordered, "chronological");
+        bool threw = false;
+        try { h.Record(new CohortEvent { Id = 9, Season = 0, Severity = 0.5 }); } catch (ArgumentException) { threw = true; }
+        Check(threw, "out-of-order event rejected");
+        threw = false;
+        try { h.Record(new CohortEvent { Id = 9, Season = 100, Severity = 1.5 }); } catch (ArgumentException) { threw = true; }
+        Check(threw, "severity above 1 rejected");
+    }
+
+    static void Test_FormativeNeutral()
+    {
+        // Same checks as Test_Neutral, on a cohort with five formative events in every candidate's window.
+        // Mean-zero redistribution must leave the cohort's distribution intact.
+        var d = Create();
+        var c = MakeHistoryCohort(d, 2_000_000);
+        var promoter = new Promoter(d, 4242);
+        var axes = new List<double>[6]; for (int i = 0; i < 6; i++) axes[i] = new List<double>();
+        var skills = new List<double>[5]; for (int i = 0; i < 5; i++) skills[i] = new List<double>();
+        var traitHits = new int[8]; int famine = 0, conquest = 0, anyMark = 0;
+        const int N = 10000;
+        for (int i = 0; i < N; i++)
+        {
+            var ch = promoter.Promote(c, Req(c, i, (ulong)i, 1e9, RebelProfile(d)));
+            for (int a = 0; a < 6; a++) axes[a].Add(ch.BaseAxes[a]);
+            for (int s = 0; s < 5; s++) skills[s].Add(ch.SkillLevels[s]);
+            foreach (var t in ch.Traits) traitHits[t]++;
+            if (HasMark(ch, 501)) famine++;
+            if (HasMark(ch, 502)) conquest++;
+            if (ch.Backstory.Count > 0) anyMark++;
+        }
+        for (int a = 0; a < 6; a++) { Near(Mean(axes[a]), 0, 0.04, "axis " + a + " mean"); Near(Std(axes[a]), 1, 0.04, "axis " + a + " std"); }
+        for (int s = 0; s < 5; s++) Near(Mean(skills[s]), SkillMean[s], 0.25, "skill " + s + " mean");
+        for (int s = 0; s < 5; s++) Near(Std(skills[s]), SkillStd[s], 0.35, "skill " + s + " std (clamped at 0)");
+        for (int t = 0; t < 8; t++) Near((double)traitHits[t] / N, TraitFreq[t], 0.012, "trait " + t + " frequency");
+        double ma = Mean(axes[Ambition]), mg = Mean(axes[Aggression]), cov = 0;
+        for (int i = 0; i < N; i++) cov += (axes[Ambition][i] - ma) * (axes[Aggression][i] - mg);
+        Near(cov / N / (Std(axes[Ambition]) * Std(axes[Aggression])), 0.4, 0.04, "ambition-aggression correlation");
+        Near((double)famine / N, 0.6, 0.02, "famine marks its exposure (p = 1.0 x 0.6)");
+        Near((double)conquest / N, 0.63, 0.02, "conquest marks its exposure (p = 0.9 x 0.7)");
+        Check(anyMark > N * 0.9, "almost everyone was marked by something (" + anyMark + ")");
+    }
+
+    static void Test_FormativeSelection()
+    {
+        var d = Create();
+        // Neutral: famine-marked share equals exposure; within it, hoarders are enriched (and depleted outside).
+        var c = MakeCohort(d, 2_000_000);
+        c.History.Record(new CohortEvent { Id = 601, Type = Famine, Season = 320, Severity = 1.0, OtherParty = -1 });
+        var promoter = new Promoter(d, 808);
+        int marked = 0, hoardMarked = 0, hoardUnmarked = 0, hoard = 0; const int N = 10000;
+        for (int i = 0; i < N; i++)
+        {
+            var ch = promoter.Promote(c, Req(c, i, (ulong)i, 1e9, PromotionProfile.Neutral()));
+            bool m = HasMark(ch, 601), h = Array.IndexOf(ch.Traits, Hoarder) >= 0;
+            if (m) { marked++; if (h) hoardMarked++; } else if (h) hoardUnmarked++;
+            if (h) hoard++;
+        }
+        double rm = (double)hoardMarked / marked, ru = (double)hoardUnmarked / (N - marked);
+        Near((double)marked / N, 0.6, 0.015, "neutral: marked share = exposure");
+        Near((double)hoard / N, TraitFreq[Hoarder], 0.01, "neutral: hoarder frequency preserved overall");
+        Check(rm > 1.5 * ru, "famine survivors lean hoarder (" + rm.ToString("F3") + " vs " + ru.ToString("F3") + ")");
+
+        // A trigger that wants patient people (famine nudges patience up) now prefers famine survivors.
+        var p = PromotionProfile.Zeros(d); p.AxisWeights[Patience] = 2.0;
+        int pm = 0; const int M = 3000;
+        for (int i = 0; i < M; i++) if (HasMark(promoter.Promote(c, Req(c, N + i, (ulong)(N + i), 0.3, p)), 601)) pm++;
+        Check((double)pm / M > 0.7, "patience trigger selects famine survivors (" + ((double)pm / M).ToString("F2") + " vs 0.60)");
+    }
+
+    static void Test_FormativeWindow()
+    {
+        var d = Create();
+        // Before birth, adulthood, and the future: none of these can mark anyone promoted at season 400.
+        var c = MakeCohort(d, 1_000_000);
+        c.History.Record(new CohortEvent { Id = 701, Type = Famine, Season = 40, Severity = 1.0, OtherParty = -1 });
+        c.History.Record(new CohortEvent { Id = 702, Type = Conquest, Season = 396, Severity = 1.0, OtherParty = 3 });
+        c.History.Record(new CohortEvent { Id = 703, Type = Plague, Season = 1000, Severity = 1.0, OtherParty = -1 });
+        var plain = MakeCohort(d, 1_000_000);
+        var p1 = new Promoter(d, 31); var p2 = new Promoter(d, 31);
+        bool none = true, identical = true;
+        for (int i = 0; i < 500; i++)
+        {
+            var a = p1.Promote(c, Req(c, i, (ulong)i, 0.8, RebelProfile(d)));
+            var b = p2.Promote(plain, Req(plain, i, (ulong)i, 0.8, RebelProfile(d)));
+            if (a.Backstory.Count > 0 || a.Biography.Count != 1) none = false;
+            for (int k = 0; k < 6; k++) if (a.BaseAxes[k] != b.BaseAxes[k]) identical = false;
+            if (a.Traits.Length != b.Traits.Length || a.AgeYears != b.AgeYears) identical = false;
+        }
+        Check(none, "no backstory from out-of-window events");
+        Check(identical, "out-of-window history leaves draws bit-identical to a cohort with no history");
+
+        // Partial window: an event at season 280 hit only people then aged 5-9 (born 241..260).
+        var c2 = MakeCohort(d, 1_000_000);
+        c2.History.Record(new CohortEvent { Id = 704, Type = Migration, Season = 280, Severity = 1.0, OtherParty = -1 });
+        var p3 = new Promoter(d, 32);
+        int hits = 0; bool agesOk = true;
+        for (int i = 0; i < 2000; i++)
+        {
+            var ch = p3.Promote(c2, Req(c2, i, (ulong)i, 1e9, PromotionProfile.Neutral()));
+            foreach (var x in ch.Backstory)
+            {
+                hits++;
+                if (x.AgeYears < 5 || x.AgeYears > 25 || x.AgeYears != (x.Season - ch.BirthSeason) / 4) agesOk = false;
+            }
+        }
+        Check(agesOk, "every recorded age at the event is 5-25 and consistent with the birth season");
+        // About half of the band was old enough (ages 35-39 now), times exposure 0.8: ~40%.
+        Near(hits / 2000.0, 0.4, 0.05, "partial window marks only the old enough");
+    }
+
+    static void Test_FormativeBiography()
+    {
+        var d = Create();
+        var rebel = RebelProfile(d);
+        double rc = Promoter.Relevance(d, d.Events[Conquest], rebel), rf = Promoter.Relevance(d, d.Events[Famine], rebel);
+        Check(rc > rf, "rebel profile finds conquest more relevant than famine (" + rc.ToString("F2") + " vs " + rf.ToString("F2") + ")");
+        Check(Promoter.Relevance(d, d.Events[Conquest], PromotionProfile.Neutral()) == 0, "neutral profile: relevance 0");
+
+        var c = MakeCohort(d, 1_000_000);
+        for (int k = 0; k < 3; k++)
+        {
+            c.History.Record(new CohortEvent { Id = 800 + (ulong)k * 2, Type = Famine, Season = 300 + k * 16, Severity = 1.0, OtherParty = -1 });
+            c.History.Record(new CohortEvent { Id = 801 + (ulong)k * 2, Type = Conquest, Season = 308 + k * 16, Severity = 1.0, OtherParty = 9 });
+        }
+        var promoter = new Promoter(d, 64);
+        bool shapeOk = true, orderOk = true, partyOk = true, shiftOk = true;
+        int crowded = 0, markedConq = 0, markedAll = 0, shownConq = 0, shownAll = 0;
+        for (int i = 0; i < 2000; i++)
+        {
+            var ch = promoter.Promote(c, Req(c, i, (ulong)i, 0.5, rebel));
+            int shown = 0;
+            for (int k = 0; k < ch.Backstory.Count; k++)
+            {
+                var x = ch.Backstory[k];
+                if (k > 0 && x.Season < ch.Backstory[k - 1].Season) orderOk = false;
+                if (x.EventType == Conquest && (x.OtherParty != 9 || x.AxisShift[Aggression] <= 0)) partyOk = false;
+                if (x.EventType == Famine && (x.OtherParty != -1 || x.AxisShift[Patience] <= 0 || x.TraitFactor[Hoarder] <= 1)) shiftOk = false;
+                if (x.InBiography) shown++;
+            }
+            if (shown != Math.Min(ch.Backstory.Count, 3) || ch.Biography.Count != shown + 1) shapeOk = false;
+            if (ch.Backstory.Count > 3)
+            {
+                crowded++;
+                foreach (var x in ch.Backstory)
+                {
+                    markedAll++; if (x.EventType == Conquest) markedConq++;
+                    if (x.InBiography) { shownAll++; if (x.EventType == Conquest) shownConq++; }
+                }
+            }
+        }
+        Check(shapeOk, "biography tells min(marked, 3) formative events plus the rise");
+        Check(orderOk, "backstory is chronological");
+        Check(partyOk, "conquest keeps its other party and raises aggression");
+        Check(shiftOk, "famine raises patience and hoarder odds, no other party");
+        double sm = (double)markedConq / markedAll, ss = (double)shownConq / shownAll;
+        Check(crowded > 100 && ss > sm + 0.03, "when crowded, the rebel's biography favors conquest (" + ss.ToString("F2") + " shown vs " + sm.ToString("F2") + " marked, n=" + crowded + ")");
+    }
+
+    static void Test_FormativeRoundTrip()
+    {
+        var d = Create();
+        var c = MakeHistoryCohort(d, 50_000);
+        var before = Snapshot(c);
+        var promoter = new Promoter(d, 78);
+        var people = new List<Character>();
+        for (int i = 0; i < 200; i++) people.Add(promoter.Promote(c, Req(c, i, (ulong)i, 0.7, RebelProfile(d))));
+        for (int i = people.Count - 1; i >= 0; i--) promoter.Demote(c, people[i]);
+        var after = Snapshot(c);
+        Check(c.Count == 50_000, "count restored");
+        for (int i = 0; i < before.Length; i++) Near(after[i], before[i], 1e-6 * Math.Max(1, Math.Abs(before[i])), "stat " + i + " restored");
+        for (int t = 0; t < 8; t++) Check(c.TraitCounts[t] == (long)Math.Round(TraitFreq[t] * 50_000), "trait count " + t + " restored exactly");
+        Check(c.History.Count == 5, "history untouched by promotion");
+    }
+
+    static void Test_FormativeDeterminism()
+    {
+        Check(RunHistory(2024) == 0x9e69c4b8e9590735UL, "no-history run matches the M1 reference hash");
+        ulong a = RunHistory(2024, true), b = RunHistory(2024, true);
+        Console.WriteLine("  world hash with history, seed 2024: " + a.ToString("x16"));
+        Check(a == b, "same seed with history gives identical results");
+        Check(a != RunHistory(2024), "history changes the result");
+    }
+
+    static void Test_FormativeAudit()
+    {
+        var d = Create();
+        var c = MakeHistoryCohort(d, 500_000);
+        var promoter = new Promoter(d, 2718);
+        Console.WriteLine("  Three rebel leaders from a cohort that lived through famine, conquest, plague, tax and migration:");
+        for (int i = 0; i < 3; i++)
+        {
+            var ch = promoter.Promote(c, Req(c, i, 2000 + (ulong)i, 0.6, RebelProfile(d)));
+            var tr = new List<string>(); foreach (var t in ch.Traits) tr.Add(d.Traits[t].Name);
+            Console.WriteLine("   #" + i + " age " + ch.AgeYears + " [" + string.Join(", ", tr) + "] marked by " + ch.Backstory.Count + " event(s)");
+            foreach (var line in ch.Biography) Console.WriteLine("      " + line);
         }
     }
 }
