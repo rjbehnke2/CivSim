@@ -705,6 +705,16 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - **Known gaps:**
   - Populations aren't recorded over time, so significance measures deaths against the starting settlement size.
   - The text is English templates only (Q12).
+- **Second pass** (a parallel agent, merged after M7):
+  - **Names:** names everywhere, from `Core/Story`, with map labels for the largest settlements and hover text.
+  - **"Why?" panel:** clicking a chronicle row opens its explanation, with clickable causes and back navigation.
+  - **Character panel:** uses `Biography`.
+  - **Tabs:** a Timeline tab (world or settlement; entries open their "Why?"), and a Faiths tab with the top ideas, their holders, settlements and founders.
+  - **Ideas:** each settlement's beliefs and customs with their shares, and a Faith map mode that colours settlements by majority belief (stable hue per idea) with a legend.
+  - **Player options:** `-civsimSeed` and `-civsimYears`.
+  - **Viewer check:** 48 checks, passing on the M7 Core.
+  - **To watch:** one of three player runs rendered garbled text (an intermittent Unity text-atlas problem on this Mac; an identical rerun was clean).
+  - **Core requests:** structured links from `Explain` (the viewer parses `#id` tokens), and a per-settlement list of held ideas.
 ---
 
 ## 7. Roadmap
@@ -740,7 +750,7 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 ### Phase 5: Unity viewer
 - [x] World/map view (first pass, 6.16)
 - [x] Time controls and fast-forward (first pass)
-- [ ] Chronicle, timeline, and character panels (UI Toolkit): chronicle, settlement and character panels done (first pass); timeline to come
+- [x] Chronicle, timeline, and character panels (UI Toolkit): first pass, with names, "Why?" explanations, biographies, a timeline tab and faiths (6.16)
 - [ ] Save/load, JSON-loaded definitions
 
 ### Standing work
@@ -835,3 +845,4 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-20 | Unity viewer, first pass (6.16): map, time controls, settlement, character and chronicle panels; viewer check |
 | 2026-12-21 | M7 (6.17): religion; temples with tithe, relief, order and persecution; high priests and crisis prophets; holy sites and pilgrims; rivalry; crises of faith (D52-D55); loop hash `2762fd59fcfd1515`, groups hash `983465ef58f1592a` (match Mono) |
 | 2026-12-21 | Storytelling layer (6.18): names, why-explanations, biographies and timelines (`civsim why`, `bio`, `timeline`), with text for M7's events |
+| 2026-12-21 | Unity viewer, second pass (6.16): names, Why? panel, biographies, timeline and faiths tabs, Faith map mode |

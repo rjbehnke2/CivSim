@@ -82,6 +82,172 @@
   padding: 6px 8px;
 }
 
+.map-labels {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+}
+
+.map-label {
+  position: absolute;
+  font-size: 11px;
+  color: rgb(235, 238, 242);
+  -unity-text-outline-width: 1px;
+  -unity-text-outline-color: rgb(10, 12, 16);
+  -unity-font-style: bold;
+}
+
+.hover-label {
+  position: absolute;
+  padding: 3px 6px;
+  font-size: 12px;
+  background-color: rgba(20, 22, 26, 0.9);
+  border-width: 1px;
+  border-color: rgb(84, 90, 100);
+  border-radius: 3px;
+}
+
+.map-mode-bar {
+  flex-direction: row;
+  align-items: center;
+}
+
+.mode-button {
+  height: 22px;
+  min-width: 52px;
+  margin: 0 2px;
+}
+
+.faith-legend {
+  flex-direction: row;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.faith-legend-item {
+  flex-direction: row;
+  align-items: center;
+  margin-right: 10px;
+}
+
+.faith-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  margin-right: 4px;
+}
+
+.tab-bar {
+  flex-direction: row;
+  flex-shrink: 0;
+  margin-bottom: 4px;
+}
+
+.tab-button {
+  flex-grow: 1;
+  height: 26px;
+  margin: 0 1px;
+}
+
+.viewer-root .tab-button.selected,
+.viewer-root .mode-button.selected {
+  background-color: rgb(70, 110, 170);
+  border-color: rgb(110, 150, 210);
+}
+
+.tab-content {
+  flex-grow: 1;
+  flex-basis: 0;
+}
+
+.tab-scroll {
+  flex-grow: 1;
+}
+
+.timeline-section {
+  -unity-font-style: bold;
+  white-space: normal;
+  margin-top: 6px;
+  color: rgb(200, 205, 214);
+}
+
+.story-row {
+  white-space: normal;
+  padding: 2px 4px;
+  border-bottom-width: 1px;
+  border-bottom-color: rgb(48, 52, 60);
+}
+
+.story-row.link {
+  color: rgb(160, 200, 255);
+}
+
+.story-row.link:hover {
+  background-color: rgb(50, 58, 72);
+}
+
+.faith-row {
+  flex-direction: row;
+  align-items: center;
+  padding: 2px 4px;
+  border-bottom-width: 1px;
+  border-bottom-color: rgb(48, 52, 60);
+}
+
+.faith-row:hover {
+  background-color: rgb(50, 58, 72);
+}
+
+.faith-row-text {
+  flex-shrink: 1;
+  white-space: normal;
+}
+
+.why-panel {
+  flex-grow: 1.3;
+  flex-basis: 0;
+  margin-top: 6px;
+  padding: 6px;
+  background-color: rgb(44, 48, 56);
+  border-width: 1px;
+  border-color: rgb(70, 76, 86);
+  border-radius: 4px;
+}
+
+.why-header {
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.why-title {
+  flex-grow: 1;
+  flex-shrink: 1;
+  white-space: normal;
+  margin: 0 6px;
+}
+
+.why-line {
+  white-space: normal;
+  padding: 1px 2px;
+}
+
+.why-line.link {
+  color: rgb(160, 200, 255);
+}
+
+.why-line.link:hover {
+  background-color: rgb(56, 64, 80);
+}
+
+.settlement-scroll {
+  flex-shrink: 1;
+  max-height: 55%;
+}
+
 .legend-label {
   color: rgb(170, 176, 186);
   font-size: 12px;

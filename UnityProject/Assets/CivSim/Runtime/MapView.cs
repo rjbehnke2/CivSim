@@ -22,6 +22,12 @@ namespace CivSim.Viewer
         public static readonly Color RiotColor = new Color(0.98f, 0.8f, 0.2f);
         public static readonly Color EdgeColor = new Color(0.55f, 0.6f, 0.68f, 0.35f);
         public static readonly Color SelectionColor = Color.white;
+        /// <summary>Faith mode: a settlement where no belief holds a majority.</summary>
+        public static readonly Color NoFaithColor = new Color(0.62f, 0.63f, 0.66f);
+
+        public enum MapMode { State, Faith }
+        /// <summary>What the disc colours show: settlement state (default) or majority belief.</summary>
+        public MapMode Mode = MapMode.State;
 
         /// <summary>A riot within this many seasons counts as recent.</summary>
         public const int RecentRiotSeasons = 4;
@@ -93,7 +99,7 @@ namespace CivSim.Viewer
                 else
                 {
                     d = Mathf.Clamp(MinDiameter + 0.25f * Mathf.Sqrt((float)(s.Population / reference)), MinDiameter, MaxDiameter);
-                    c = StateColor(w, s);
+                    c = ColorFor(w, s, Mode);
                 }
                 discs[i].transform.localScale = new Vector3(d, d, 1);
                 discs[i].color = c;
@@ -135,6 +141,32 @@ namespace CivSim.Viewer
                 case SettlementState.RecentRiot: return RiotColor;
                 default: return NormalColor;
             }
+        }
+
+        /// <summary>A disc's colour in a map mode.</summary>
+        public static Color ColorFor(World w, Settlement s, MapMode mode)
+        {
+            return mode == MapMode.Faith ? FaithColor(s.MajorityBelief) : StateColor(w, s);
+        }
+
+        /// <summary>A stable colour per idea id (golden-ratio hue steps, so neighbouring ids differ), grey for 0.</summary>
+        public static Color FaithColor(int ideaId)
+        {
+            if (ideaId <= 0) return NoFaithColor;
+            float h = (float)((ideaId * 0.6180339887 + 0.07) % 1.0);
+            float sat = ideaId % 3 == 1 ? 0.55f : 0.75f, val = ideaId % 2 == 0 ? 0.95f : 0.8f;
+            return Color.HSVToRGB(h, sat, val);
+        }
+
+        /// <summary>A site's disc diameter in map units, and its centre.</summary>
+        public float DiscDiameter(int siteIndex) { return siteIndex >= 0 && siteIndex < discs.Length ? discs[siteIndex].transform.localScale.x : 0f; }
+        public Vector2 DiscCentre(int siteIndex) { return discs[siteIndex].transform.localPosition; }
+
+        /// <summary>A map point to screen pixels (origin bottom left).</summary>
+        public Vector2 MapToScreen(Vector2 mapPoint)
+        {
+            Vector3 p = MapCamera.WorldToScreenPoint(transform.position + new Vector3(mapPoint.x, mapPoint.y, 0));
+            return new Vector2(p.x, p.y);
         }
 
         /// <summary>The live settlement whose disc is under a map point (generous for small discs), or 0.</summary>

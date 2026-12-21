@@ -14,8 +14,10 @@ namespace CivSim.Viewer
     /// The viewer: owns the world, steps it on the main thread through a SimClock, and keeps the map (MapView) and the
     /// UI Toolkit panels (ViewerUI) in sync. Also the API the editor check drives (NewWorld, StepSeasons, Select).
     ///
-    /// Command line (player builds): -civsimCapture &lt;file.png&gt; [-civsimCaptureSeasons N] steps N seasons (default 100),
-    /// selects the settlement with the most notables, shows the first one's biography, saves a screenshot and quits.
+    /// Command line (player builds): [-civsimSeed N] starts with that world. -civsimCapture &lt;file.png&gt; [-civsimCaptureSeasons N | -civsimYears N] steps N seasons
+    /// (default 100) or N years, selects the settlement with the most notables and shows the first one's biography, turns
+    /// on the Faith map mode, opens the Faiths tab and the "Why?" panel of the most recent conversion (or the latest event
+    /// with causes), saves a screenshot, then switches to the Timeline tab and saves &lt;file&gt;-timeline.png, and quits.
     /// </summary>
     public sealed class ViewerApp : MonoBehaviour
     {
@@ -45,12 +47,14 @@ namespace CivSim.Viewer
         void Start()
         {
             if (Document != null && Document.rootVisualElement != null) BindUI(Document.rootVisualElement);
-            NewWorldAsync((ulong)Math.Max(0, StartSeed));
+            ulong seed = ulong.TryParse(Arg("-civsimSeed"), out ulong argSeed) ? argSeed : (ulong)Math.Max(0, StartSeed);
+            NewWorldAsync(seed);
             string capture = Arg("-civsimCapture");
             if (capture != null)
             {
                 Application.runInBackground = true;
                 int seasons = int.TryParse(Arg("-civsimCaptureSeasons"), out int n) ? n : 100;
+                if (int.TryParse(Arg("-civsimYears"), out int years)) seasons = 4 * years;
                 StartCoroutine(CaptureAndQuit(capture, seasons));
             }
         }
@@ -124,6 +128,13 @@ namespace CivSim.Viewer
             if (UI != null) UI.RefreshAll();
         }
 
+        /// <summary>Colour the map by settlement state or by majority belief.</summary>
+        public void SetMapMode(MapView.MapMode mode)
+        {
+            Map.Mode = mode;
+            if (World != null) Map.Refresh(World, SelectedSettlement);
+        }
+
         public void Select(int settlementId)
         {
             SelectedSettlement = World != null && settlementId > 0 && settlementId <= World.Settlements.Count ? settlementId : 0;
@@ -159,11 +170,36 @@ namespace CivSim.Viewer
             Select(best != null ? best.Id : 0);
             var sel = SelectedSettlementObject;
             if (UI != null && sel != null && sel.Notables.Count > 0) UI.ShowCharacter(sel.Notables[0].Id);
+            ulong why = 0;
+            if (UI != null)
+            {
+                UI.SetMapMode(MapView.MapMode.Faith);
+                UI.SelectTab(ViewerUI.Tab.Faiths);
+                for (int i = World.Chronicle.Count - 1; i >= 0 && why == 0; i--)
+                    if (World.Chronicle[i].Type == WorldEventType.Conversion && World.Chronicle[i].Causes.Count > 0) why = World.Chronicle[i].Id;
+                for (int i = World.Chronicle.Count - 1; i >= 0 && why == 0; i--)
+                    if (World.Chronicle[i].Causes.Count > 0) why = World.Chronicle[i].Id;
+                if (why != 0) UI.ShowWhy(why);
+                UI.RefreshAll();
+            }
             for (int i = 0; i < 30; i++) yield return null;
             ScreenCapture.CaptureScreenshot(path);
+            int ideas = 0, majorities = 0;
+            foreach (var idea in World.Ideas) if (!idea.Extinct) ideas++;
+            foreach (var s in World.Settlements) if (s.Alive && s.MajorityBelief > 0) majorities++;
             Debug.Log("[CivSim viewer] capture: year " + World.Year + ", selected settlement " + SelectedSettlement + ", map " + Map.SiteObjectCount
-                + " site objects / " + Map.EdgeObjectCount + " edge objects, screenshot " + path);
+                + " site objects / " + Map.EdgeObjectCount + " edge objects, mode " + Map.Mode + ", " + ideas + " ideas, " + majorities
+                + " settlements with a majority belief, why #" + why + ", screenshot " + path);
             for (int i = 0; i < 10; i++) yield return null;
+            if (UI != null)
+            {
+                UI.SelectTab(ViewerUI.Tab.Timeline);
+                for (int i = 0; i < 30; i++) yield return null;
+                string second = System.IO.Path.ChangeExtension(path, null) + "-timeline.png";
+                ScreenCapture.CaptureScreenshot(second);
+                Debug.Log("[CivSim viewer] capture: timeline tab with " + UI.TimelineRowCount + " entries, screenshot " + second);
+                for (int i = 0; i < 10; i++) yield return null;
+            }
             Application.Quit();
         }
 
