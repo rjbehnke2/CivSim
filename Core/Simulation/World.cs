@@ -36,6 +36,11 @@ namespace CivSim.Core.Simulation
         public readonly ulong[] TechFirst = new ulong[Techs.Count];
         /// <summary>Polities by id (Polities[id - 1]), M9.</summary>
         public readonly List<Polity> Polities = new List<Polity>();
+        /// <summary>Wars by id (Wars[id - 1]), enmity of one polity for another (key from x 1e6 + to), and truces (key
+        /// low x 1e6 + high: until a season), M10.</summary>
+        public readonly List<War> Wars = new List<War>();
+        public readonly Dictionary<long, double> Enmity = new Dictionary<long, double>();
+        public readonly Dictionary<long, int> Truces = new Dictionary<long, int>();
         /// <summary>Riots this season, for contagion to neighbours (cleared by Links.Step).</summary>
         public readonly List<WorldEvent> RiotsThisSeason = new List<WorldEvent>();
 
@@ -208,6 +213,7 @@ namespace CivSim.Core.Simulation
                 h = Mix(h, (ulong)pol.Members.Count); h = Mix(h, (ulong)(uint)pol.Ruler); h = Mix(h, (ulong)pol.Government);
                 h = Mix(h, Bits(pol.Legitimacy)); h = Mix(h, Bits(pol.Treasury)); h = Mix(h, Bits(pol.Granary));
             }
+            foreach (var war in Wars) { h = Mix(h, Bits(war.Score)); h = Mix(h, (ulong)war.Battles); h = Mix(h, (ulong)war.AttackerDeaths); h = Mix(h, (ulong)(war.Ended ? 1 : 0)); }
             foreach (var t in Temples) { h = Mix(h, (ulong)t.Faith); h = Mix(h, Bits(t.Food)); h = Mix(h, Bits(t.Authority)); h = Mix(h, (ulong)(t.HighPriest + 1)); }
             foreach (var e in Chronicle) { h = Mix(h, e.Id); h = Mix(h, (ulong)e.Type); h = Mix(h, Bits(e.Severity)); h = Mix(h, (ulong)e.Deaths); }
             foreach (var ch in Characters)

@@ -33,11 +33,11 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | Seasonal simulation loop | **Implemented and tested (first pass)** | M2b: demography, placeholder food + safety needs, grievance, riots, rebel leaders. M5 adds production by occupation and the flows between settlements. Section 4.8 |
 | Economy / resources / settlements | **Implemented and tested (first pass)** | M5: a map of sites and links (abstract graph), farmers, artisans and soldiers, goods as tools and wealth, trade, migration, founding and abandonment, spreading unrest. Sections 4.7, 4.9 |
 | Ideas system (religion, tech, culture) | **Implemented and tested (first pass)** | M8 adds technology: 14 authored techniques invented from need, resources, literacy and contact, spread along links, lost by shrinking towns; soil wear (section 6.19). M7 adds religion: temples, priests, prophets, holy sites, rivalry (section 6.17). M6: beliefs and customs held as shares per cohort; founded by notables, spread by contact, trade, migration and movements; schisms, local variants and blends. Section 6.14. Religion and technology build on it |
-| Polities and conflict | **Polities: implemented and tested (first pass)** | M9: chiefdoms, councils and theocracies formed by colonies, strong notables, union and secession; rulers and houses; taxes, granaries, order, aid, laws and legitimacy (section 6.20). No conflict between polities yet |
+| Polities and conflict | **Implemented and tested (first pass)** | M9: chiefdoms, councils and theocracies formed by colonies, strong notables, union and secession; rulers and houses; taxes, granaries, order, aid, laws and legitimacy (section 6.20). M10: wars fought in seasonal campaigns, conquest, sack, absorption, tribute, levies, generals and weariness (section 6.21) |
 | Chronicle (causal event log) | **Implemented; storytelling first pass** | Every event cites its causes; `Core/Story` names people and places and tells why-chains, biographies and timelines (section 6.18) |
 | Player levers (environment variables) | Not designed | Needs a design pass |
 | Unity project | **Created; Core compiles and runs in Unity** | M1.5. Unity 6000.7.1f1, URP 3D template, editor smoke test only |
-| Unity viewer / UI | **Fourth pass** | Map with faith, temple, holy-site, rivalry, technology and soil layers; settlement, temple, technology, character, chronicle, Why?, timeline, faiths, technology and history-chart panels (UI Toolkit). 95 viewer checks. Polities shown only as rulers among notables. Sections 6.16, 6.18 |
+| Unity viewer / UI | **Fifth pass** | Map with faith, temple, holy-site, rivalry, technology, soil and polity layers; settlement, temple, technology, polity, character, chronicle, Why?, timeline, faiths, technology, polities and history-chart panels (UI Toolkit). 119 viewer checks. Wars appear through the chronicle and polity views only. Sections 6.16, 6.18 |
 | Headless batch runner (`Sim.Cli`) | **Implemented** | M2b: `run`, `batch` (distributions across seeds), `people` (biographies with causal chains); `analyze` (balance report, section 6.8) |
 
 ---
@@ -112,6 +112,10 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D64 | **Laws** (at most one change a year, each holding at least 20 years): the state granary after famines (members' mean famine memory above 0.6: double food tax, relief 50%), conscription under raids (mean raid memory above 0.6: defense +0.05, grievance +0.003 a season; repealed below 0.1), and an official faith (the ruler's religion, or a council capital's majority religion, once it has a temple in the capital: spreads from the capital to every member, and its temples persecute 1.5× as hard) | Without a minimum term, laws flipped about 200 times per world; with it, about 70 changes per world |
 | D65 | **Legitimacy** (all four sources) moves a fifth of the way each year toward 0.45 + performance (prosperity ±0.15, famine −0.3 × share starving, raids −0.1) + faith (±0.1 for the share holding the polity's faith, +0.05 × the capital temple's authority) + lineage and time (up to +0.1 for a century of the polity, up to +0.1 for 50 years of the house) + fairness (−0.05 for taxes, −0.4 × members' grievance, −0.05 under conscription) | Mean legitimacy settles near 0.47-0.49, low enough that secessions (about 20 per world in 300 years) and the occasional coup happen |
 | D66 | **Conquest waits for its milestone**: polities don't fight, merge or absorb other polities; joining is only by independent settlements | Keeps M9 about where states come from and how they hold together; leaves many small polities (about 18 standing, 3 members on average, the largest 14) |
+| D67 | **Wars start for four reasons** (all of the user's): each spring a polity at peace may declare war on a neighbouring polity, with chance 0.01 × temperament × (2 × its share of the pair's strength)^3 × (1 + scarcity + faith + enmity). Temperament: a chief's ambition and aggression (theocracies 0.7, councils 0.5, half without a ruler). Scarcity: low prosperity and famine memory. Faith: rival religions and rivalry on the border. Enmity: past defeats and lost settlements, fading 5% a year. One war at a time per polity; a 15-year truce follows | About 25 wars per world in 300 years: 15 from ambition, 8 from faith, 1 from hunger, 0.5 for revenge |
+| D68 | **Seasonal campaigns** (the user's choice): each season the attacker campaigns against the richest defender settlement on the border; a battle is fought with chance 0.5 and won with probability Sa^1.5 / (Sa^1.5 + Sd^1.5). The attacker commits 60% of its strength; the defender has the front's own plus 30% of the rest, +30% behind palisades. Strength = (soldiers + 0.4 × levies) × (1 + 3 × technology defense) × the general's bonus. Losers lose 15% of the men engaged, winners 5%. Battles move a war score | The user weighed seasonal campaigns against single decisive wars and kept seasonal: they give generals battles to rise in, weariness time to build, and levies a real harvest cost |
+| D69 | **Outcomes** (all four): with the score at 0.3, a won battle takes the front: it is sacked (40% of food and goods to the winner's capital, 3% of its people killed, 5% flee to the loser's largest neighbour), changes hands, and its people record a conquest in their cohort history (formative for those young) with grievance +0.3. Taking the capital ends the polity (its ruler is killed; each member joins the winner with chance 0.6, else goes its own way). Peace each spring by exhaustion (0.15 × years / 5 × the sides' lack of legitimacy), a decisive score (0.7) or 15 years; a loser with score 0.25 against it pays tribute (20% of treasury and granary, 2% of members' goods a year for 10 years) | Conquest consolidates the map: 7 polities standing at year 300 instead of 18, the largest with 45 settlements |
+| D70 | **Armies and costs** (all four): the weaker side levies 10% of its adult farmers (their farm work is lost); generals rise from the soldiers at a war's first battle (a new `General` role, gaining standing with victories, sometimes killed in defeat, fading in peace; a strong general can lead a coup or secession like a rebel); weariness adds grievance (0.003 a season, growing with the war's age) and costs legitimacy each year and with lost battles; bronze, iron and palisades raise strength | Wars kill about 63,000 people per world in 300 years (battles 52,000, sacks 12,000), well below famine and plague; balance moved little (riots 0.66, famines 1.52) |
 
 ---
 
@@ -739,6 +743,12 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
   - **History:** mean techniques known, median soil, inventions and losses per year, and each settlement's techniques and soil.
   - **Viewer check:** 95 checks; after M9 the notables list also groups rulers.
   - **Core requests:** an event lookup by id, an `InventionRate` that never allocates, and a per-settlement list of lost techniques. The agent also noted pottery churning (invented and lost repeatedly) in some worlds.
+- **Fifth pass** (a parallel agent, merged with M10):
+  - **Map:** a Polities mode: discs by polity (stable hue), independents grey, capitals as squares, realm lines over links between members, rivalry hidden; a selected polity's members are ringed in any mode. Legend of the largest standing polities.
+  - **Polity section** in the settlement panel (government, capital, ruler and house with years in power, legitimacy and its four terms, laws, treasury, granary, taxes, burden) and a **Polities tab** (standing and recently ended polities, a detail view with members and the polity's chronicle; new event types such as M10's appear through `EventText`).
+  - **History:** polities standing, share of settlements in a polity, mean legitimacy, and a per-settlement polity strip.
+  - **Viewer check:** 119 checks; after M10 the notables list also groups generals, and war text names places instead of ids.
+  - **Core requests:** `Polity.RulerSince`, a public legitimacy target, and a lookup of a polity's events.
 
 ### 6.20 M9: Polities (complete, first pass)
 
@@ -757,6 +767,24 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
   - Rulers don't make choices: laws follow conditions; there is no policy AI or character-driven decisions.
   - The viewer shows rulers but not polities (borders, panels).
 - Reference hashes: 6.7 setup `d5920da843e0dc66`, groups reference world `ef0cd3cf7ae746d9`; both identical under Mono and .NET.
+
+### 6.21 M10: War and conquest (complete, first pass)
+
+- **What exists:**
+  - `Core/Simulation/War.cs`: `War` (sides, cause, score, battles, conquests, deaths, generals, front, outcome) in `World.Wars`, with `World.Enmity` and `World.Truces`; `WarSystem.Step` each spring after polities (tribute, enmity fading, weariness, declarations) and `WarSystem.Campaign` every season (weariness, peace, levies, the front, battles, conquest).
+  - `Polity.AtWar`, tribute owed (`TributeTo`, `TributeUntil`); `Settlement.Levy` and `WarBurden`; `CharacterRole.General` and `Profiles.General`; `WorldEvent.War`. Generals count as strong rebels for coups and secessions. `SimParams.WarEnabled` turns war off.
+  - Hooks: levies cut farm labor (`Economy.Produce`), war weariness in grievance, generals' standing in `StepNotables`, `PolitySystem.Transfer`/`Release` for conquest, `Links.MovePeople` for refugees, the conquest formative event in cohort history. Successions now wait for room under the notable budget.
+  - Chronicle: WarDeclared (cites the famine, rivalry or last war behind it), Battle (cites the declaration or the previous battle; deaths; the winning general), Conquest (cites the battle; sack details), Peace (cites the last event; tribute terms), General, and PolityEnded "conquered". Story: war names ("the war of the Beldun league against the holy realm of Peloby"), text, timeline scores and summaries (wars, battles with their dead, conquests), generals' biographies. `civsim run` prints a war line.
+- **Tests:** 540 checks, all passing (15 new): soldiers, levies and technology in strength; levied farmers don't harvest; over 200 years polities go to war, battles take settlements, every ended war has its peace, one war per polity at a time, the conquered remember the conquest, conquests cite their battle, absorbed polities keep no members, generals rise, tribute goes to another polity, and runs are deterministic.
+- **Balance (60 worlds × 300 years, vs 6.20):** famines 1.52 (1.55), riots 0.66 (0.69), raids 7.74 (7.73), famine dispersion 4.07 (4.00), world population 1.43× (1.41×), riots ending in suppression 40% (41%), living notables 69.9 (66.9).
+- **War probe (12 worlds × 300 years, war on vs off):** 24.8 wars per world lasting 3.1 years on average, 152 battles, 16.5 settlements conquered, 8.8 polities absorbed, 62.7 generals; outcomes: 8.8 conquests, 5.9 tribute, 8.3 white peace. Polities standing at year 300: 7.2 (17.8 without war), averaging 7.3 members (3.0), the largest 45 (14). Riots 0.51 (0.53), famines 1.14 (1.19), population 1.51× (1.50×).
+- **Known gaps:**
+  - Wars are light on lives (about 2% of deaths); sieges, starvation of besieged towns and plague in armies would make them heavier.
+  - Only polities fight; independent settlements are absorbed by rule (D61), never conquered.
+  - The front is one settlement a season; there are no armies on the map, alliances, or multi-party wars.
+  - Large empires don't yet fragment much beyond secession; succession crises don't split realms.
+  - The seed-7 reference world sees no war in its first 100 years, so its hash is unchanged; the groups reference world covers war.
+- Reference hashes: 6.7 setup `d5920da843e0dc66`, groups reference world `7c342abc03f4b216`; both identical under Mono and .NET.
 
 ### 6.19 M8: Technology (complete, first pass)
 
@@ -793,7 +821,7 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - [x] **M7:** Religion as a use of ideas (temples, priests, prophets, holy sites, rivalry, crises of faith)
 - [x] **M8:** Technology emergence from conditions (need, resources, literacy, contact); diffusion, loss, soil wear
 - [x] **M9:** Polities, institutions, legitimacy (formation, government, rulers and houses, taxes, granaries, order, aid, laws)
-- [ ] Conflict and conquest
+- [x] **M10:** Conflict and conquest (seasonal campaigns, conquest, sack, absorption, tribute, levies, generals, weariness)
 - [ ] Character AI: needs/mood, ambitions, utility-based actions, lazy relationships
 
 ### Phase 3: Storytelling layer (build early, not last)
@@ -910,3 +938,5 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-21 | Unity viewer, third pass (6.18): temples, holy sites and rivalries on the map; temple panel; History charts tab; 74 viewer checks |
 | 2026-12-21 | M9 (6.20): polities; chiefdoms, councils and theocracies from colonies, strong notables, union and secession; rulers, houses, succession and coups; taxes, granaries, order, aid, laws and legitimacy (D61-D66); 525 checks; loop hash `d5920da843e0dc66`, groups hash `ef0cd3cf7ae746d9` (match Mono) |
 | 2026-12-21 | Unity viewer, fourth pass (6.18): Technology and Soil map modes, technology panel and tab, technology history charts; rulers among notables; 95 viewer checks |
+| 2026-12-21 | M10 (6.21): war and conquest; declarations from ambition, scarcity, faith and enmity; seasonal campaigns and battles; conquest, sack, absorption and tribute; levies, generals and weariness (D67-D70); 540 checks; loop hash `d5920da843e0dc66` (unchanged), groups hash `7c342abc03f4b216` (match Mono) |
+| 2026-12-21 | Unity viewer, fifth pass (6.18): Polities map mode, polity panel and tab, polity history charts; generals among notables; 119 viewer checks |

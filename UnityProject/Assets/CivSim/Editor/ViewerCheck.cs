@@ -27,7 +27,10 @@ namespace CivSim.Editor
     /// year while stepping, checked against the world at each sample) and charts (drawn into an offscreen Painter2D).
     /// Fourth pass: technology and soil (Core's tech bookkeeping against the chronicle, cached multipliers, the
     /// Technology and Soil map modes and legends, every settlement's Technology section, the Technology tab and its
-    /// map highlight, technology and soil history series), and that none of it changes the state hash.
+    /// map highlight, technology and soil history series), and that none of it changes the state hash. Fifth pass:
+    /// polities (Core's membership bookkeeping, the Polity map mode with capitals, realm lines and legend, every
+    /// settlement's Polity section, the Polities tab with its detail view, member rings and Why? links, polity history
+    /// series), again without changing the state hash.
     /// Menu: CivSim > Run Viewer Check.
     /// Batch: -executeMethod CivSim.Editor.ViewerCheck.RunBatch
     /// </summary>
@@ -148,7 +151,7 @@ namespace CivSim.Editor
             }
             app.StepSeasons(0);
             Check(compared > 0 && mismatched == 0, "history: " + compared + " samples checked against the world when taken (population, settlements, temples, "
-                + "top ideas' holders, mean techniques known, median soil, every settlement's population, food stores, majority belief, techniques and soil); " + mismatched + " differ" + (firstMismatch != null ? ", first " + firstMismatch : ""));
+                + "top ideas' holders, mean techniques known, median soil, polities standing, share in a polity, mean legitimacy, every settlement's population, food stores, majority belief, techniques, soil and polity); " + mismatched + " differ" + (firstMismatch != null ? ", first " + firstMismatch : ""));
             Debug.Log("[CivSim] viewer check: stepped to year " + w.Year + " in " + sw.Elapsed.TotalSeconds.ToString("0.0") + " s: " + w.Ideas.Count
                 + " ideas, " + w.Chronicle.Count + " events");
             CheckTimeline(app, ui);
@@ -159,6 +162,7 @@ namespace CivSim.Editor
             CheckTemplePanel(app, ui);
             CheckHistory(app, ui);
             CheckTechnology(app, ui);
+            CheckPolities(app, ui);
 
             // Clock: 0.5 s at 4 seasons/s is 2 seasons; fast-forward is bounded.
             var clock = app.Clock;
@@ -176,8 +180,8 @@ namespace CivSim.Editor
             // A new world replaces the map rather than adding to it.
             app.NewWorld(2025);
             CheckMap(app, "after new world (seed 2025)");
-            Check(app.Map.transform.childCount == 7 && app.SelectedSettlement == 0 && app.Map.HighlightTech == -1,
-                "new world leaves only Edges, Rivalries, Sites, Temples, HolySites, TechRings and Selection under the map and clears the selection and highlight");
+            Check(app.Map.transform.childCount == 10 && app.SelectedSettlement == 0 && app.Map.HighlightTech == -1 && app.Map.HighlightPolity == 0 && ui.SelectedPolity == 0,
+                "new world leaves only Edges, Rivalries, Realms, Sites, Temples, HolySites, TechRings, Capitals, PolityRings and Selection under the map and clears the selection and highlights");
             Check(app.History.Count == 0 && app.History.StartYear == app.World.Year && app.History.IdeaHolders.Count == 0 && app.History.SettlementPopulation.Count == 0,
                 "new world resets the history (" + app.History.Count + " samples, start year " + app.History.StartYear + ")");
             ui.SelectTab(ViewerUI.Tab.History);
@@ -586,6 +590,12 @@ namespace CivSim.Editor
             var q = alive2.Select(s => s.SoilQuality).OrderBy(x => x).ToList();
             float median = q.Count == 0 ? float.NaN : (float)(q.Count % 2 == 1 ? q[q.Count / 2] : (q[q.Count / 2 - 1] + q[q.Count / 2]) / 2);
             if (!(h.MedianSoil[i] == median || (float.IsNaN(median) && float.IsNaN(h.MedianSoil[i])))) return "median soil " + h.MedianSoil[i] + " vs " + median;
+            int pols = w.Polities.Count(p => !p.Ended);
+            if (h.PolitiesStanding[i] != pols) return "polities " + h.PolitiesStanding[i] + " vs " + pols;
+            float share = alive2.Count > 0 ? (float)(alive2.Count(s => s.PolityId > 0 && !w.Polities[s.PolityId - 1].Ended) / (double)alive2.Count) : 0f;
+            if (h.InPolityShare[i] != share) return "share in a polity " + h.InPolityShare[i] + " vs " + share;
+            float legit = pols > 0 ? (float)(w.Polities.Where(p => !p.Ended).Sum(p => p.Legitimacy) / pols) : float.NaN;
+            if (!(h.MeanLegitimacy[i] == legit || (float.IsNaN(legit) && float.IsNaN(h.MeanLegitimacy[i])))) return "mean legitimacy " + h.MeanLegitimacy[i] + " vs " + legit;
             foreach (var idea in HistoryRecorder.TopIdeas(w, ViewerUI.HistoryIdeas))
                 if (!h.IdeaHolders.TryGetValue(idea.Id, out var l) || l[i] != (float)idea.Holders) return idea.Name + " holders";
             foreach (var s in w.Settlements)
@@ -599,6 +609,8 @@ namespace CivSim.Editor
                 if (h.SettlementTechs[s.Id][i] != (s.Alive ? KnownN(s) : 0)) return Names.Settlement(w, s.Id) + " techniques";
                 float soil = h.SettlementSoil[s.Id][i];
                 if (s.Alive ? soil != (float)s.SoilQuality : !float.IsNaN(soil)) return Names.Settlement(w, s.Id) + " soil";
+                int sp = s.Alive && s.PolityId > 0 && !w.Polities[s.PolityId - 1].Ended ? s.PolityId : 0;
+                if (h.SettlementPolity[s.Id][i] != sp) return Names.Settlement(w, s.Id) + " polity";
             }
             return null;
         }
@@ -609,7 +621,8 @@ namespace CivSim.Editor
             var h = app.History;
             int years = w.Year - h.StartYear;
             bool lengths = h.Count == years && h.Stride == 1 && h.Spans.All(x => x == 1)
-                && new[] { h.Population, h.Settlements, h.Temples, h.Famines, h.Riots, h.Raids, h.Inventions, h.Losses, h.MeanTechs, h.MedianSoil }.All(l => l.Count == years)
+                && new[] { h.Population, h.Settlements, h.Temples, h.Famines, h.Riots, h.Raids, h.Inventions, h.Losses, h.MeanTechs, h.MedianSoil, h.PolitiesStanding, h.InPolityShare, h.MeanLegitimacy }.All(l => l.Count == years)
+                && h.SettlementPolity.Values.All(l => l.Count == years)
                 && h.SettlementTechs.Values.All(l => l.Count == years) && h.SettlementSoil.Values.All(l => l.Count == years)
                 && h.IdeaHolders.Values.All(l => l.Count == years) && h.SettlementPopulation.Values.All(l => l.Count == years)
                 && h.SettlementFood.Values.All(l => l.Count == years) && h.SettlementFaith.Values.All(l => l.Count == years);
@@ -954,6 +967,293 @@ namespace CivSim.Editor
                 "legend while highlighting: " + string.Join(", ", legendItems));
             ui.ClickTechRow(pick);
             Check(ui.HighlightedTech == -1 && Enumerable.Range(0, w.Sites.Count).All(i => !map.TechRingShown(i)), "clicking it again clears the rings");
+            ui.SelectTab(ViewerUI.Tab.Chronicle);
+        }
+
+        // ---------- fifth pass: polities ----------
+
+        static Polity StandingOf(World w, Settlement s)
+        {
+            if (s == null || !s.Alive || s.PolityId <= 0) return null;
+            var p = w.Polities[s.PolityId - 1];
+            return p.Ended ? null : p;
+        }
+
+        static string Gov(Government g) { return g == Government.Chiefdom ? "chiefdom" : g == Government.Council ? "council" : "theocracy"; }
+        static string Sg(double v) { return (v >= 0 ? "+" : "-") + Math.Abs(v).ToString("0.00", Inv); }
+
+        static string LawsOf(World w, Polity pol)
+        {
+            var parts = new List<string>();
+            if (pol.OfficialFaith > 0) parts.Add("official faith " + w.IdeaById(pol.OfficialFaith).Name);
+            if (pol.Conscription) parts.Add("conscription");
+            if (pol.StateGranary) parts.Add("state granary");
+            return parts.Count > 0 ? string.Join(", ", parts) : "none";
+        }
+
+        static string CapS(string s) { return char.ToUpperInvariant(s[0]) + s.Substring(1); }
+
+        static void CheckPolities(ViewerApp app, ViewerUI ui)
+        {
+            var w = app.World;
+            var map = app.Map;
+            ulong hashBefore = w.StateHash();
+            var live = w.Settlements.Where(s => s.Alive).ToList();
+            var standing = w.Polities.Where(p => !p.Ended).ToList();
+
+            // Core's membership bookkeeping: members and PolityId agree, the capital is a member, ended polities are empty.
+            int bookBad = 0;
+            foreach (var pol in w.Polities)
+            {
+                var claim = w.Settlements.Where(s => s.PolityId == pol.Id).Select(s => s.Id).OrderBy(i => i).ToList();
+                if (pol.Ended) { if (claim.Count > 0) bookBad++; continue; }
+                if (!claim.SequenceEqual(pol.Members.OrderBy(i => i)) || !pol.Members.Contains(pol.Capital) || pol.Members.Any(m => !w.Settlements[m - 1].Alive)) bookBad++;
+            }
+            int inside = live.Count(s => StandingOf(w, s) != null);
+            Check(standing.Count > 0 && bookBad == 0, "polities at year " + w.Year + ": " + w.Polities.Count + " founded, " + standing.Count + " standing ("
+                + standing.Count(p => p.Government == Government.Chiefdom) + " chiefdoms, " + standing.Count(p => p.Government == Government.Council) + " councils, "
+                + standing.Count(p => p.Government == Government.Theocracy) + " theocracies), " + inside + " of " + live.Count + " settlements inside; Members, "
+                + "Settlement.PolityId and capitals agree (" + bookBad + " differ)");
+
+            // Polity map mode: disc colours, capitals, realm lines; rivalry lines hidden.
+            ui.SetMapMode(MapView.MapMode.Polity);
+            int wrong = 0, capitals = 0, capWrong = 0;
+            for (int i = 0; i < w.Sites.Count; i++)
+            {
+                var s = MapView.SettlementAt(w, w.Sites[i]);
+                var pol = StandingOf(w, s);
+                if (s != null && map.SitesRoot.GetChild(i).GetComponent<SpriteRenderer>().color != (pol != null ? MapView.PolityColor(pol.Id) : MapView.IndependentColor)) wrong++;
+                bool cap = pol != null && pol.Capital == s.Id;
+                if (cap) capitals++;
+                if (map.CapitalMarkerShown(i) != cap || (cap && map.CapitalMarkerColor(i) != MapView.PolityColor(pol.Id))) capWrong++;
+            }
+            var colours = standing.Select(p => MapView.PolityColor(p.Id)).ToList();
+            bool distinct = colours.Distinct().Count() == colours.Count && !colours.Contains(MapView.IndependentColor);
+            Check(wrong == 0 && distinct && MapView.PolityColor(0) == MapView.IndependentColor,
+                "Polity map: " + live.Count + " discs coloured by standing polity, independents grey (" + wrong + " wrong); the " + colours.Count + " polity colours are distinct: " + distinct);
+            Check(capWrong == 0 && capitals == standing.Count && map.CapitalsRoot.childCount == w.Sites.Count,
+                "capital markers on exactly the " + capitals + " capitals of standing polities, each in its polity's colour (" + capWrong + " wrong)");
+            int realm = 0, realmWrong = 0, rivalShown = 0;
+            for (int i = 0; i < w.Edges.Count; i++)
+            {
+                var e = w.Edges[i];
+                var a = Links.At(w, e.A); var b = Links.At(w, e.B);
+                var pa = StandingOf(w, a); var pb = StandingOf(w, b);
+                bool same = pa != null && pb != null && pa == pb;
+                bool on = map.RealmLineShown(i);
+                if (on) realm++;
+                if (on != same || (same && (map.RealmLineColor(i) != MapView.PolityColor(pa.Id) || Math.Abs(map.RealmLineWidth(i) - MapView.RealmWidth) > 1e-6f))) realmWrong++;
+                if (map.RivalryLineShown(i)) rivalShown++;
+            }
+            Check(realmWrong == 0 && realm > 0 && map.RealmsRoot.childCount == w.Edges.Count && rivalShown == 0,
+                "realm lines on " + realm + " links = links between two live members of the same polity, in its colour and wider than plain links ("
+                + realmWrong + " wrong); rivalry lines hidden in this mode (" + rivalShown + " shown)");
+
+            // Legend: standing polities by members, with government, members and legitimacy; then the independents.
+            var order = standing.OrderByDescending(p => p.Members.Count).ThenByDescending(p => PolitySystem.Population(w, p)).ThenBy(p => p.Id).ToList();
+            var legend = ui.LegendItemTexts.ToList();
+            bool legendOk = ui.LegendPolities.SequenceEqual(order.Take(ViewerUI.LegendPolityCount).Select(p => p.Id))
+                && order.Take(ViewerUI.LegendPolityCount).All(p => legend.Contains(CapS(Names.Polity(w, p.Id)) + " (" + Gov(p.Government) + ", " + p.Members.Count
+                    + (p.Members.Count == 1 ? " member" : " members") + ", legitimacy " + Pc(p.Legitimacy) + ")"))
+                && legend.Contains("independent (" + (live.Count - inside) + ")") && ui.LegendText.Contains("polity");
+            Check(legendOk, "Polity legend: '" + ui.LegendText + "' " + string.Join(", ", legend.Take(6)) + (legend.Count > 6 ? ", ..." : ""));
+            CheckMap(app, "in polity mode");
+            ui.SetMapMode(MapView.MapMode.State);
+            Check(Enumerable.Range(0, w.Edges.Count).All(i => !map.RealmLineShown(i)) && Enumerable.Range(0, w.Sites.Count).All(i => !map.CapitalMarkerShown(i)),
+                "realm lines and capitals are hidden outside Polity mode");
+
+            CheckPolitySection(app, ui, live);
+            CheckPolityTab(app, ui, order);
+            Check(w.StateHash() == hashBefore, "the polity views change no state (hash " + hashBefore.ToString("x16") + " before and after)");
+        }
+
+        static void CheckPolitySection(ViewerApp app, ViewerUI ui, List<Settlement> live)
+        {
+            var w = app.World;
+            var p = w.Params;
+            int bad = 0, members = 0, ruled = 0, independents = 0;
+            string firstBad = null;
+            Settlement show = null;
+            foreach (var s in live)
+            {
+                app.Select(s.Id);
+                var pol = StandingOf(w, s);
+                var why = new List<string>();
+                if (pol == null)
+                {
+                    independents++;
+                    if (ui.PolityShown != 0 || ui.RulerShown != -1 || !ui.SettlementPolityText.StartsWith("Independent")) why.Add("independent");
+                }
+                else
+                {
+                    members++;
+                    string text = ui.SettlementPolityText;
+                    double target = Math.Max(0, Math.Min(1, p.LegitBase + pol.Performance + pol.FaithTerm + pol.LineageTerm + pol.FairnessTerm));
+                    var want = new List<string>
+                    {
+                        "Capital: " + Names.Settlement(w, pol.Capital) + (pol.Capital == s.Id ? " (here)" : ""),
+                        pol.Members.Count + (pol.Members.Count == 1 ? " member, " : " members, ") + PolitySystem.Population(w, pol).ToString("N0", Inv) + " people; founded year " + World.YearOf(pol.FoundedSeason),
+                        "year " + World.YearOf(s.JoinedSeason),
+                        "Legitimacy " + Pc(pol.Legitimacy) + ", heading for " + Pc(target) + ": performance " + Sg(pol.Performance) + ", faith " + Sg(pol.FaithTerm)
+                            + ", lineage and time " + Sg(pol.LineageTerm) + ", fairness " + Sg(pol.FairnessTerm),
+                        "Laws: " + LawsOf(w, pol),
+                        "Treasury " + N0(pol.Treasury) + " goods, granary " + N0(pol.Granary) + " food; this year taxes " + N0(pol.TaxYear) + " goods, relief " + N0(pol.ReliefYear) + " food",
+                        "Tax burden here: +" + s.PolityBurden.ToString("0.0000", Inv) + " grievance a season",
+                    };
+                    if (pol.Government == Government.Chiefdom && pol.Dynasty > 0) want.Add(Names.House(w, pol.Dynasty) + " since year " + World.YearOf(pol.DynastySince));
+                    if (pol.Government == Government.Council && pol.Ruler <= 0) want.Add("council of elders");
+                    var missing = want.Where(x => !text.Contains(x)).ToList();
+                    if (missing.Count > 0) why.Add("missing [" + string.Join("; ", missing) + "]");
+                    // The burden Core charged matches its rule (tax, half in the capital, plus conscription).
+                    double burden = p.TaxGrievance * (s.Id == pol.Capital ? p.CapitalTaxShare : 1) + (pol.Conscription ? p.ConscriptionGrievance : 0);
+                    if (Math.Abs(burden - s.PolityBurden) > 1e-12) why.Add("burden " + s.PolityBurden + " vs " + burden);
+                    if (ui.PolityShown != pol.Id || ui.PolityButtonText != CapS(Names.Polity(w, pol.Id)) + " (" + Gov(pol.Government) + ")") why.Add("button '" + ui.PolityButtonText + "'");
+                    if (pol.Ruler > 0) { ruled++; if (ui.RulerShown != pol.Ruler || !ui.RulerText.Contains(Names.Character(w, pol.Ruler))) why.Add("ruler"); }
+                    else if (ui.RulerShown != -1) why.Add("ruler shown");
+                    if (show == null || (pol.Ruler > 0 && pol.Members.Count > (StandingOf(w, show)?.Members.Count ?? 0))) show = s;
+                }
+                if (why.Count > 0) { bad++; firstBad = firstBad ?? Names.Settlement(w, s.Id) + ": " + string.Join("; ", why); }
+            }
+            Check(bad == 0 && members > 0, "Polity section of " + live.Count + " settlements matches Core (" + members + " members, " + ruled + " with a ruler, " + independents
+                + " independent): name, government, capital, joining, house, legitimacy and its four terms, laws, treasury, granary and the tax burden; " + bad + " wrong"
+                + (firstBad != null ? ", first " + firstBad : ""));
+            if (show == null) return;
+            app.Select(show.Id);
+            var sp = StandingOf(w, show);
+            Debug.Log("[CivSim] viewer check: polity section of " + Names.Settlement(w, show.Id) + ": " + ui.PolityButtonText + " | " + ui.SettlementPolityText.Replace("\n", " | ") + " | " + ui.RulerText);
+            if (sp.Ruler > 0)
+            {
+                ui.ClickRuler();
+                Check(ui.CharacterTitleText == Names.Character(w, sp.Ruler), "clicking the ruler opens " + ui.CharacterTitleText + "'s biography (role " + w.CharacterById(sp.Ruler).Role + ")");
+                ui.ShowCharacter(-1);
+            }
+            ui.ClickPolityButton();
+            Check(ui.CurrentTab == ViewerUI.Tab.Polities && ui.SelectedPolity == sp.Id && ui.PolityDetailVisible && ui.PolityDetailTitle == CapS(Names.Polity(w, sp.Id)) && app.Map.HighlightPolity == sp.Id,
+                "clicking the polity's name opens " + ui.PolityDetailTitle + " in the Polities tab and rings it on the map");
+            ui.ClosePolity();
+            Check(!ui.PolityDetailVisible && app.Map.HighlightPolity == 0 && Enumerable.Range(0, w.Sites.Count).All(i => !app.Map.PolityRingShown(i)), "Close hides the detail view and clears the rings");
+            ui.SelectTab(ViewerUI.Tab.Chronicle);
+        }
+
+        static void CheckPolityTab(ViewerApp app, ViewerUI ui, List<Polity> order)
+        {
+            var w = app.World;
+            var map = app.Map;
+            var x = ui.Story;
+            ui.SelectTab(ViewerUI.Tab.Polities);
+            var ended = w.Polities.Where(p => p.Ended).OrderByDescending(p => p.EndSeason).ThenByDescending(p => p.Id).Take(ViewerUI.EndedPolitiesShown).ToList();
+            var ids = ui.PolityTabIds;
+            var texts = ui.PolityTabTexts.ToList();
+            var founded = ui.PolityFoundedTexts.ToList();
+            bool sameOrder = ids.SequenceEqual(order.Select(p => p.Id).Concat(ended.Select(p => p.Id)));
+            int bad = 0;
+            string firstBad = null;
+            for (int i = 0; i < ids.Count && i < texts.Count; i++)
+            {
+                var pol = w.Polities[ids[i] - 1];
+                var want = new List<string>
+                {
+                    CapS(Names.Polity(w, pol.Id)) + " (" + Gov(pol.Government) + ", year " + World.YearOf(pol.FoundedSeason),
+                    "Legitimacy " + Pc(pol.Legitimacy) + ", treasury " + N0(pol.Treasury) + " goods, granary " + N0(pol.Granary) + " food; laws: " + LawsOf(w, pol),
+                };
+                if (!pol.Ended)
+                {
+                    want.Add(pol.Members.Count + (pol.Members.Count == 1 ? " member, " : " members, ") + PolitySystem.Population(w, pol).ToString("N0", Inv) + " people; capital " + Names.Settlement(w, pol.Capital));
+                    if (pol.Ruler > 0)
+                    {
+                        // Years in power: from the ruler's latest founding, succession or coup in this polity.
+                        int since = w.Chronicle.Where(e => e.Polity == pol.Id && e.CharacterId == pol.Ruler && (e.Type == WorldEventType.PolityFounded || e.Type == WorldEventType.Succession || e.Type == WorldEventType.Coup))
+                            .Select(e => e.Season).DefaultIfEmpty(pol.FoundedSeason).Max();
+                        int years = (w.Season - Math.Max(since, pol.FoundedSeason)) / 4;
+                        want.Add(Names.Character(w, pol.Ruler));
+                        want.Add(years + (years == 1 ? " year" : " years") + " in power");
+                    }
+                    if (pol.Government == Government.Chiefdom && pol.Dynasty > 0) want.Add(Names.House(w, pol.Dynasty) + " since year " + World.YearOf(pol.DynastySince));
+                }
+                else want.Add("-" + World.YearOf(pol.EndSeason) + ")");
+                var missing = want.Where(s => !texts[i].Contains(s)).ToList();
+                string fw = "Founded year " + World.YearOf(pol.FoundedSeason) + " at " + Names.Settlement(w, pol.Origin);
+                if (missing.Count > 0 || !founded[i].StartsWith(fw) || RawId.IsMatch(texts[i])) { bad++; firstBad = firstBad ?? pol.Id + ": missing [" + string.Join("; ", missing) + "] / '" + founded[i] + "'"; }
+            }
+            Check(sameOrder && bad == 0 && texts.Count == ids.Count && ids.Count > 0,
+                "Polities tab lists " + order.Count + " standing polities by size, then " + ended.Count + " of " + w.Polities.Count(p => p.Ended) + " ended, with government, capital, members, "
+                + "population, ruler and house with years in power, legitimacy, treasury, granary, laws and founding; " + bad + " wrong" + (firstBad != null ? ", first " + firstBad : "")
+                + "; top: '" + (texts.Count > 0 ? texts[0].Replace("\n", " | ") : "-") + "'");
+            Check(ui.PolityHeaderText.StartsWith(order.Count + " polities standing, " + w.Polities.Count(p => p.Ended) + " ended"), "Polities tab header: '" + ui.PolityHeaderText + "'");
+
+            // Founding: Why?
+            ui.ClickPolityFounded(0);
+            var top = w.Polities[ids[0] - 1];
+            var fe = x.Event(top.FoundedEvent);
+            Check(ui.WhyVisible && ui.WhyEventId == top.FoundedEvent && fe != null && fe.Type == WorldEventType.PolityFounded && fe.Polity == top.Id && ui.WhyText == Explain.Why(x, top.FoundedEvent),
+                "clicking the founding of " + Names.Polity(w, top.Id) + " opens its Why?: '" + ui.WhyTitleText + "'");
+            ui.CloseWhy();
+
+            // The polity with the longest chronicle among the standing: ring it and open its detail view.
+            int pickRow = Enumerable.Range(0, order.Count).OrderByDescending(i => w.Chronicle.Count(e => e.Polity == ids[i])).First();
+            var pick = w.Polities[ids[pickRow] - 1];
+            ui.ClickPolityRow(pickRow);
+            int rings = 0, ringWrong = 0;
+            for (int i = 0; i < w.Sites.Count; i++)
+            {
+                var s = MapView.SettlementAt(w, w.Sites[i]);
+                bool isMember = s != null && s.PolityId == pick.Id;
+                bool on = map.PolityRingShown(i);
+                if (on) rings++;
+                if (on != isMember) ringWrong++;
+            }
+            Check(ui.SelectedPolity == pick.Id && map.HighlightPolity == pick.Id && ringWrong == 0 && rings == pick.Members.Count && map.PolityRingsRoot.childCount == w.Sites.Count,
+                "clicking " + Names.Polity(w, pick.Id) + " rings its " + pick.Members.Count + " members on the map (" + rings + " rings, " + ringWrong + " wrong)");
+            var all = w.Chronicle.Where(e => e.Polity == pick.Id).OrderByDescending(e => e.Id).ToList();
+            var expectEv = all.Take(ViewerUI.PolityEventsShown).Select(e => e.Id).ToList();
+            var evTexts = ui.PolityEventTexts.ToList();
+            bool evOk = ui.PolityEventIds.SequenceEqual(expectEv) && evTexts.Count == expectEv.Count
+                && expectEv.Select((id, i) => evTexts[i] == "Y" + World.YearOf(x.Event(id).Season) + "  " + EventText.Sentence(x, x.Event(id), -1) && !RawId.IsMatch(evTexts[i])).All(b => b);
+            var memTexts = ui.PolityMemberTexts.ToList();
+            bool memOk = ui.PolityMemberIds.SequenceEqual(pick.Members) && pick.Members.Select((m, i) => memTexts[i].StartsWith(Names.Settlement(w, m))
+                && memTexts[i].Contains("joined year " + World.YearOf(w.Settlements[m - 1].JoinedSeason))).All(b => b);
+            var types = all.GroupBy(e => e.Type).Select(g => g.Key + " " + g.Count());
+            Check(ui.PolityDetailVisible && ui.PolityDetailTitle == CapS(Names.Polity(w, pick.Id)) && memOk && evOk && ui.PolityDetailText.Contains("Legitimacy "),
+                "detail view of " + ui.PolityDetailTitle + ": " + ui.PolityMemberIds.Count + " members (joining year) and the newest " + ui.PolityEventIds.Count + " of " + all.Count
+                + " events naming it, newest first, in EventText's words (" + string.Join(", ", types) + ")");
+            var legend = ui.LegendItemTexts.ToList();
+            Check(legend.Contains("members of " + Names.Polity(w, pick.Id) + " (" + pick.Members.Count + ")"), "legend while a polity is selected: " + string.Join(", ", legend));
+            if (ui.PolityEventIds.Count > 0)
+            {
+                int k = ui.PolityEventIds.Count - 1;
+                ulong ev = ui.PolityEventIds[k];
+                ui.ClickPolityEvent(k);
+                Check(ui.WhyVisible && ui.WhyEventId == ev && ui.WhyText == Explain.Why(x, ev), "clicking a chronicle row of the detail view opens its Why?: '" + ui.WhyTitleText + "'");
+                ui.CloseWhy();
+            }
+            int member = pick.Members[pick.Members.Count - 1];
+            ui.ClickPolityMember(pick.Members.Count - 1);
+            Check(app.SelectedSettlement == member && ui.PolityDetailVisible && ui.SelectedPolity == pick.Id, "clicking a member selects " + Names.Settlement(w, member) + " and keeps the detail open");
+
+            // Every polity event type, including ones Core may add later, gets a sentence with names.
+            int poorly = 0;
+            foreach (var e in w.Chronicle.Where(e => e.Polity > 0)) { string t = EventText.Sentence(x, e, -1); if (string.IsNullOrEmpty(t) || RawId.IsMatch(t)) poorly++; }
+            Check(poorly == 0, "all " + w.Chronicle.Count(e => e.Polity > 0) + " events naming a polity read as sentences with names (" + poorly + " not)");
+
+            ui.ClickPolityRow(pickRow);
+            Check(ui.SelectedPolity == 0 && !ui.PolityDetailVisible && Enumerable.Range(0, w.Sites.Count).All(i => !map.PolityRingShown(i)), "clicking it again closes the detail and clears the rings");
+            ui.SelectTab(ViewerUI.Tab.Chronicle);
+
+            // History: polity series and the selected settlement's polity strip.
+            var h = app.History;
+            int last = h.Count - 1;
+            var cap = w.Settlements[pick.Capital - 1];
+            app.Select(cap.Id);
+            ui.SelectTab(ViewerUI.Tab.History);
+            ui.PolitiesChart.SetHover(last); ui.PolityShareChart.SetHover(last); ui.SettlementPolityChart.SetHover(last);
+            string pr = ui.PolitiesChart.ReadoutText, sr = ui.PolityShareChart.ReadoutText, str = ui.SettlementPolityChart.ReadoutText;
+            Check(pr == "Y" + h.Years[last] + ": polities " + h.PolitiesStanding[last].ToString("N0", Inv) && sr.StartsWith("Y" + h.Years[last] + ": in a polity ") && sr.Contains("legitimacy ")
+                  && ui.SettlementPolityChart.IsStrip && ui.SettlementPolityChart.SampleCount == h.Count,
+                "polity charts: '" + pr + "', '" + sr + "', " + Names.Settlement(w, cap.Id) + " '" + str + "'");
+            int changes = 0;
+            var series = h.SettlementPolity[cap.Id];
+            for (int i = 1; i < series.Count; i++) if (series[i] != series[i - 1] && !float.IsNaN(series[i - 1])) changes++;
+            Debug.Log("[CivSim] viewer check: " + Names.Settlement(w, cap.Id) + "'s polity strip has " + changes + " changes of polity over " + h.Count + " samples");
             ui.SelectTab(ViewerUI.Tab.Chronicle);
         }
 

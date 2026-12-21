@@ -61,6 +61,8 @@ namespace CivSim.Core.Simulation
         /// grievance gain from its taxes and conscription (set each spring).</summary>
         public int PolityId, JoinedSeason;
         public double PolityBurden;
+        /// <summary>War (M10): the share of adult farmers levied this season, and the season's grievance gain from war.</summary>
+        public double Levy, WarBurden;
         public int AbandonedSeason;
         public double ClimateVolatility;
         /// <summary>Local AR(1) climate state in standard units, updated each spring.</summary>

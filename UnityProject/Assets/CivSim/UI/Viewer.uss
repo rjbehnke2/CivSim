@@ -151,8 +151,13 @@
 
 .tab-button {
   flex-grow: 1;
+  flex-shrink: 1;
+  min-width: 0;
   height: 26px;
   margin: 0 1px;
+  padding-left: 2px;
+  padding-right: 2px;
+  font-size: 12px;
 }
 
 .viewer-root .tab-button.selected,
@@ -552,4 +557,53 @@
   border-radius: 5px;
   border-width: 2px;
   border-color: rgb(255, 191, 51);
+}
+
+.polity-detail {
+  flex-grow: 1.2;
+  flex-basis: 0;
+  margin: 2px 0 6px 0;
+  padding: 6px;
+  background-color: rgb(44, 48, 56);
+  border-width: 1px;
+  border-color: rgb(70, 76, 86);
+  border-radius: 4px;
+}
+
+.polity-row.selected {
+  background-color: rgb(40, 70, 96);
+}
+
+.polity-sub {
+  -unity-font-style: bold;
+  font-size: 11px;
+  color: rgb(150, 156, 166);
+  margin-top: 4px;
+}
+
+.viewer-root .polity-link {
+  color: rgb(160, 200, 255);
+}
+
+.legend-mark.capital {
+  border-width: 1px;
+  border-color: rgb(16, 18, 22);
+  background-color: rgb(230, 232, 236);
+}
+
+.legend-mark.realm {
+  width: 14px;
+  height: 4px;
+  background-color: rgb(200, 205, 214);
+}
+
+.legend-mark.member {
+  border-radius: 5px;
+  border-width: 2px;
+  border-color: rgb(255, 255, 255);
+}
+
+.polity-list {
+  flex-grow: 1;
+  flex-basis: 0;
 }

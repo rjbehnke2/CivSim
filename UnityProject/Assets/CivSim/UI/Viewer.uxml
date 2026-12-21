@@ -18,6 +18,10 @@
           <ui:Label name="settlementTitle" text="No settlement selected" class="panel-title" />
           <ui:Label name="settlementNote" text="" class="panel-hint" />
           <ui:Label name="settlementStats" text="Click a settlement on the map." class="panel-text" />
+          <ui:Label name="settlementPolityTitle" text="Polity" class="section-title" />
+          <ui:Button name="polityButton" text="" class="notable-button polity-link hidden" />
+          <ui:Label name="settlementPolity" text="" class="panel-text" />
+          <ui:Button name="rulerButton" text="" class="notable-button hidden" />
           <ui:Label text="Beliefs and customs" class="section-title" />
           <ui:Label name="settlementIdeas" text="" class="panel-text" />
           <ui:Label text="Temple" class="section-title" />
@@ -49,6 +53,7 @@
             <ui:Button name="faithModeButton" text="Faith" class="mode-button" />
             <ui:Button name="techModeButton" text="Technology" class="mode-button" />
             <ui:Button name="soilModeButton" text="Soil" class="mode-button" />
+            <ui:Button name="polityModeButton" text="Polities" class="mode-button" />
             <ui:Label name="legendLabel" text="green: normal   red: famine   yellow: recent riot   grey: empty site" class="legend-label" picking-mode="Ignore" />
           </ui:VisualElement>
           <ui:VisualElement name="faithLegend" class="faith-legend hidden" picking-mode="Ignore" />
@@ -62,6 +67,7 @@
           <ui:Button name="timelineTabButton" text="Timeline" class="tab-button" />
           <ui:Button name="faithsTabButton" text="Faiths" class="tab-button" />
           <ui:Button name="techTabButton" text="Technology" class="tab-button" />
+          <ui:Button name="polityTabButton" text="Polities" class="tab-button" />
           <ui:Button name="historyTabButton" text="History" class="tab-button" />
         </ui:VisualElement>
         <ui:Toggle name="chronicleFilterToggle" label="Selected settlement only" class="filter-toggle" />
@@ -80,6 +86,17 @@
         <ui:VisualElement name="techTab" class="tab-content hidden">
           <ui:Label name="techHeader" text="" class="panel-hint" />
           <ui:ScrollView name="techScroll" class="tab-scroll" />
+        </ui:VisualElement>
+        <ui:VisualElement name="polityTab" class="tab-content hidden">
+          <ui:Label name="polityHeader" text="" class="panel-hint" />
+          <ui:VisualElement name="polityDetail" class="polity-detail hidden">
+            <ui:VisualElement class="why-header">
+              <ui:Label name="polityDetailTitle" text="" class="panel-title why-title" />
+              <ui:Button name="polityDetailCloseButton" text="Close" class="small-button" />
+            </ui:VisualElement>
+            <ui:ScrollView name="polityDetailScroll" class="tab-scroll" />
+          </ui:VisualElement>
+          <ui:ScrollView name="polityScroll" class="tab-scroll polity-list" />
         </ui:VisualElement>
         <ui:VisualElement name="historyTab" class="tab-content hidden">
           <ui:Label name="historyHeader" text="" class="panel-hint" />

@@ -107,7 +107,7 @@ namespace CivSim.Core.Simulation
         public static double Produce(World w, Settlement s)
         {
             var p = w.Params;
-            double eF = EffectiveLabor(w, s, Farmer), eA = EffectiveLabor(w, s, Artisan), eS = EffectiveLabor(w, s, Soldier);
+            double eF = EffectiveLabor(w, s, Farmer) * (1 - s.Levy), eA = EffectiveLabor(w, s, Artisan), eS = EffectiveLabor(w, s, Soldier);
             double vol = s.ClimateVolatility;
             double climate = Math.Exp(vol * s.Climate - 0.5 * vol * vol);
             double harvest = s.Land * (1 - Math.Exp(-p.BaseProductivity * eF * ToolMultiplier(w, s) / s.Land)) * climate * s.TechYield;

@@ -412,6 +412,44 @@ namespace CivSim.Core.Simulation
         public double LegitFaith = 0.1, LegitTemple = 0.05, LegitAge = 0.1, LegitAgeYears = 100, LegitDynasty = 0.1, LegitDynastyYears = 50;
         public double LegitTax = 0.05, LegitGrievance = 0.4, LegitConscription = 0.05;
 
+        // ---- War and conquest (M10) ----
+        /// <summary>Wars off (for comparisons).</summary>
+        public bool WarEnabled = true;
+        /// <summary>Declaration, per neighbouring polity a year: WarRate x temperament x (2 x own strength / both)^WarOpportunity
+        /// x (1 + WarScarcity x scarcity + WarFaith x faith + WarEnmity x enmity). Temperament = calm x exp(WarAmbition x the
+        /// ruler's mean ambition and aggression); calm is 1 for chiefdoms, WarTheocracy, WarCouncil (half without a ruler).
+        /// Scarcity = (WarProsperity - prosperity) / 0.3 clipped to [0, 1] + famine memory. Faith = 1 for rival religions +
+        /// mean rivalry. Enmity is capped at EnmityCap and fades by EnmityDecay a year.</summary>
+        public double WarRate = 0.01, WarOpportunity = 3.0, WarAmbition = 0.5, WarCouncil = 0.5, WarTheocracy = 0.7;
+        public double WarScarcity = 1.0, WarProsperity = 1.15, WarFaith = 1.0, WarEnmity = 1.0, EnmityCap = 3.0, EnmityDecay = 0.95;
+        /// <summary>Campaigns: a battle with chance BattleRate a season; the attacker commits CommitShare of its strength, the
+        /// defender has the front's own plus DefendShare of the rest (walls: + WallsBonus with palisades). Attackers win
+        /// with Sa^BattlePower / (Sa^BattlePower + Sd^BattlePower). Strength = (soldiers + LevyStrength x levies) x (1 + WarTech
+        /// x technology defense) x (1 + GeneralBonus x (standing + combat skill / max)). The weaker side levies LevyShare
+        /// of its adult farmers (their farm work is lost). Losers lose LoserLoss of their men, winners WinnerLoss.</summary>
+        public double BattleRate = 0.5, CommitShare = 0.6, DefendShare = 0.3, WallsBonus = 0.3, BattlePower = 1.5;
+        public double LevyShare = 0.1, LevyStrength = 0.4, WarTech = 3.0, GeneralBonus = 0.2, LoserLoss = 0.15, WinnerLoss = 0.05;
+        /// <summary>The war score moves BattleScore x (1.5 - the winner's odds) per battle. At ConquerScore a won battle takes
+        /// the front (score then drops by ConsolidateShare x ConquerScore): SackLoot of its food and goods go to the
+        /// winner's capital, SackDeaths of its people die, RefugeeShare flee to the loser's largest linked settlement, and
+        /// adult grievance rises by ConquestGrievance. Taking the capital ends the polity: each member joins the winner with
+        /// chance AbsorbShare, else goes its own way.</summary>
+        public double BattleScore = 0.15, ConquerScore = 0.3, ConsolidateShare = 0.5, SackLoot = 0.4, SackDeaths = 0.03, RefugeeShare = 0.05;
+        public double ConquestGrievance = 0.3, ConquestSeverity = 0.8, AbsorbShare = 0.6, ConquestEnmity = 1.0, DefeatEnmity = 1.0;
+        /// <summary>Peace each spring: tribute once |score| >= PeaceScore; otherwise with chance PeaceRate x years /
+        /// WarWearyYears x (1 + both sides' lack of legitimacy), or after WarMaxYears; the loser pays tribute if |score| >=
+        /// TributeScore (TributeShare of treasury and granary and TributeGoods of members' goods a year for TributeYears,
+        /// costing TributeLegitimacy a year). Truce for TruceYears.</summary>
+        public double PeaceScore = 0.7, PeaceRate = 0.15, TributeScore = 0.25, TributeShare = 0.2, TributeGoods = 0.02, TributeLegitimacy = 0.01;
+        public int WarMaxYears = 15, TributeYears = 10, TruceYears = 15;
+        /// <summary>Weariness: members' grievance gain WarGrievance x (1 + years / WarWearyYears) a season, legitimacy -
+        /// WarLegitimacy x the same a year; battles move legitimacy by BattleLegitimacy.</summary>
+        public double WarGrievance = 0.003, WarWearyYears = 5, WarLegitimacy = 0.03, BattleLegitimacy = 0.02;
+        /// <summary>Generals: promoted from the soldiers at a war's first battle (standing GeneralInitialStanding; + GeneralWinStanding
+        /// x (1 - standing) per victory, x (1 - GeneralLossStanding) per defeat, killed with chance GeneralDeath in a lost battle);
+        /// their standing is driven by GeneralWarDrive while their polity is at war, and fades in peace.</summary>
+        public double GeneralInitialStanding = 0.35, GeneralWinStanding = 0.15, GeneralLossStanding = 0.15, GeneralDeath = 0.1, GeneralWarDrive = 0.3;
+
         /// <summary>History buffer shared by a settlement's cohorts. Must cover the formative windows of everyone alive.</summary>
         public int HistoryCapacity = 256;
 

@@ -381,6 +381,53 @@ namespace CivSim.Core.Story
                     if (e.Detail != null) facts.Add(e.Detail);
                     break;
                 }
+                case WorldEventType.WarDeclared:
+                {
+                    var war = e.War > 0 && e.War <= w.Wars.Count ? w.Wars[e.War - 1] : null;
+                    string att = Names.Polity(w, e.Polity), def = war != null ? Names.Polity(w, war.Defender) : "its neighbour";
+                    noun = Names.War(w, e.War);
+                    sentence = att + " went to war against " + def;
+                    if (e.Detail == "hunger") facts.Add("driven by hunger");
+                    else if (e.Detail == "faith") facts.Add("a war of faith");
+                    else if (e.Detail == "revenge") facts.Add("for revenge");
+                    else facts.Add("out of ambition");
+                    if (who != null) facts.Add("under " + who);
+                    if (war != null && war.Ended) facts.Add("it ended in " + Names.Year(war.EndSeason) + " (" + war.Outcome + ")");
+                    break;
+                }
+                case WorldEventType.Battle:
+                {
+                    noun = "the battle of " + place;
+                    bool att = e.Detail == "the attackers won";
+                    sentence = (att ? "The attackers won the battle of " : "The defenders held at the battle of ") + place;
+                    if (who != null) facts.Add("won under " + who);
+                    break;
+                }
+                case WorldEventType.Conquest:
+                {
+                    string win = Names.Polity(w, e.Polity), lose = Names.Polity(w, e.OtherParty);
+                    noun = "the conquest of " + place + " by " + win;
+                    sentence = win + " took " + place + " from " + lose;
+                    if (e.Detail != null) facts.Add(e.Detail);
+                    break;
+                }
+                case WorldEventType.Peace:
+                {
+                    noun = "the peace ending " + Names.War(w, e.War);
+                    string win = e.Polity > 0 ? Names.Polity(w, e.Polity) : null, lose = e.OtherParty > 0 ? Names.Polity(w, e.OtherParty) : null;
+                    sentence = Text.Cap(Names.War(w, e.War)) + " ended";
+                    if (e.Detail != null && e.Detail.StartsWith("tribute") && win != null && lose != null) facts.Add(lose + " pays " + win + " " + e.Detail);
+                    else if (e.Detail == "conquest" && win != null) facts.Add("in conquest by " + win);
+                    else if (e.Detail != null) facts.Add(e.Detail);
+                    break;
+                }
+                case WorldEventType.General:
+                {
+                    noun = agent + " taking command";
+                    sentence = agent + " took command of the army of " + Names.Polity(w, e.Polity) + " at " + place;
+                    if (e.War > 0) facts.Add("in " + Names.War(w, e.War));
+                    break;
+                }
                 case WorldEventType.HighPriest:
                 {
                     string name = Text.After(e.Detail, "high priest of ") ?? "the faith";

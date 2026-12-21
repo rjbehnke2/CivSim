@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace CivSim.Core.Simulation
 {
-    public enum WorldEventType { Famine, Plague, Raid, Riot, Promotion, Pandemic, Suppression, Death, Return, Faction, FactionEnd, Split, Merge, Migration, Founding, Abandonment, IdeaFounded, Schism, Syncretism, Conversion, IdeaExtinct, TempleFounded, TempleClosed, Rivalry, HighPriest, Prophet, TechInvented, TechLost, PolityFounded, PolityJoined, Secession, Succession, Coup, Law, PolityEnded }
+    public enum WorldEventType { Famine, Plague, Raid, Riot, Promotion, Pandemic, Suppression, Death, Return, Faction, FactionEnd, Split, Merge, Migration, Founding, Abandonment, IdeaFounded, Schism, Syncretism, Conversion, IdeaExtinct, TempleFounded, TempleClosed, Rivalry, HighPriest, Prophet, TechInvented, TechLost, PolityFounded, PolityJoined, Secession, Succession, Coup, Law, PolityEnded, WarDeclared, Battle, Conquest, Peace, General }
 
     /// <summary>
     /// A chronicle entry (DESIGN 4.7). Settlement 0 means the whole world (pandemics). Causes link to earlier entries: "why did this happen".
@@ -25,6 +25,8 @@ namespace CivSim.Core.Simulation
         public int CharacterId = -1;
         /// <summary>The polity involved (World.Polities id, M9), or 0.</summary>
         public int Polity;
+        /// <summary>The war involved (World.Wars id, M10), or 0.</summary>
+        public int War;
         public long Deaths;
         public List<ulong> Causes = new List<ulong>();
         /// <summary>Short text for character events (e.g. "executed", "imprisoned 7 years", "aged 61").</summary>
@@ -41,12 +43,14 @@ namespace CivSim.Core.Simulation
                 && Type != WorldEventType.TempleClosed && Type != WorldEventType.HighPriest && Type != WorldEventType.Prophet
                 && Type != WorldEventType.TechInvented && Type != WorldEventType.TechLost
                 && Type != WorldEventType.PolityFounded && Type != WorldEventType.PolityJoined && Type != WorldEventType.Succession
-                && Type != WorldEventType.Law && Type != WorldEventType.PolityEnded;
-            if (hasSeverity) s += (Type == WorldEventType.Faction ? ", leader standing " : Type == WorldEventType.Split ? ", spread " : Type == WorldEventType.Migration || Type == WorldEventType.Conversion || Type == WorldEventType.TempleFounded ? ", share " : Type == WorldEventType.Rivalry ? ", strength " : ", severity ") + Severity.ToString("F2");
+                && Type != WorldEventType.Law && Type != WorldEventType.PolityEnded
+                && Type != WorldEventType.WarDeclared && Type != WorldEventType.Conquest && Type != WorldEventType.Peace && Type != WorldEventType.General;
+            if (hasSeverity) s += (Type == WorldEventType.Battle ? ", attackers' odds " : Type == WorldEventType.Faction ? ", leader standing " : Type == WorldEventType.Split ? ", spread " : Type == WorldEventType.Migration || Type == WorldEventType.Conversion || Type == WorldEventType.TempleFounded ? ", share " : Type == WorldEventType.Rivalry ? ", strength " : ", severity ") + Severity.ToString("F2");
             if (Detail != null) s += ", " + Detail;
             if (OtherParty >= 0) s += Type == WorldEventType.Raid ? ", by raider band " + OtherParty : Type == WorldEventType.Founding ? ", from settlement " + OtherParty : ", to settlement " + OtherParty;
             if (CharacterId >= 0) s += ", character " + CharacterId;
             if (Polity > 0) s += ", polity " + Polity;
+            if (War > 0) s += ", war " + War;
             if (Deaths > 0) s += ", " + Deaths + " dead";
             if (Causes.Count > 0) s += ", caused by #" + string.Join(", #", Causes);
             return s;

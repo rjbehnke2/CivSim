@@ -42,6 +42,10 @@ namespace CivSim.Core.Simulation
         /// <summary>This year's taxes, relief given and the legitimacy terms (for display and analysis).</summary>
         public double TaxYear, ReliefYear, Performance, FaithTerm, LineageTerm, FairnessTerm;
         public int PeakMembers;
+        /// <summary>War (M10): the war this polity is fighting (World.Wars id, 0 = at peace), and tribute owed to another
+        /// polity until a season (and paid this year).</summary>
+        public int AtWar, TributeTo, TributeUntil;
+        public double TributePaidYear;
         public bool Ended;
         public int EndSeason;
     }
@@ -312,7 +316,7 @@ namespace CivSim.Core.Simulation
             }
             // Succession: the house's heir, unless disputed (then a new house, and legitimacy suffers).
             var from = Largest(cap, p);
-            if (from == null) return;
+            if (from == null || w.LivingNotables >= p.NotableBudget) return; // the throne waits for room under the notable budget
             bool disputed = pol.Dynasty < 0 || uDispute < p.SuccessionDispute * (1 - pol.Legitimacy);
             var req = new PromotionRequest
             {
@@ -577,8 +581,22 @@ namespace CivSim.Core.Simulation
         {
             Character best = null;
             foreach (var n in s.Notables)
-                if (n.Status == CharacterStatus.Active && n.Role == CharacterRole.Rebel && (best == null || n.Standing > best.Standing)) best = n;
+                if (n.Status == CharacterStatus.Active && (n.Role == CharacterRole.Rebel || n.Role == CharacterRole.General) && (best == null || n.Standing > best.Standing)) best = n;
             return best;
+        }
+
+        /// <summary>A conquered settlement passes from one polity to another (M10).</summary>
+        public static void Transfer(World w, Polity from, Polity to, Settlement s)
+        {
+            if (s.PolityId == from.Id) RemoveMember(w, from, s);
+            if (from.Members.Count > 0 && from.Capital == s.Id) from.Capital = from.Members[0];
+            AddMember(w, to, s);
+        }
+
+        /// <summary>A member goes its own way (its polity fell).</summary>
+        public static void Release(World w, Polity from, Settlement s)
+        {
+            if (s.PolityId == from.Id) RemoveMember(w, from, s);
         }
 
         private static Cohort Largest(Settlement s, SimParams p)

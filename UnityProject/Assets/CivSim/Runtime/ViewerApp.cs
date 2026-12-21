@@ -21,7 +21,9 @@ namespace CivSim.Viewer
     /// hover readout on the ideas chart) as &lt;file&gt;-history.png and its selected-settlement charts as
     /// &lt;file&gt;-history-settlement.png; then the Technology map and tab with a technique ringed and the settlement
     /// panel's Technology section as &lt;file&gt;-tech.png, and the Soil map with the technology history as
-    /// &lt;file&gt;-soil.png, and quits.
+    /// &lt;file&gt;-soil.png; then the Polity map with the largest polity ringed, its capital selected (the settlement
+    /// panel scrolled to its Polity section) and its detail open in the Polities tab as &lt;file&gt;-polities.png, and the
+    /// polity history charts as &lt;file&gt;-polities-history.png, and quits.
     /// </summary>
     public sealed class ViewerApp : MonoBehaviour
     {
@@ -280,6 +282,36 @@ namespace CivSim.Viewer
                 ScreenCapture.CaptureScreenshot(sixth);
                 Debug.Log("[CivSim viewer] capture: soil map and technology history, '" + UI.TechsChart.ReadoutText + "', '" + UI.SoilChart.ReadoutText + "', '"
                     + UI.TechEventsChart.ReadoutText + "', screenshot " + sixth);
+                for (int i = 0; i < 10; i++) yield return null;
+
+                // Polities: the largest standing polity, its capital selected and its ruler's biography open.
+                var standing = ViewerUI.StandingPolities(World);
+                var big = standing.Count > 0 ? standing[0] : null;
+                Select(big != null ? big.Capital : 0);
+                UI.SetMapMode(MapView.MapMode.Polity);
+                UI.SelectTab(ViewerUI.Tab.Polities);
+                if (big != null) UI.SelectPolity(big.Id);
+                UI.ShowCharacter(big != null && big.Ruler > 0 ? big.Ruler : -1);
+                UI.RefreshAll();
+                for (int i = 0; i < 20; i++) yield return null;
+                UI.ScrollToPolity();
+                for (int i = 0; i < 20; i++) yield return null;
+                string seventh = System.IO.Path.ChangeExtension(path, null) + "-polities.png";
+                ScreenCapture.CaptureScreenshot(seventh);
+                Debug.Log("[CivSim viewer] capture: polities, " + standing.Count + " standing, selected " + UI.PolityDetailTitle + " (" + UI.PolityMemberIds.Count + " members, "
+                    + UI.PolityEventIds.Count + " events shown), legend '" + string.Join(", ", UI.LegendItemTexts) + "', panel: " + UI.PolityButtonText + " | "
+                    + UI.SettlementPolityText.Replace("\n", " | ") + " | " + UI.RulerText + ", screenshot " + seventh);
+                for (int i = 0; i < 10; i++) yield return null;
+
+                UI.ShowCharacter(-1);
+                UI.SelectTab(ViewerUI.Tab.History);
+                for (int i = 0; i < 20; i++) yield return null;
+                UI.ScrollHistoryToPolities();
+                UI.PolityShareChart.SetHover(UI.PolityShareChart.SampleCount * 2 / 3);
+                for (int i = 0; i < 20; i++) yield return null;
+                string eighth = System.IO.Path.ChangeExtension(path, null) + "-polities-history.png";
+                ScreenCapture.CaptureScreenshot(eighth);
+                Debug.Log("[CivSim viewer] capture: polity history, '" + UI.PolitiesChart.ReadoutText + "', '" + UI.PolityShareChart.ReadoutText + "', screenshot " + eighth);
                 for (int i = 0; i < 10; i++) yield return null;
             }
             Application.Quit();

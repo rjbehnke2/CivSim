@@ -8,8 +8,8 @@ namespace CivSim.Core.Characters
     public enum CharacterStatus { Active, Imprisoned, Returned, Dead }
 
     /// <summary>How a notable rose (M7): riot leaders, high priests of a temple, or prophets raised by a crisis. Only
-    /// rebels lead riots and movements. Rulers (M9) head chiefdoms; a rebel who takes power becomes one.</summary>
-    public enum CharacterRole { Rebel, Priest, Prophet, Ruler }
+    /// rebels lead riots and movements. Rulers (M9) head chiefdoms; a rebel or general who takes power becomes one. Generals (M10) rise in war.</summary>
+    public enum CharacterRole { Rebel, Priest, Prophet, Ruler, General }
 
     /// <summary>A fully simulated individual. Cohort statistics are over BaseAxes; trait modifiers are layered on top.</summary>
     public sealed class Character

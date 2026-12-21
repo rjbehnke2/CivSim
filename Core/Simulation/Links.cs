@@ -223,7 +223,7 @@ namespace CivSim.Core.Simulation
         }
 
         /// <summary>Move a share of every band's farmers (by MigrationAgeWeight), tilted toward curious, ambitious people.</summary>
-        private static long MovePeople(World w, Settlement from, Settlement to, double rate, double[] axisShift, Pcg32 rng)
+        internal static long MovePeople(World w, Settlement from, Settlement to, double rate, double[] axisShift, Pcg32 rng)
         {
             var p = w.Params;
             long moved = 0;

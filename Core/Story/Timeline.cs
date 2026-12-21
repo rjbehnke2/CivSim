@@ -103,6 +103,11 @@ namespace CivSim.Core.Story
                 case WorldEventType.PolityJoined: return 0.7;
                 case WorldEventType.Succession: return e.Detail != null && e.Detail.StartsWith("disputed") ? 1.2 : 0.6;
                 case WorldEventType.Law: return 0.6;
+                case WorldEventType.WarDeclared: return 1.8;
+                case WorldEventType.Conquest: return 2.0;
+                case WorldEventType.Peace: return e.Detail == "white peace" || e.Detail == "no front" ? 0.6 : 1.2;
+                case WorldEventType.Battle: return 0.3 + Math.Min(1.0, e.Deaths / 500.0);
+                case WorldEventType.General: return 0.3;
                 case WorldEventType.Rivalry: return 1.2;
                 case WorldEventType.Prophet: return 1.4;
                 case WorldEventType.HighPriest: return 0.2;
@@ -225,6 +230,9 @@ namespace CivSim.Core.Story
             (WorldEventType.PolityFounded, "new polity", "new polities", false),
             (WorldEventType.Secession, "secession", "secessions", false),
             (WorldEventType.Coup, "coup", "coups", false),
+            (WorldEventType.WarDeclared, "war", "wars", false),
+            (WorldEventType.Battle, "battle", "battles", true),
+            (WorldEventType.Conquest, "conquest", "conquests", false),
         };
 
         private static string Summary(Dictionary<(int, WorldEventType), (int n, long dead)> counts, int sec)

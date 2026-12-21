@@ -132,6 +132,14 @@ namespace CivSim.Core.Story
             }
         }
 
+        /// <summary>A war by id: "the war of the chiefdom of Ulby against the Marton league".</summary>
+        public static string War(World w, int warId)
+        {
+            if (warId < 1 || warId > w.Wars.Count) return "a war";
+            var war = w.Wars[warId - 1];
+            return "the war of " + Polity(w, war.Attacker) + " against " + Polity(w, war.Defender);
+        }
+
         /// <summary>A raider band by its chronicle party id, e.g. "the Red Jackals".</summary>
         public static string Raiders(World w, int party) { return "the " + Band(w.Seed, party - w.Params.RaiderPartyBase); }
 

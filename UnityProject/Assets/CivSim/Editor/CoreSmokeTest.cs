@@ -63,7 +63,7 @@ namespace CivSim.Editor
             Simulator.Run(gw, 400);
             ulong gh = gw.StateHash();
             Debug.Log("[CivSim] groups reference world: " + gw.Groups.Count + " groups, state hash " + gh.ToString("x16"));
-            if (gh != 0xef0cd3cf7ae746d9UL) { Debug.LogError("[CivSim] groups hash differs from the .NET reference"); ok = false; }
+            if (gh != 0x7c342abc03f4b216UL) { Debug.LogError("[CivSim] groups hash differs from the .NET reference"); ok = false; }
 
             // Round trip: promote then demote restores the cohort's sufficient statistics.
             var d = Create();

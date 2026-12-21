@@ -11,7 +11,9 @@ namespace CivSim.Viewer
     /// among the most held (TrackedIdeas at a sample); and each settlement's population, food stores (in years of
     /// need) and majority belief. Technology (M8): the mean techniques known per live settlement, the median soil
     /// quality of live settlements, the inventions and losses that year, and each settlement's techniques known and
-    /// soil quality. Read-only over the world: no RNG, no state changes.
+    /// soil quality. Polities (M9): polities standing, the share of live settlements in a standing polity, the mean
+    /// legitimacy of standing polities, and each settlement's polity (0: independent). Read-only over the world: no
+    /// RNG, no state changes.
     ///
     /// Memory is bounded: when Capacity samples are held, neighbouring pairs merge (levels keep the later value, counts
     /// add up) and each later sample covers twice as many years (Stride). So below Capacity years there is exactly one
@@ -39,6 +41,10 @@ namespace CivSim.Viewer
         /// <summary>Mean techniques known per live settlement, and the median soil quality of live settlements.</summary>
         public readonly List<float> MeanTechs = new List<float>();
         public readonly List<float> MedianSoil = new List<float>();
+        /// <summary>Standing polities, the share (0..1) of live settlements in one, and their mean legitimacy (NaN: none).</summary>
+        public readonly List<float> PolitiesStanding = new List<float>();
+        public readonly List<float> InPolityShare = new List<float>();
+        public readonly List<float> MeanLegitimacy = new List<float>();
         /// <summary>Holders per tracked idea id, aligned with Years.</summary>
         public readonly Dictionary<int, List<float>> IdeaHolders = new Dictionary<int, List<float>>();
         /// <summary>Per settlement id, aligned with Years.</summary>
@@ -47,6 +53,8 @@ namespace CivSim.Viewer
         public readonly Dictionary<int, List<float>> SettlementFaith = new Dictionary<int, List<float>>();
         public readonly Dictionary<int, List<float>> SettlementTechs = new Dictionary<int, List<float>>();
         public readonly Dictionary<int, List<float>> SettlementSoil = new Dictionary<int, List<float>>();
+        /// <summary>Per settlement id: its polity id (0 independent or abandoned).</summary>
+        public readonly Dictionary<int, List<float>> SettlementPolity = new Dictionary<int, List<float>>();
 
         public int Count { get { return Years.Count; } }
         /// <summary>Years per new sample (1 until the first merge).</summary>
@@ -71,6 +79,7 @@ namespace CivSim.Viewer
             world = w;
             Years.Clear(); Spans.Clear(); Population.Clear(); Settlements.Clear(); Temples.Clear();
             Famines.Clear(); Riots.Clear(); Raids.Clear(); Inventions.Clear(); Losses.Clear(); MeanTechs.Clear(); MedianSoil.Clear();
+            PolitiesStanding.Clear(); InPolityShare.Clear(); MeanLegitimacy.Clear(); SettlementPolity.Clear();
             IdeaHolders.Clear(); SettlementPopulation.Clear(); SettlementFood.Clear(); SettlementFaith.Clear();
             SettlementTechs.Clear(); SettlementSoil.Clear();
             eventsByYear.Clear();
@@ -126,6 +135,9 @@ namespace CivSim.Viewer
             pendingFamines = pendingRiots = pendingRaids = pendingInventions = pendingLosses = 0;
             MeanTechs.Add((float)MeanTechsKnown(w));
             MedianSoil.Add((float)MedianSoilQuality(w));
+            PolitiesStanding.Add(StandingPolities(w));
+            InPolityShare.Add((float)ShareInPolity(w));
+            MeanLegitimacy.Add((float)MeanPolityLegitimacy(w));
             PendingYears = 0;
 
             foreach (var idea in TopIdeas(w, TrackedIdeas))
@@ -146,6 +158,7 @@ namespace CivSim.Viewer
                     SettlementFaith[s.Id] = Padded(n);
                     SettlementTechs[s.Id] = Padded(n);
                     SettlementSoil[s.Id] = Padded(n);
+                    SettlementPolity[s.Id] = Padded(n);
                 }
                 double need = s.Alive ? Simulator.AnnualConsumption(s, p) : 0;
                 pop.Add(s.Alive ? s.Population : 0);
@@ -153,6 +166,7 @@ namespace CivSim.Viewer
                 SettlementFaith[s.Id].Add(s.Alive ? s.MajorityBelief : 0);
                 SettlementTechs[s.Id].Add(s.Alive ? TechSystem.KnownCount(s) : 0);
                 SettlementSoil[s.Id].Add(s.Alive ? (float)s.SoilQuality : float.NaN);
+                SettlementPolity[s.Id].Add(PolityOfLive(w, s));
             }
             Version++;
             if (Count >= Capacity) Compact();
@@ -181,6 +195,9 @@ namespace CivSim.Viewer
                 Losses[i] = Losses[a] + Losses[b];
                 MeanTechs[i] = MeanTechs[b];
                 MedianSoil[i] = MedianSoil[b];
+                PolitiesStanding[i] = PolitiesStanding[b];
+                InPolityShare[i] = InPolityShare[b];
+                MeanLegitimacy[i] = MeanLegitimacy[b];
                 Population[i] = Population[b];
                 Settlements[i] = Settlements[b];
                 Temples[i] = Temples[b];
@@ -188,7 +205,8 @@ namespace CivSim.Viewer
             Trim(Years, half); Trim(Spans, half); Trim(Famines, half); Trim(Riots, half); Trim(Raids, half);
             Trim(Population, half); Trim(Settlements, half); Trim(Temples, half);
             Trim(Inventions, half); Trim(Losses, half); Trim(MeanTechs, half); Trim(MedianSoil, half);
-            foreach (var d in new[] { IdeaHolders, SettlementPopulation, SettlementFood, SettlementFaith, SettlementTechs, SettlementSoil })
+            Trim(PolitiesStanding, half); Trim(InPolityShare, half); Trim(MeanLegitimacy, half);
+            foreach (var d in new[] { IdeaHolders, SettlementPopulation, SettlementFood, SettlementFaith, SettlementTechs, SettlementSoil, SettlementPolity })
                 foreach (var l in d.Values) { for (int i = 0; i < half; i++) l[i] = l[2 * i + 1]; Trim(l, half); }
             Stride *= 2;
             Version++;
@@ -203,6 +221,36 @@ namespace CivSim.Viewer
             int n = 0;
             foreach (var t in w.Temples) if (!t.Closed) n++;
             return n;
+        }
+
+        /// <summary>Polities not ended.</summary>
+        public static int StandingPolities(World w)
+        {
+            int n = 0;
+            foreach (var p in w.Polities) if (!p.Ended) n++;
+            return n;
+        }
+
+        /// <summary>A live settlement's standing polity id, or 0 (independent, or abandoned).</summary>
+        public static int PolityOfLive(World w, Settlement s)
+        {
+            return s.Alive && s.PolityId > 0 && !w.Polities[s.PolityId - 1].Ended ? s.PolityId : 0;
+        }
+
+        /// <summary>The share of live settlements in a standing polity (0 when none live).</summary>
+        public static double ShareInPolity(World w)
+        {
+            int n = 0, inside = 0;
+            foreach (var s in w.Settlements) if (s.Alive) { n++; if (PolityOfLive(w, s) > 0) inside++; }
+            return n > 0 ? inside / (double)n : 0;
+        }
+
+        /// <summary>The mean legitimacy of standing polities (unweighted; NaN when none stand).</summary>
+        public static double MeanPolityLegitimacy(World w)
+        {
+            int n = 0; double sum = 0;
+            foreach (var p in w.Polities) if (!p.Ended) { n++; sum += p.Legitimacy; }
+            return n > 0 ? sum / n : double.NaN;
         }
 
         /// <summary>Mean TechSystem.KnownCount over live settlements (0 when none).</summary>

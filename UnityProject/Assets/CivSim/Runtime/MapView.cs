@@ -16,6 +16,11 @@ namespace CivSim.Viewer
     /// Technology (M8): the Technology mode colours discs by known techniques (TechColor, a sequential scale) and the
     /// Soil mode by soil quality (SoilColor, 0.5 to 1). Selecting a technique (HighlightTech) rings every settlement
     /// that knows it ("TechRings", one per site) and marks its first inventor with a larger gold ring.
+    /// Polities (M9): the Polity mode colours discs by polity (PolityColor, a stable hue per polity id; independents
+    /// grey), marks each standing polity's capital with a square in its colour ("Capitals", one per site), and draws a
+    /// thick line in the polity's colour over every link between two live members of the same polity ("Realms", one
+    /// per link); rivalry lines are hidden in this mode so the realms read cleanly. Selecting a polity
+    /// (HighlightPolity) rings its members ("PolityRings", one per site) in any mode.
     /// </summary>
     public sealed class MapView : MonoBehaviour
     {
@@ -36,9 +41,17 @@ namespace CivSim.Viewer
         public static readonly Color RivalryColor = new Color(0.95f, 0.22f, 0.2f, 0.85f);
         static readonly Color MarkerOutline = new Color(0.06f, 0.07f, 0.09f, 0.95f);
 
-        public enum MapMode { State, Faith, Technology, Soil }
-        /// <summary>What the disc colours show: settlement state (default), majority belief, known techniques or soil quality.</summary>
+        public enum MapMode { State, Faith, Technology, Soil, Polity }
+        /// <summary>What the disc colours show: settlement state (default), majority belief, known techniques, soil quality or polity.</summary>
         public MapMode Mode = MapMode.State;
+
+        /// <summary>The polity whose members are ringed (polity id), or 0 for none.</summary>
+        public int HighlightPolity;
+        /// <summary>Polity mode: a settlement in no polity.</summary>
+        public static readonly Color IndependentColor = new Color(0.55f, 0.56f, 0.6f);
+        public static readonly Color PolityRingColor = new Color(1f, 1f, 1f, 0.9f);
+        /// <summary>Realm lines (links inside a polity) in map units, and the capital marker's size.</summary>
+        public const float RealmWidth = 0.075f, CapitalSize = 0.17f;
 
         /// <summary>The technique whose knowers are ringed (Techs.All index), or -1 for none.</summary>
         public int HighlightTech = -1;
@@ -54,7 +67,11 @@ namespace CivSim.Viewer
         /// <summary>Rivalry line width in map units: at least the minimum, plus the scale times the strength.</summary>
         public const float RivalryMinWidth = 0.035f, RivalryWidthScale = 0.12f;
 
-        Transform sitesRoot, edgesRoot, templesRoot, holyRoot, rivalryRoot, techRoot;
+        Transform sitesRoot, edgesRoot, templesRoot, holyRoot, rivalryRoot, techRoot, realmRoot, capitalRoot, polityRingRoot;
+        SpriteRenderer[] realmLines = Array.Empty<SpriteRenderer>();
+        SpriteRenderer[] capitalMarks = Array.Empty<SpriteRenderer>();
+        Transform[] capitalOutlines = Array.Empty<Transform>();
+        SpriteRenderer[] polityRings = Array.Empty<SpriteRenderer>();
         SpriteRenderer[] techRings = Array.Empty<SpriteRenderer>();
         SpriteRenderer[] discs = Array.Empty<SpriteRenderer>();
         SpriteRenderer[] templeMarks = Array.Empty<SpriteRenderer>();
@@ -73,6 +90,18 @@ namespace CivSim.Viewer
         public Transform HolySitesRoot { get { return holyRoot; } }
         public Transform RivalriesRoot { get { return rivalryRoot; } }
         public Transform TechRingsRoot { get { return techRoot; } }
+        public Transform RealmsRoot { get { return realmRoot; } }
+        public Transform CapitalsRoot { get { return capitalRoot; } }
+        public Transform PolityRingsRoot { get { return polityRingRoot; } }
+
+        /// <summary>Edge indices with a visible realm line, its colour and width; site indices with a capital marker or a
+        /// polity ring.</summary>
+        public bool RealmLineShown(int edge) { return edge >= 0 && edge < realmLines.Length && realmLines[edge].gameObject.activeSelf; }
+        public Color RealmLineColor(int edge) { return realmLines[edge].color; }
+        public float RealmLineWidth(int edge) { return realmLines[edge].transform.localScale.y; }
+        public bool CapitalMarkerShown(int site) { return site >= 0 && site < capitalOutlines.Length && capitalOutlines[site].gameObject.activeSelf; }
+        public Color CapitalMarkerColor(int site) { return capitalMarks[site].color; }
+        public bool PolityRingShown(int site) { return site >= 0 && site < polityRings.Length && polityRings[site].gameObject.activeSelf; }
 
         /// <summary>Site indices (0-based) with a visible technique ring, its colour and its diameter.</summary>
         public bool TechRingShown(int site) { return site >= 0 && site < techRings.Length && techRings[site].gameObject.activeSelf; }
@@ -93,9 +122,11 @@ namespace CivSim.Viewer
         {
             DestroyChild(sitesRoot); DestroyChild(edgesRoot); DestroyChild(selection);
             DestroyChild(templesRoot); DestroyChild(holyRoot); DestroyChild(rivalryRoot); DestroyChild(techRoot);
+            DestroyChild(realmRoot); DestroyChild(capitalRoot); DestroyChild(polityRingRoot);
             EnsureSprites();
 
             HighlightTech = -1;
+            HighlightPolity = 0;
             side = 1f;
             foreach (var s in w.Sites) side = Mathf.Max(side, (float)s.X, (float)s.Y);
 
@@ -126,6 +157,20 @@ namespace CivSim.Viewer
                 sr.transform.localScale = new Vector3(edge.localScale.x, RivalryMinWidth, 1);
                 sr.gameObject.SetActive(false);
                 rivalryLines[i] = sr;
+            }
+
+            realmRoot = NewChild("Realms", transform).transform;
+            realmLines = new SpriteRenderer[w.Edges.Count];
+            for (int i = 0; i < w.Edges.Count; i++)
+            {
+                var e = w.Edges[i];
+                var edge = edgesRoot.GetChild(i);
+                var sr = NewSprite("Realm " + e.A + "-" + e.B, realmRoot, squareSprite, 1);
+                sr.transform.localPosition = edge.localPosition;
+                sr.transform.localRotation = edge.localRotation;
+                sr.transform.localScale = new Vector3(edge.localScale.x, RealmWidth, 1);
+                sr.gameObject.SetActive(false);
+                realmLines[i] = sr;
             }
 
             sitesRoot = NewChild("Sites", transform).transform;
@@ -171,6 +216,31 @@ namespace CivSim.Viewer
                 techRings[i] = ring;
             }
 
+            capitalRoot = NewChild("Capitals", transform).transform;
+            polityRingRoot = NewChild("PolityRings", transform).transform;
+            capitalMarks = new SpriteRenderer[w.Sites.Count];
+            capitalOutlines = new Transform[w.Sites.Count];
+            polityRings = new SpriteRenderer[w.Sites.Count];
+            for (int i = 0; i < w.Sites.Count; i++)
+            {
+                var s = w.Sites[i];
+                // A square in the polity's colour over a slightly larger dark one, at the disc's centre.
+                var outline = NewSprite("Capital " + s.Id, capitalRoot, squareSprite, 7);
+                outline.color = MarkerOutline;
+                outline.transform.localPosition = new Vector2((float)s.X, (float)s.Y);
+                outline.transform.localScale = new Vector3(CapitalSize, CapitalSize, 1);
+                var mark = NewSprite("Mark", outline.transform, squareSprite, 8);
+                mark.transform.localScale = new Vector3(0.62f, 0.62f, 1);
+                outline.gameObject.SetActive(false);
+                capitalOutlines[i] = outline.transform;
+                capitalMarks[i] = mark;
+                var ring = NewSprite("Polity ring " + s.Id, polityRingRoot, ringSprite, 3);
+                ring.color = PolityRingColor;
+                ring.transform.localPosition = new Vector2((float)s.X, (float)s.Y);
+                ring.gameObject.SetActive(false);
+                polityRings[i] = ring;
+            }
+
             var sel = NewSprite("Selection", transform, ringSprite, 3);
             sel.color = SelectionColor;
             selection = sel.transform;
@@ -200,6 +270,7 @@ namespace CivSim.Viewer
             }
             RefreshReligion(w);
             RefreshTechRings(w);
+            RefreshPolities(w);
 
             var sel = selectedSettlement > 0 && selectedSettlement <= w.Settlements.Count ? w.Settlements[selectedSettlement - 1] : null;
             selection.gameObject.SetActive(sel != null);
@@ -247,8 +318,9 @@ namespace CivSim.Viewer
             {
                 double k = RivalryStrength(w, w.Edges[i]);
                 var line = rivalryLines[i];
-                line.gameObject.SetActive(k >= 0);
-                if (k >= 0) line.transform.localScale = new Vector3(line.transform.localScale.x, RivalryWidth(k), 1);
+                bool on = k >= 0 && Mode != MapMode.Polity;
+                line.gameObject.SetActive(on);
+                if (on) line.transform.localScale = new Vector3(line.transform.localScale.x, RivalryWidth(k), 1);
             }
         }
 
@@ -270,6 +342,52 @@ namespace CivSim.Viewer
                 ring.color = isFirst ? FirstInventorRingColor : KnowerRingColor;
                 ring.transform.localScale = new Vector3(r, r, 1);
             }
+        }
+
+        /// <summary>Polity layers: realm lines and capitals (Polity mode only), and rings on the highlighted polity's members.</summary>
+        void RefreshPolities(World w)
+        {
+            if (realmLines.Length != w.Edges.Count || capitalOutlines.Length != w.Sites.Count) return;
+            bool mode = Mode == MapMode.Polity;
+            for (int i = 0; i < realmLines.Length; i++)
+            {
+                int pol = mode ? RealmOf(w, w.Edges[i]) : 0;
+                realmLines[i].gameObject.SetActive(pol > 0);
+                if (pol > 0) realmLines[i].color = PolityColor(pol);
+            }
+            var hl = HighlightPolity > 0 && HighlightPolity <= w.Polities.Count ? w.Polities[HighlightPolity - 1] : null;
+            for (int i = 0; i < capitalOutlines.Length; i++)
+            {
+                var s = SettlementAt(w, w.Sites[i]);
+                var pol = s != null ? PolitySystem.Of(w, s) : null;
+                bool capital = mode && pol != null && !pol.Ended && pol.Capital == s.Id;
+                capitalOutlines[i].gameObject.SetActive(capital);
+                if (capital) capitalMarks[i].color = PolityColor(pol.Id);
+                bool ringed = hl != null && s != null && s.PolityId == hl.Id;
+                polityRings[i].gameObject.SetActive(ringed);
+                if (ringed)
+                {
+                    float r = Mathf.Max(discs[i].transform.localScale.x, MinDiameter) + 0.14f;
+                    polityRings[i].transform.localScale = new Vector3(r, r, 1);
+                }
+            }
+        }
+
+        /// <summary>The polity both live ends of a link belong to, or 0 (a realm line is drawn over it in Polity mode).</summary>
+        public static int RealmOf(World w, Edge e)
+        {
+            var a = Links.At(w, e.A); var b = Links.At(w, e.B);
+            if (a == null || b == null || !a.Alive || !b.Alive || a.PolityId <= 0 || a.PolityId != b.PolityId) return 0;
+            return w.Polities[a.PolityId - 1].Ended ? 0 : a.PolityId;
+        }
+
+        /// <summary>A stable colour per polity id (golden-ratio hue steps from another start than FaithColor), grey for 0.</summary>
+        public static Color PolityColor(int polityId)
+        {
+            if (polityId <= 0) return IndependentColor;
+            float h = (float)((polityId * 0.6180339887 + 0.53) % 1.0);
+            float sat = polityId % 3 == 0 ? 0.5f : polityId % 3 == 1 ? 0.7f : 0.85f, val = polityId % 2 == 0 ? 0.92f : 0.78f;
+            return Color.HSVToRGB(h, sat, val);
         }
 
         /// <summary>The settlement where a technique was first invented (the settlement of World.TechFirst's event), or 0.</summary>
@@ -362,6 +480,7 @@ namespace CivSim.Viewer
                 case MapMode.Faith: return FaithColor(s.MajorityBelief);
                 case MapMode.Technology: return TechColor(TechSystem.KnownCount(s));
                 case MapMode.Soil: return SoilColor(s.SoilQuality);
+                case MapMode.Polity: return PolityColor(s.PolityId > 0 && !w.Polities[s.PolityId - 1].Ended ? s.PolityId : 0);
                 default: return StateColor(w, s);
             }
         }

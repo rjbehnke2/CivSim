@@ -64,7 +64,8 @@ namespace CivSim.Core.Simulation
                 StepSettlement(w, s, rng);
             }
             // Ideas see last year's trade, so they run before the links step resets it.
-            if (World.SeasonOfYear(w.Season) == 0) { IdeaSystem.Step(w); ReligionSystem.Step(w); TechSystem.Step(w); PolitySystem.Step(w); }
+            if (World.SeasonOfYear(w.Season) == 0) { IdeaSystem.Step(w); ReligionSystem.Step(w); TechSystem.Step(w); PolitySystem.Step(w); WarSystem.Step(w); }
+            WarSystem.Campaign(w); // every season of war (M10)
             Links.Step(w);
             w.Season++;
         }
@@ -274,7 +275,7 @@ namespace CivSim.Core.Simulation
                 foreach (var c in s.Bands[b])
                 {
                     double decay = p.GrievanceDecay * (IsFaction(w, c) ? p.FactionGrievanceDecay : 1.0) * consolation;
-                    double g0 = gain + p.GrievanceAgeFactor[b] * (ReligionSystem.Persecution(w, s, c) + s.PolityBurden);
+                    double g0 = gain + p.GrievanceAgeFactor[b] * (ReligionSystem.Persecution(w, s, c) + s.PolityBurden + s.WarBurden);
                     c.Grievance = Clamp01(c.Grievance + g0 * (1 - c.Grievance) - decay * c.Grievance);
                 }
             }
@@ -465,6 +466,7 @@ namespace CivSim.Core.Simulation
                 }
                 double drive = push;
                 if (ch.Role == CharacterRole.Priest) drive = 0;
+                else if (ch.Role == CharacterRole.General) drive = PolitySystem.Of(w, s) is Polity gp && gp.AtWar > 0 ? p.GeneralWarDrive : 0; // generals fade in peace
                 else if (ch.Role == CharacterRole.Prophet) drive = ch.FoundedIdea > 0 ? Math.Min(1, 2 * IdeaSystem.Share(s, ch.FoundedIdea)) : 0;
                 ch.Standing = ch.Standing * (1 - p.StandingDecay) + p.StandingGain * drive * (1 - ch.Standing);
                 ch.PeakStanding = Math.Max(ch.PeakStanding, ch.Standing);
@@ -679,6 +681,16 @@ namespace CivSim.Core.Simulation
             p.AxisWeights[DefaultDefs.Ambition] = 0.8; p.AxisWeights[DefaultDefs.Patience] = 0.3; p.AxisWeights[DefaultDefs.Aggression] = 0.2;
             p.SkillWeights[DefaultDefs.Leadership] = 0.8;
             p.TraitTilts[DefaultDefs.Craven] = 0.5;
+            return p;
+        }
+
+        /// <summary>General (M10): skilled in combat and leadership, aggressive, brave.</summary>
+        public static PromotionProfile General(WorldDefs d)
+        {
+            var p = PromotionProfile.Zeros(d);
+            p.AxisWeights[DefaultDefs.Aggression] = 0.6; p.AxisWeights[DefaultDefs.Ambition] = 0.4;
+            p.SkillWeights[DefaultDefs.Combat] = 1.0; p.SkillWeights[DefaultDefs.Leadership] = 0.6;
+            p.TraitTilts[DefaultDefs.Brave] = 3.0; p.TraitTilts[DefaultDefs.Craven] = 0.2;
             return p;
         }
 

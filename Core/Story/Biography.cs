@@ -75,7 +75,7 @@ namespace CivSim.Core.Story
             // ---- life, from the chronicle ----
             var life = new List<(int season, ulong id, string text)>();
             WorldEvent promo = null, death = null, ret = null;
-            foreach (var e in events) if (e.Type == WorldEventType.Promotion || e.Type == WorldEventType.HighPriest || e.Type == WorldEventType.Prophet || e.Type == WorldEventType.Succession) { promo = e; break; }
+            foreach (var e in events) if (e.Type == WorldEventType.Promotion || e.Type == WorldEventType.HighPriest || e.Type == WorldEventType.Prophet || e.Type == WorldEventType.Succession || e.Type == WorldEventType.General) { promo = e; break; }
             int riots = 0;
             foreach (var e in events)
             {
@@ -109,6 +109,10 @@ namespace CivSim.Core.Story
                     case WorldEventType.Secession:
                     case WorldEventType.Law:
                     case WorldEventType.PolityFounded:
+                    case WorldEventType.General:
+                    case WorldEventType.Battle:
+                    case WorldEventType.Conquest:
+                    case WorldEventType.WarDeclared:
                         // Rulers (M9): taking power, seizing it, leading a secession, laws.
                         if (e.Type == WorldEventType.Law && e.Detail == null) break;
                         life.Add((e.Season, e.Id, at + EventText.Sentence(x, e, home).TrimEnd('.') + "."));

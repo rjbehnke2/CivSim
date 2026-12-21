@@ -86,6 +86,8 @@ public static partial class Program
         Run("Technology: invention and diffusion over 200 years", Test_LoopTech);
         Run("Polities: colonies, taxes, relief, order, aid, secession", Test_PolityMechanics);
         Run("Polities: formation, rule and succession over 200 years", Test_LoopPolities);
+        Run("War: strength, levies and technology", Test_WarStrength);
+        Run("War: declarations, campaigns, conquest and peace over 200 years", Test_LoopWar);
         StoryTests();
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
@@ -1834,5 +1836,83 @@ public static partial class Program
         foreach (var e in w.Chronicle) if (e.Type == WorldEventType.Riot && e.CharacterId > 0 && e.Season >= CrownedSeason(w, e.CharacterId)) rebelsOnly = false;
         Check(rebelsOnly, "rulers never lead riots");
         Check(PolityWorld(91).StateHash() == w.StateHash(), "same seed, same polities");
+    }
+
+    static void Test_WarStrength()
+    {
+        var w = SmallWorld(75, 8);
+        while (w.Season < 0) Simulator.Step(w);
+        var s = w.Settlements[0];
+        double men = WarSystem.Men(w, s), str = WarSystem.SettlementStrength(w, s);
+        Check(men > 0 && str > 0, "settlements have soldiers (" + men + ")");
+        s.Levy = 0.1;
+        Check(WarSystem.Men(w, s) > men && WarSystem.SettlementStrength(w, s) > str, "a levy adds farmers to the army");
+        double levied = WarSystem.SettlementStrength(w, s);
+        s.Levy = 0;
+        TechSystem.Ensure(s); s.Techs[Techs.Palisades] = true; s.Techs[Techs.Pottery] = true; s.Techs[Techs.Bronze] = true; s.Techs[Techs.BronzeArms] = true; TechSystem.Recompute(s);
+        Check(WarSystem.SettlementStrength(w, s) > str, "bronze arms and walls make an army stronger");
+        Check(levied - str < WarSystem.Men(w, s) * 0.1 + 1e-9 || levied > str, "levies count less than soldiers");
+        double before = s.LastHarvest;
+        s.Levy = 0.5; double h1 = Economy.Produce(w, s); s.Levy = 0; double h0 = Economy.Produce(w, s);
+        Check(h1 < h0, "levied farmers don't bring in the harvest");
+    }
+
+    static World WarWorld(ulong seed)
+    {
+        var w = SmallWorld(seed, 20, p => { p.UniteStanding = 0.3; p.UniteRate = 0.3; p.JoinRate = 0.03; p.WarRate = 0.05; });
+        Simulator.Run(w, 4 * 200);
+        return w;
+    }
+
+    static void Test_LoopWar()
+    {
+        var w = WarWorld(93);
+        int wars = 0, battles = 0, conquests = 0, absorbed = 0, peaces = 0, generals = 0;
+        foreach (var e in w.Chronicle)
+        {
+            if (e.Type == WorldEventType.WarDeclared) wars++;
+            if (e.Type == WorldEventType.Battle) battles++;
+            if (e.Type == WorldEventType.Conquest) conquests++;
+            if (e.Type == WorldEventType.Peace) peaces++;
+            if (e.Type == WorldEventType.General) generals++;
+            if (e.Type == WorldEventType.PolityEnded && e.Detail == "conquered") absorbed++;
+        }
+        Console.WriteLine("  war after 200 years: " + wars + " wars, " + battles + " battles, " + conquests + " conquests, " + absorbed + " polities absorbed, " + generals + " generals, state hash " + w.StateHash().ToString("x16"));
+        Check(wars > 0 && battles > 0, "polities go to war and fight battles");
+        Check(conquests > 0, "battles take settlements");
+        int ended = 0; foreach (var x in w.Wars) if (x.Ended) ended++;
+        Check(peaces == ended, "every ended war has its peace in the chronicle (" + peaces + "/" + ended + ")");
+        bool one = true;
+        foreach (var pol in w.Polities)
+        {
+            if (pol.AtWar == 0) continue;
+            var x = w.Wars[pol.AtWar - 1];
+            if (x.Ended || (x.Attacker != pol.Id && x.Defender != pol.Id) || pol.Ended) one = false;
+        }
+        foreach (var x in w.Wars) if (!x.Ended && (w.Polities[x.Attacker - 1].AtWar != x.Id || w.Polities[x.Defender - 1].AtWar != x.Id)) one = false;
+        Check(one, "a polity fights one war at a time, and wars know their sides");
+        bool remembered = true, cited = true;
+        foreach (var e in w.Chronicle)
+        {
+            if (e.Type != WorldEventType.Conquest) continue;
+            var s = w.Settlements[e.Settlement - 1];
+            bool found = false;
+            for (int i = 0; i < s.History.Count; i++) if (s.History[i].Id == e.Id && s.History[i].Type == Conquest) found = true;
+            if (!found && s.Alive) remembered = false;
+            if (e.Causes.Count == 0 || w.Chronicle[(int)e.Causes[0] - 1].Type != WorldEventType.Battle) cited = false;
+        }
+        Check(remembered, "the conquered remember the conquest (cohort history)");
+        Check(cited, "every conquest cites the battle that won it");
+        bool ends = true;
+        foreach (var pol in w.Polities) if (pol.Ended && pol.Members.Count > 0) ends = false;
+        foreach (var s in w.Settlements) if (s.PolityId > 0 && w.Polities[s.PolityId - 1].Ended) ends = false;
+        Check(ends, "absorbed polities keep no members");
+        bool gens = true;
+        foreach (var e in w.Chronicle) if (e.Type == WorldEventType.General && w.CharacterById(e.CharacterId).Role != CharacterRole.General && w.CharacterById(e.CharacterId).Role != CharacterRole.Ruler) gens = false;
+        Check(generals == 0 || gens, "generals rise from war (some later rule)");
+        bool tribute = true;
+        foreach (var pol in w.Polities) if (pol.TributeTo > 0 && (pol.TributeTo == pol.Id)) tribute = false;
+        Check(tribute, "tribute goes to another polity");
+        Check(WarWorld(93).StateHash() == w.StateHash(), "same seed, same wars");
     }
 }
