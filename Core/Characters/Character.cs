@@ -7,6 +7,10 @@ namespace CivSim.Core.Characters
     /// <summary>Where a notable is in their life (M3). Returned = folded back into their cohort (demoted).</summary>
     public enum CharacterStatus { Active, Imprisoned, Returned, Dead }
 
+    /// <summary>How a notable rose (M7): riot leaders, high priests of a temple, or prophets raised by a crisis. Only
+    /// rebels lead riots and movements.</summary>
+    public enum CharacterRole { Rebel, Priest, Prophet }
+
     /// <summary>A fully simulated individual. Cohort statistics are over BaseAxes; trait modifiers are layered on top.</summary>
     public sealed class Character
     {
@@ -39,6 +43,7 @@ namespace CivSim.Core.Characters
         /// <summary>Ideas this character holds (M6), sorted; and the one they founded, or -1.</summary>
         public List<int> Ideas = new List<int>();
         public int FoundedIdea = -1;
+        public CharacterRole Role = CharacterRole.Rebel;
 
         public bool Alive { get { return Status == CharacterStatus.Active || Status == CharacterStatus.Imprisoned; } }
 

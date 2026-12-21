@@ -388,6 +388,7 @@ public static class Analyze
 
         foreach (var ch in w.Characters)
         {
+            if (ch.Role != CivSim.Core.Characters.CharacterRole.Rebel) continue; // leaders section: riot leaders only
             var eff = ch.EffectiveAxes(w.Defs);
             var c = w.Settlements[ch.CohortOrigin.Settlement - 1].Main(ch.CohortOrigin.AgeBand);
             r.Leaders.Add(new LeaderResult

@@ -27,6 +27,10 @@ namespace CivSim.Core.Simulation
         /// <summary>Ideas by id (Ideas[id - 1]), M6.</summary>
         public readonly List<Idea> Ideas = new List<Idea>();
         public Idea IdeaById(int id) { return Ideas[id - 1]; }
+        /// <summary>Temples by id (Temples[id - 1]), and the faith pair each pair of rival settlements was last chronicled
+        /// for (M7).</summary>
+        public readonly List<Temple> Temples = new List<Temple>();
+        public readonly Dictionary<long, long> Rivalries = new Dictionary<long, long>();
         /// <summary>Riots this season, for contagion to neighbours (cleared by Links.Step).</summary>
         public readonly List<WorldEvent> RiotsThisSeason = new List<WorldEvent>();
 
@@ -189,6 +193,7 @@ namespace CivSim.Core.Simulation
                 }
             }
             foreach (var idea in Ideas) { h = Mix(h, (ulong)idea.Id); h = Mix(h, Bits(idea.Appeal)); h = Mix(h, (ulong)idea.Holders); foreach (var x in idea.Effects) h = Mix(h, Bits(x)); }
+            foreach (var t in Temples) { h = Mix(h, (ulong)t.Faith); h = Mix(h, Bits(t.Food)); h = Mix(h, Bits(t.Authority)); h = Mix(h, (ulong)(t.HighPriest + 1)); }
             foreach (var e in Chronicle) { h = Mix(h, e.Id); h = Mix(h, (ulong)e.Type); h = Mix(h, Bits(e.Severity)); h = Mix(h, (ulong)e.Deaths); }
             foreach (var ch in Characters)
             {
@@ -198,6 +203,7 @@ namespace CivSim.Core.Simulation
                 foreach (var v in ch.BaseAxes) h = Mix(h, Bits(v));
                 foreach (var t in ch.Traits) h = Mix(h, (ulong)t);
                 foreach (var t in ch.Ideas) h = Mix(h, (ulong)t);
+                h = Mix(h, (ulong)ch.Role);
                 h = Mix(h, (ulong)ch.Backstory.Count);
             }
             return h;

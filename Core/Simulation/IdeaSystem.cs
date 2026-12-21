@@ -50,7 +50,7 @@ namespace CivSim.Core.Simulation
                 {
                     var ch = s.Notables[i];
                     double u = rng.NextDouble();
-                    if (ch.Status != CharacterStatus.Active || ch.FoundedIdea >= 0) continue;
+                    if (ch.Status != CharacterStatus.Active || ch.FoundedIdea >= 0 || ch.Role == CharacterRole.Priest) continue; // priests keep their faith
                     var c = s.Main(Math.Max(0, Math.Min(s.BandCount - 1, ch.AgeYears / AgeBands.Width)));
                     var eff = ch.EffectiveAxes(w.Defs);
                     double curZ = Math.Max(-3, Math.Min(3, c.AxisZ(DefaultDefs.Curiosity, eff[DefaultDefs.Curiosity])));
@@ -64,7 +64,7 @@ namespace CivSim.Core.Simulation
 
         /// <summary>A notable founds an idea: effects from their personality, appeal by luck; they and their first
         /// disciples hold it.</summary>
-        public static Idea Found(World w, Settlement s, Character ch, Cohort reference, Pcg32 rng)
+        public static Idea Found(World w, Settlement s, Character ch, Cohort reference, Pcg32 rng, bool forceBelief = false, WorldEvent cause = null)
         {
             var p = w.Params;
             int nA = w.Defs.Axes.Length;
@@ -73,7 +73,7 @@ namespace CivSim.Core.Simulation
             bool zealot = Array.IndexOf(ch.Traits, DefaultDefs.Zealot) >= 0;
             int heldBelief = -1;
             foreach (var id in ch.Ideas) if (w.IdeaById(id).IsBelief) heldBelief = id;
-            bool belief = zealot || orthZ > 0.5 || heldBelief > 0;
+            bool belief = forceBelief || zealot || orthZ > 0.5 || heldBelief > 0;
             var idea = new Idea
             {
                 Id = w.Ideas.Count + 1, Kind = belief ? IdeaKind.Belief : IdeaKind.Custom, Effects = new double[nA],
@@ -100,6 +100,7 @@ namespace CivSim.Core.Simulation
             ev.CharacterId = ch.Id;
             ev.Detail = (belief ? "belief " : "custom ") + idea.Name + (heldBelief > 0 ? ", breaking from " + w.IdeaById(heldBelief).Name : "");
             if (heldBelief > 0) ev.Causes.Add(w.IdeaById(heldBelief).FoundedEvent);
+            if (cause != null) ev.Causes.Add(cause.Id);
             for (int i = s.Recent.Count - 1; i >= 0; i--)
                 if (s.Recent[i].Type == WorldEventType.Riot && s.Recent[i].CharacterId == ch.Id) { ev.Causes.Add(s.Recent[i].Id); break; }
             idea.FoundedEvent = ev.Id;
@@ -119,7 +120,7 @@ namespace CivSim.Core.Simulation
                     double share = inFaction ? p.FactionDiscipleShare : (faction != null ? 0.25 : 1) * p.DiscipleShare;
                     disciples += Convert(c, idea, Simulator.StochasticRound(share * c.Count, rng), rng);
                 }
-            ch.Biography.Add("Season " + w.Season + ": founded the " + (belief ? "belief " : "custom ") + idea.Name + " (" + disciples + " first followers, event " + ev.Id + ").");
+            ch.Biography.Add("Season " + w.Season + ": founded " + (belief ? "the belief " + idea.Name : idea.Name) + " (" + disciples + " first followers, event " + ev.Id + ").");
             return idea;
         }
 
@@ -181,8 +182,11 @@ namespace CivSim.Core.Simulation
                 double k = p.IdeaContactRate * Map.Access(e.Distance, p) * (1 + p.IdeaTradeWeight * trade);
                 for (int j = 1; j <= nI; j++)
                 {
-                    exposure[a.Id - 1][j] += k * share[b.Id - 1][j];
-                    exposure[b.Id - 1][j] += k * share[a.Id - 1][j];
+                    // A religion spreads faster along its holy site's links (pilgrims).
+                    var idea = w.IdeaById(j);
+                    double kj = idea.Temples > 0 && (idea.HolySite == a.Id || idea.HolySite == b.Id) ? k * (1 + p.HolySiteContact) : k;
+                    exposure[a.Id - 1][j] += kj * share[b.Id - 1][j];
+                    exposure[b.Id - 1][j] += kj * share[a.Id - 1][j];
                 }
             }
 
@@ -225,6 +229,13 @@ namespace CivSim.Core.Simulation
             double open = c.AxisMean(DefaultDefs.Curiosity) - c.AxisMean(DefaultDefs.Orthodoxy)
                         + s.IdeaEffect[DefaultDefs.Curiosity] - s.IdeaEffect[DefaultDefs.Orthodoxy];
             double recep = Math.Exp(p.IdeaOpenness * open) * (1 + p.IdeaHardship * c.Grievance);
+            // Crises of faith (M7): after a famine or plague, orthodox faiths deepen and the rest are tested.
+            bool crisis = s.LastCrisis != null && w.Season - s.LastCrisisSeason <= 4 * p.CrisisYears;
+            if (crisis)
+            {
+                bool orthodoxMajority = s.MajorityBelief > 0 && w.IdeaById(s.MajorityBelief).Effects[DefaultDefs.Orthodoxy] > p.CrisisOrthodoxy;
+                recep *= orthodoxMajority ? p.CrisisDeepen : 1 + p.CrisisOpenness;
+            }
             boosted.TryGetValue(c.Key.Group, out var leaderIdeas);
             // Snapshot of this cohort's holders.
             var held = new long[nI + 1];
@@ -239,7 +250,9 @@ namespace CivSim.Core.Simulation
                 double boost = leaderIdeas != null && leaderIdeas.Contains(j) ? 1 + p.FactionIdeaBoost : 1;
                 double rate = Math.Min(0.9, p.IdeaSpreadRate * idea.Appeal * Math.Min(1, h) * recep * boost);
                 // Holders drop it.
-                long drop = Simulator.StochasticRound(p.IdeaDropRate * held[j], rng);
+                double dropRate = p.IdeaDropRate;
+                if (crisis && idea.IsBelief) dropRate *= idea.Effects[DefaultDefs.Orthodoxy] > p.CrisisOrthodoxy ? p.CrisisDeepen : 1 + p.CrisisDoubt;
+                long drop = Simulator.StochasticRound(dropRate * held[j], rng);
                 if (drop > 0) c.Ideas.Add(j, idea.IsBelief, -Math.Min(drop, c.Ideas.Get(j)));
                 if (rate <= 0) continue;
                 long gain;
@@ -439,6 +452,9 @@ namespace CivSim.Core.Simulation
             string root = char.ToUpperInvariant(sb[0]) + sb.ToString(1, sb.Length - 1);
             return belief ? root + "ism" : "the " + root + " custom";
         }
+
+        /// <summary>A character takes up an idea (without changing any cohort's counts).</summary>
+        public static void Hold(World w, Character ch, int id) { AddSorted(ch.Ideas, id); }
 
         private static void AddSorted(List<int> list, int id)
         {

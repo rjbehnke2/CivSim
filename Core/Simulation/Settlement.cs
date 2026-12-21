@@ -37,6 +37,14 @@ namespace CivSim.Core.Simulation
         /// <summary>Ideas that have reached this settlement at least once (a newcomer idea may arrive as a variant, but
         /// only the first time).</summary>
         public readonly HashSet<int> SeenIdeas = new HashSet<int>();
+        /// <summary>Religion (M7): the standing temple here (World.Temples id, 0 = none), this year's tithe, the last
+        /// famine or plague (for prophets and crises of faith), rivalry with linked settlements of other faiths (and the
+        /// event that began the latest), and pilgrims' offerings this year.</summary>
+        public int TempleId;
+        public double TitheYear, Rivalry, PilgrimGoodsYear;
+        public WorldEvent LastCrisis;
+        public int LastCrisisSeason = int.MinValue / 2;
+        public ulong RivalryEvent;
         public int AbandonedSeason;
         public double ClimateVolatility;
         /// <summary>Local AR(1) climate state in standard units, updated each spring.</summary>

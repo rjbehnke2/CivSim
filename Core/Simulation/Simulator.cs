@@ -64,7 +64,7 @@ namespace CivSim.Core.Simulation
                 StepSettlement(w, s, rng);
             }
             // Ideas see last year's trade, so they run before the links step resets it.
-            if (World.SeasonOfYear(w.Season) == 0) IdeaSystem.Step(w);
+            if (World.SeasonOfYear(w.Season) == 0) { IdeaSystem.Step(w); ReligionSystem.Step(w); }
             Links.Step(w);
             w.Season++;
         }
@@ -149,19 +149,21 @@ namespace CivSim.Core.Simulation
             }
             if (plague != null)
             {
+                s.LastCrisis = plague; s.LastCrisisSeason = season;
                 Remember(s, plague, p);
                 s.History.Record(new CohortEvent { Id = plague.Id, Type = DefaultDefs.Plague, Season = season, Severity = plague.Severity, OtherParty = -1 });
             }
 
             WorldEvent raid = null;
             double storesPerCapita = s.FoodStores / pop + p.GoodsLure * (s.Goods / pop); // = GoodsPerCapita (pop > 0, unchanged so far)
-            double raidChance = s.RaidRate * (p.RaidLureFloor + Math.Min(storesPerCapita, p.RaidLureCap));
+            double raidChance = s.RaidRate * (p.RaidLureFloor + Math.Min(storesPerCapita, p.RaidLureCap)) * (1 + p.RivalryRaid * s.Rivalry);
             if (uRaid < raidChance)
             {
                 double defense = Economy.Defense(w, s, MeanSkill(s, DefaultDefs.Combat, p.LaborShare));
                 double sev = (0.1 + 0.9 * raidSevDraw) * (1 - defense);
                 raid = w.NewEvent(WorldEventType.Raid, s, sev);
                 raid.OtherParty = raider;
+                if (s.Rivalry > 0 && s.RivalryEvent > 0) raid.Causes.Add(s.RivalryEvent);
                 Remember(s, raid, p);
                 s.History.Record(new CohortEvent { Id = raid.Id, Type = DefaultDefs.Raid, Season = season, Severity = sev, OtherParty = raider });
                 s.FoodStores *= 1 - p.RaidLoot * sev;
@@ -178,6 +180,7 @@ namespace CivSim.Core.Simulation
                 s.Prosperity += p.ProsperitySmoothing * (ratio - s.Prosperity);
             }
             double need = AnnualConsumption(s, p) / 4.0;
+            ReligionSystem.Relief(w, s, need);
             double sat = need > 0 ? Math.Min(1.0, s.FoodStores / need) : 1.0;
             s.FoodStores = Math.Max(0.0, s.FoodStores - need) * (1 - p.Spoilage);
             s.FoodSatisfaction = sat;
@@ -189,6 +192,7 @@ namespace CivSim.Core.Simulation
                 {
                     s.OpenFamine = w.NewEvent(WorldEventType.Famine, s, 0);
                     s.OpenFamine.IsOpen = true;
+                    s.LastCrisis = s.OpenFamine; s.LastCrisisSeason = season;
                     Remember(s, s.OpenFamine, p);
                 }
                 s.OpenFamine.Severity = Math.Max(s.OpenFamine.Severity, Math.Min(1.0, (1 - sat) / p.FamineFullShortfall));
@@ -269,7 +273,8 @@ namespace CivSim.Core.Simulation
                 foreach (var c in s.Bands[b])
                 {
                     double decay = p.GrievanceDecay * (IsFaction(w, c) ? p.FactionGrievanceDecay : 1.0) * consolation;
-                    c.Grievance = Clamp01(c.Grievance + gain * (1 - c.Grievance) - decay * c.Grievance);
+                    double g0 = gain + p.GrievanceAgeFactor[b] * ReligionSystem.Persecution(w, s, c);
+                    c.Grievance = Clamp01(c.Grievance + g0 * (1 - c.Grievance) - decay * c.Grievance);
                 }
             }
             s.Safety += (1 - s.Safety) * p.SafetyRecovery;
@@ -296,9 +301,9 @@ namespace CivSim.Core.Simulation
             if (adults <= 0) return;
             Character lead = null;
             foreach (var n in s.Notables)
-                if (n.Status == CharacterStatus.Active && (lead == null || n.Standing > lead.Standing)) lead = n;
+                if (n.Status == CharacterStatus.Active && n.Role == CharacterRole.Rebel && (lead == null || n.Standing > lead.Standing)) lead = n;
             double S = lead != null ? lead.Standing : 0;
-            double threshold = p.RiotThreshold - p.LeaderThresholdDrop * S;
+            double threshold = p.RiotThreshold - p.LeaderThresholdDrop * S + ReligionSystem.Order(w, s);
             if (g <= threshold) return;
             double temperament = Math.Exp(p.RiotTemperament * ((agg - pat) / adults
                 + p.IdeaTemperament * (IdeaSystem.Effect(s, DefaultDefs.Aggression) - IdeaSystem.Effect(s, DefaultDefs.Patience))));
@@ -445,7 +450,16 @@ namespace CivSim.Core.Simulation
                     ch.QuietSeasons = 0;
                     ch.Biography.Add("Season " + season + ": released from prison.");
                 }
-                ch.Standing = ch.Standing * (1 - p.StandingDecay) + p.StandingGain * push * (1 - ch.Standing);
+                if (ch.Role == CharacterRole.Priest)
+                {
+                    // A high priest's standing is their temple's authority; without a temple they fade like anyone.
+                    var t = ReligionSystem.TempleOf(w, s);
+                    if (t != null && t.HighPriest == ch.Id) { ch.Standing = t.Authority; ch.PeakStanding = Math.Max(ch.PeakStanding, ch.Standing); ch.QuietSeasons = 0; continue; }
+                }
+                double drive = push;
+                if (ch.Role == CharacterRole.Priest) drive = 0;
+                else if (ch.Role == CharacterRole.Prophet) drive = ch.FoundedIdea > 0 ? Math.Min(1, 2 * IdeaSystem.Share(s, ch.FoundedIdea)) : 0;
+                ch.Standing = ch.Standing * (1 - p.StandingDecay) + p.StandingGain * drive * (1 - ch.Standing);
                 ch.PeakStanding = Math.Max(ch.PeakStanding, ch.Standing);
                 ch.QuietSeasons = ch.Standing < p.DemoteStanding ? ch.QuietSeasons + 1 : 0;
                 if (ch.QuietSeasons >= 4 * p.DemoteQuietYears)
@@ -465,7 +479,9 @@ namespace CivSim.Core.Simulation
             double u = crng.NextDouble(), uExec = crng.NextDouble(), uYears = crng.NextDouble();
             var cohort = s.Main(Band(ch, s.BandCount));
             double aggZ = Math.Max(-3, Math.Min(3, cohort.AxisZ(DefaultDefs.Aggression, ch.EffectiveAxes(w.Defs)[DefaultDefs.Aggression])));
-            double chance = Math.Min(0.95, p.SuppressionRate * (0.5 + ch.Standing) * Math.Exp(p.SuppressionAggression * aggZ));
+            var temple = ReligionSystem.TempleOf(w, s);
+            double legitimacy = 1 + (temple != null ? p.TempleLegitimacy * temple.Authority : 0);
+            double chance = Math.Min(0.95, p.SuppressionRate * (0.5 + ch.Standing) * Math.Exp(p.SuppressionAggression * aggZ) * legitimacy);
             if (u >= chance) return;
             var ev = w.NewEvent(WorldEventType.Suppression, s, ch.Standing);
             ev.CharacterId = ch.Id;
@@ -529,6 +545,7 @@ namespace CivSim.Core.Simulation
                 faction.LeaderId = -1; // the movement is leaderless; a later leader may take it over
                 foreach (var bid in faction.Branches) if (w.Groups[bid].LeaderId == ch.Id) w.Groups[bid].LeaderId = -1;
             }
+            if (ch.Role != CharacterRole.Rebel) { s.Houses.RemoveAll(x => w.Season - x.Season > 4 * p.HouseMemoryYears); return; } // houses are rebel dynasties
             int id = ch.HouseId >= 0 ? ch.HouseId : ch.Id;
             ch.HouseId = id;
             var house = s.Houses.Find(x => x.Id == id);
@@ -622,6 +639,25 @@ namespace CivSim.Core.Simulation
         {
             var p = PromotionProfile.Zeros(d);
             p.AxisWeights[DefaultDefs.Aggression] = 0.6; p.AxisWeights[DefaultDefs.Patience] = -0.4; p.AxisWeights[DefaultDefs.Ambition] = 0.2;
+            return p;
+        }
+
+        /// <summary>High priest (M7): orthodox, kind, patient; zealous, not cruel.</summary>
+        public static PromotionProfile Priest(WorldDefs d)
+        {
+            var p = PromotionProfile.Zeros(d);
+            p.AxisWeights[DefaultDefs.Orthodoxy] = 1.0; p.AxisWeights[DefaultDefs.Empathy] = 0.6; p.AxisWeights[DefaultDefs.Patience] = 0.4;
+            p.SkillWeights[DefaultDefs.Leadership] = 0.3;
+            p.TraitTilts[DefaultDefs.Zealot] = 2.0; p.TraitTilts[DefaultDefs.Cruel] = 0.5;
+            return p;
+        }
+
+        /// <summary>Prophet (M7): curious and visionary or zealous, raised by a crisis.</summary>
+        public static PromotionProfile Prophet(WorldDefs d)
+        {
+            var p = PromotionProfile.Zeros(d);
+            p.AxisWeights[DefaultDefs.Curiosity] = 0.8; p.AxisWeights[DefaultDefs.Empathy] = 0.4; p.AxisWeights[DefaultDefs.Ambition] = 0.4;
+            p.TraitTilts[DefaultDefs.Visionary] = 3.0; p.TraitTilts[DefaultDefs.Zealot] = 2.0;
             return p;
         }
 

@@ -129,7 +129,9 @@ namespace CivSim.Core.Simulation
                 var s = w.Settlements[riot.Settlement - 1];
                 foreach (var (o, d) in Neighbours(w, s))
                 {
-                    double bump = p.RiotContagion * Map.Access(d, p) * riot.Severity;
+                    var ts = ReligionSystem.TempleOf(w, s); var to = ReligionSystem.TempleOf(w, o);
+                    bool rivals = ts != null && to != null && ts.Faith != to.Faith;
+                    double bump = p.RiotContagion * Map.Access(d, p) * riot.Severity * (rivals ? 1 + p.RivalryContagion : 1);
                     for (int b = p.AdultBandMin; b <= p.AdultBandMax; b++)
                         foreach (var c in o.Bands[b]) c.Grievance = Math.Min(1, c.Grievance + bump * (1 - c.Grievance));
                     Simulator.Remember(o, riot, p);

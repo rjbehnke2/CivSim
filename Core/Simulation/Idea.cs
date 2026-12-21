@@ -27,6 +27,9 @@ namespace CivSim.Core.Simulation
         public long Holders, PeakHolders;
         public int PeakSettlements;
         public bool Extinct;
+        /// <summary>Standing temples of this faith (M7); a belief with any is a religion. Its holy site (a settlement id,
+        /// fixed when its first temple is founded) draws pilgrims.</summary>
+        public int Temples, HolySite;
         public int ExtinctSeason;
 
         public bool IsBelief { get { return Kind == IdeaKind.Belief; } }

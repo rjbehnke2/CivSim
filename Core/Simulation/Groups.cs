@@ -33,7 +33,7 @@ namespace CivSim.Core.Simulation
                 for (int i = 0; i < s.Notables.Count; i++)
                 {
                     var leader = s.Notables[i];
-                    if (leader.Status != CharacterStatus.Active) continue;
+                    if (leader.Status != CharacterStatus.Active || leader.Role != CharacterRole.Rebel) continue;
                     var own = LeadersFaction(w, leader);
                     if (own == null) { if (leader.Standing >= p.FactionStanding) Found(w, s, leader, rng); }
                     else if (spring && leader.Standing >= p.FactionStanding) Recruit(w, s, own, p.FactionRecruitShare, rng);

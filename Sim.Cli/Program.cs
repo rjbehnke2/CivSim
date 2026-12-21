@@ -197,7 +197,7 @@ public static class Program
         Console.WriteLine("  fates: " + w.Characters.Count(c => c.Status == CharacterStatus.Dead && !executed.Contains(c.Id)) + " died, "
             + executed.Count + " executed, " + w.Characters.Count(c => c.Status == CharacterStatus.Returned) + " faded back, "
             + w.Characters.Count(c => c.Status == CharacterStatus.Active) + " active, " + w.Characters.Count(c => c.Status == CharacterStatus.Imprisoned) + " in prison;"
-            + " riots led by an established leader: " + w.Characters.Sum(c => c.RiotsLed - 1));
+            + " riots led by an established leader: " + w.Characters.Where(c => c.Role == CivSim.Core.Characters.CharacterRole.Rebel).Sum(c => c.RiotsLed - 1));
         var factions = w.Groups.Values.Where(gr => gr.Kind == GroupKind.Faction).ToList();
         Console.WriteLine("Movements: " + factions.Count + " founded (" + factions.Count(f => !f.Dissolved) + " still active), "
             + w.Characters.Count(c => c.Biography.Any(l => l.Contains("took up the movement"))) + " taken over by a new leader; peak size median "
@@ -218,6 +218,10 @@ public static class Program
             Console.WriteLine("Ideas: " + w.Ideas.Count + " (" + live.Count(i => i.IsBelief) + " beliefs and " + live.Count(i => !i.IsBelief) + " customs alive); "
                 + Ev(WorldEventType.Schism) + " schisms, " + Ev(WorldEventType.Syncretism) + " blends, " + Ev(WorldEventType.Conversion) + " conversions, "
                 + Ev(WorldEventType.IdeaExtinct) + " died out; faiths holding a majority somewhere: " + alive.Where(s => s.MajorityBelief > 0).Select(s => s.MajorityBelief).Distinct().Count());
+            var temples = w.Temples.Where(t => !t.Closed).ToList();
+            Console.WriteLine("Religion: " + w.Ideas.Count(i => i.Temples > 0) + " religions with " + temples.Count + " temples (" + w.Temples.Count(t => t.Closed) + " closed); "
+                + w.Characters.Count(c => c.Role == CivSim.Core.Characters.CharacterRole.Priest) + " high priests, " + w.Characters.Count(c => c.Role == CivSim.Core.Characters.CharacterRole.Prophet) + " prophets; "
+                + Ev(WorldEventType.Rivalry) + " rivalries; relief given " + w.Temples.Sum(t => t.ReliefGiven).ToString("N0") + " food");
             foreach (var i in live.OrderByDescending(i => i.Holders).Take(5))
                 Console.WriteLine("  " + i.Name + (i.IsBelief ? " (belief" : " (custom") + (i.FounderId >= 0 ? ", founded by character " + i.FounderId : i.Parents.Count == 2 ? ", a blend" : ", a variant")
                     + ", year " + (i.FoundedSeason / 4) + "): " + ((double)i.Holders / pop).ToString("P0") + " of people, peak " + i.PeakSettlements + " settlements");

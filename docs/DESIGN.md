@@ -32,7 +32,7 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | Formative history (backstories) | **Implemented and tested** | M2a. Event content is placeholder; the M2b loop records famines, plagues and raids |
 | Seasonal simulation loop | **Implemented and tested (first pass)** | M2b: demography, placeholder food + safety needs, grievance, riots, rebel leaders. M5 adds production by occupation and the flows between settlements. Section 4.8 |
 | Economy / resources / settlements | **Implemented and tested (first pass)** | M5: a map of sites and links (abstract graph), farmers, artisans and soldiers, goods as tools and wealth, trade, migration, founding and abandonment, spreading unrest. Sections 4.7, 4.9 |
-| Ideas system (religion, tech, culture) | **Implemented and tested (first pass)** | M6: beliefs and customs held as shares per cohort; founded by notables, spread by contact, trade, migration and movements; schisms, local variants and blends. Section 6.14. Religion and technology build on it |
+| Ideas system (religion, tech, culture) | **Implemented and tested (first pass)** | M7 adds religion: temples, priests, prophets, holy sites, rivalry (section 6.17). M6: beliefs and customs held as shares per cohort; founded by notables, spread by contact, trade, migration and movements; schisms, local variants and blends. Section 6.14. Religion and technology build on it |
 | Polities and conflict | Sketched only | |
 | Chronicle (causal event log) | Sketched only | `Event.causes` field is the key |
 | Player levers (environment variables) | Not designed | Needs a design pass |
@@ -97,6 +97,10 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D49 | **Notables found ideas**: an active notable founds one idea in a lifetime, more likely if curious or Visionary. Zealots, the orthodox and believers found beliefs (a believer's is a schism of their faith); others found customs. The idea's effects mirror the founder's personality relative to their cohort; appeal is luck (log-normal) | Ties ideas to characters and the chronicle: every founded idea has a founder, a settlement and a cause |
 | D50 | **Spread**: contact with local holders and exposure from linked settlements (0.01 × access, more along busy trade routes); receptivity rises with curiosity, falls with orthodoxy, rises with grievance; holders drop ideas at 8% a year; switching faith is harder against orthodox beliefs; movements spread their leader's ideas 3× faster; children take their parents' ideas. An idea reaching a settlement for the first time arrives as a local variant 5% of the time (variants don't vary further); two beliefs each held by a quarter of a settlement blend at 0.5% a year | Contact 0.05 let one faith take most of the world; 0.01 leaves 1-3 majority faiths per world. Unlimited variants cascaded (1,800 ideas in 100 years) |
 | D51 | **Effects**: a settlement's ideas shift riot temperament (aggression − patience, at half weight), speed the fading of grievance (patient creeds only: *never* slower) and raise food gifts (empathy). Customs past a total share of 1 average rather than stack | Founders are mostly rebels, so ideas lean impatient and aggressive; a two-sided consolation effect raised riots from 0.70 to 0.86. One-sided: 0.71. Stacked customs reached +7 aggression |
+| D52 | **A religion is a belief with institutions**: a belief holding a majority of a settlement founds a temple there (5% a year); it closes when the faith falls below 15%. Temple authority grows toward the faith's share (10% a year). The faith's birthplace becomes its holy site | Religions persist through institutions, not only through belief shares; temples make the difference between a widespread belief and an established faith |
+| D53 | **New routes to notability**: high priests (promoted from the faithful with an orthodox, kind, patient profile; standing = their temple's authority; succession when they die) and prophets (raised within a year by a famine or plague of severity >= 0.3, chance 0.15 × severity; they found a belief at once, citing the crisis). Only rebels lead riots, movements and houses | Answers part of Q-D16: ideas no longer come only from riot leaders. About 21 prophets per world in 300 years; 9 of their faiths reach 1,000+ people |
+| D54 | **What temples do**: a tithe of food (3% × share of a year's need, only from stores above one year) that is given back in hunger (half the shortfall, more for kind faiths); order (riot threshold +0.03 × authority; suppression 1 + 0.5 × authority times as likely); persecution of other believers (grievance +0.05 × authority × (0.5 + orthodoxy) × their share, per season); pilgrims' offerings to the holy site (1% × access × share of goods a year) and faster spread along its links (3×); rivalry between linked settlements with temples of different faiths (raid chance × 1 + 0.5 × rivalry, riot contagion ×2) | Order 0.05 with persecution 0.03 cut riots by 15%; 0.03 and 0.05 keep the riot rate (0.74 vs 0.71) while moving unrest from orderly single-faith towns to mixed ones |
+| D55 | **Crises test or deepen faith, by temperament**: for 3 years after a famine or plague, beliefs with an orthodoxy effect above 0.3 are dropped half as often and the rest twice as often; people are 1.5× as receptive, or half as receptive under an orthodox majority | The user's choice: "both, by temperament". Disasters drive conversions and new prophets in open faiths, and entrench orthodox ones |
 
 ---
 
@@ -655,6 +659,36 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
   - The viewer doesn't show ideas yet.
   - Real mouse input was only tested in code.
   - A season takes 9-20 ms on this Intel Mac, so fast-forward is about 1-3 seasons a frame.
+
+### 6.17 M7: Religion (complete, first pass)
+
+- **What exists:**
+  - `Temple` in `World.Temples`, one per settlement at most.
+  - `ReligionSystem.Step` runs each spring after the ideas step:
+    - temples close, grow in authority, take the tithe, are founded, and keep a high priest
+    - prophets rise after crises
+    - pilgrims bring offerings to holy sites
+    - rivalries form between linked settlements of different faiths
+  - Seasonal hooks in the loop: relief before the food step, order in the riot threshold, legitimacy in suppression, persecution in grievance, rivalry in raid chance (rival raids cite the rivalry) and riot contagion, and crises of faith in idea spread.
+  - `Character.Role` (Rebel, Priest, Prophet). `Idea.Temples` and `Idea.HolySite`.
+  - New chronicle events: TempleFounded, TempleClosed, Rivalry, HighPriest and Prophet. Priests and prophets don't use the Promotion event, so riot-leader statistics stay clean.
+  - `civsim run` prints a religion line; `analyze` counts riot leaders only in its leaders section.
+- **Tests:** 443 checks, all passing.
+  - A temple is founded by a majority faith, with a holy site and a high priest.
+  - Tithe and relief work; there is no relief when stores suffice.
+  - Order and persecution apply, and closing a temple returns its stores.
+  - A 200-year world has religions, priests and prophets. Prophets' beliefs cite their crisis, only rebels lead riots, temples are consistent, and runs are deterministic.
+  - Two older tests now count rebels only. Priests and prophets no longer found houses: houses are rebel dynasties.
+- **Balance (60 worlds × 300 years, vs 6.14):**
+  - Famines 1.45 (1.55; temple relief), riots 0.74 (0.71), raids 7.58 (7.58), famine dispersion 4.12 (3.95), world population 1.23× (1.22×).
+  - Living notables at the end: 63 per world (4.8), most of them high priests.
+  - Religion probe (12 worlds): 4.4 religions per world, temples in 85% of settlements, 4.2 majority faiths, about 21 prophets, 20 schisms, 25 rivalries; about 10% of raids cite a rivalry.
+- **Known gaps:**
+  - Temples have no wealth or clergy as an occupation (the tithe stands in for them).
+  - Rivalry raises raids by outside bands rather than settlements fighting (conflict and conquest comes later).
+  - High-priest turnover gives about 325 priests per world in 300 years.
+  - Story text for the new event types is generic until the storytelling layer learns them.
+- Reference hashes: 6.7 setup `2762fd59fcfd1515`, groups reference world `983465ef58f1592a`; both identical under Mono and .NET.
 ---
 
 ## 7. Roadmap
@@ -670,7 +704,7 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 
 ### Phase 2: Emergent systems (one at a time)
 - [x] **M6:** Ideas system: spread through contact and trade, mutation, schisms, syncretism, conversion
-- [ ] Religion as a use of ideas
+- [x] **M7:** Religion as a use of ideas (temples, priests, prophets, holy sites, rivalry, crises of faith)
 - [ ] Technology emergence from conditions (need, resources, literacy, contact)
 - [ ] Polities, institutions, legitimacy
 - [ ] Conflict and conquest
@@ -728,7 +762,7 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 - **Q-D15. Growth.** Worlds grow by founding until free sites run out (about 11 of 25 used in 300 years), then hold. Should technology (an idea) raise yields, should land degrade, and should the map have room to keep expanding?
 - **Q-D10. Formative event content.** The six event kinds and their nudge values are placeholders. Which events matter, and how strong should they be? (Tune with M2b batch runs.)
 - ~~**Q-D5. Ideas representation.**~~ First pass in M6 (D48-D51): holder counts per cohort, a list per character, mutation by schism, local variants and blends.
-- **Q-D16. Idea content and founders.** Ideas are abstract (a name and an axis effect); only riot leaders become notables, so founders lean rebellious. Add other routes to notability (priests, sages, merchants) and named content (deities, rites, taboos) with religion? Customs spread almost everywhere (the top customs reach 70% of people) and ideas almost never die out; is that right for customs, and should beliefs need institutions to persist?
+- **Q-D16. Idea content and founders.** Ideas are abstract (a name and an axis effect). Priests and prophets now exist (D53); still open: other routes to notability (sages, merchants) and named content (deities, rites, taboos) with religion? Customs spread almost everywhere (the top customs reach 70% of people) and ideas almost never die out; is that right for customs, and should beliefs need institutions to persist?
 - **Q-D6. Technology.** Emergent from conditions or partially authored? How much content do we write by hand?
 - **Q-D7. Culture.** Is culture a first-class entity separate from faith? Does it carry its own correlation matrix and trait frequencies?
 - ~~**Q-D8. Family and inheritance.**~~ Resolved for now: lazy heirs and houses (D30). Explicit children wait for relationships.
@@ -783,3 +817,4 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-20 | M6 (6.14): ideas system; beliefs and customs as holder counts per cohort, founded by notables, spread by contact, trade, migration and movements, with schisms, variants, blends and conversions (D48-D51); groups hash `b4ea5470f573ef1d` (matches Mono) |
 | 2026-12-20 | Speed pass and NUnit port (6.15): `analyze` about 2.2x faster with byte-identical output; `Core.Tests.NUnit` |
 | 2026-12-20 | Unity viewer, first pass (6.16): map, time controls, settlement, character and chronicle panels; viewer check |
+| 2026-12-21 | M7 (6.17): religion; temples with tithe, relief, order and persecution; high priests and crisis prophets; holy sites and pilgrims; rivalry; crises of faith (D52-D55); loop hash `2762fd59fcfd1515`, groups hash `983465ef58f1592a` (match Mono) |

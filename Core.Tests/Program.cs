@@ -80,6 +80,8 @@ public static partial class Program
         Run("Ideas: idea counts move exactly with people", Test_IdeaSet);
         Run("Ideas: migration carries ideas; effects; syncretism", Test_IdeaMechanics);
         Run("Ideas: founding and spread over 150 years", Test_LoopIdeas);
+        Run("Religion: temples, tithe, relief, order and persecution", Test_Temples);
+        Run("Religion: prophets, priests, holy sites and rivalry over 200 years", Test_LoopReligion);
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
         return _failures == 0 ? 0 : 1;
@@ -685,7 +687,8 @@ public static partial class Program
         Check(famines > 10, "famines occur (" + famines + ")");
         Check(famineInHistory > 0, "closed famines enter cohort history");
         Check(riots > 5 && riotsFromFamine > riots / 2, "riots occur and most cite a famine (" + riotsFromFamine + "/" + riots + ")");
-        Check(riotsLed == riots && promos == w.Characters.Count && promos <= riots, "every riot has a leader, new or established (budget not reached; " + promos + " new for " + riots + " riots)");
+        int rebels = 0; foreach (var ch in w.Characters) if (ch.Role == CharacterRole.Rebel) rebels++;
+        Check(riotsLed == riots && promos == rebels && promos <= riots, "every riot has a leader, new or established (budget not reached; " + promos + " new for " + riots + " riots)");
         Check(promoLinked == promos, "each promotion is caused by a riot in its settlement");
         Check(famineBackstory > 0, "some leaders carry a famine in their backstory (" + famineBackstory + "/" + w.Characters.Count + ")");
         bool defiant = false; foreach (var ch in w.Characters) if (Array.IndexOf(ch.Traits, Defiant) >= 0) defiant = true;
@@ -1498,5 +1501,107 @@ public static partial class Program
         foreach (var e in w.Chronicle) if (e.Type == WorldEventType.IdeaFounded && e.CharacterId >= 0) founderEvent = true;
         Check(founderEvent, "a founding enters the chronicle with its founder");
         Check(IdeasWorld(41).StateHash() == w.StateHash(), "same seed, same ideas");
+    }
+
+    static void Test_Temples()
+    {
+        var w = SmallWorld(51, 12, p => { p.TempleRate = 1; p.IdeaFoundRate = 0; p.ProphetRate = 0; });
+        int nA = w.Defs.Axes.Length;
+        var kind = new double[nA]; kind[Empathy] = 0.5; kind[Orthodoxy] = 0.5;
+        var A = AddIdea(w, IdeaKind.Belief, kind);
+        var B = AddIdea(w, IdeaKind.Belief, new double[nA]);
+        var a = w.Settlements[0];
+        A.OriginSettlement = a.Id;
+        foreach (var c in a.AllCohorts) { c.Ideas.Add(A.Id, true, c.Count * 7 / 10); c.Ideas.Add(B.Id, true, c.Count * 2 / 10); }
+        IdeaSystem.Bookkeeping(w);
+        Check(a.MajorityBelief == A.Id, "the majority belief is recorded");
+        int start = w.Chronicle.Count;
+        ReligionSystem.Step(w);
+        var t = ReligionSystem.TempleOf(w, a);
+        Check(t != null && t.Faith == A.Id && A.Temples == 1, "a majority faith founds a temple: it becomes a religion");
+        Check(A.HolySite == a.Id, "its birthplace is its holy site");
+        bool ev = false; Character priest = null;
+        for (int i = start; i < w.Chronicle.Count; i++)
+        {
+            var e = w.Chronicle[i];
+            if (e.Type == WorldEventType.TempleFounded && e.Settlement == a.Id) ev = true;
+            if (e.Type == WorldEventType.HighPriest) priest = w.CharacterById(e.CharacterId);
+        }
+        Check(ev, "the temple enters the chronicle");
+        Check(priest != null && priest.Role == CharacterRole.Priest && t.HighPriest == priest.Id && priest.Ideas.Contains(A.Id), "a high priest of the faith is promoted");
+        Check(IdeasConsistent(w, out var bad), "idea counts stay consistent after the promotion (" + bad + ")");
+
+        // Tithe and relief.
+        a.FoodStores = 5 * Simulator.AnnualConsumption(a, w.Params);
+        double before = a.FoodStores;
+        t.Authority = 0.7;
+        ReligionSystem.Step(w);
+        Check(t.Food > 0 && a.FoodStores < before, "the temple collects a tithe");
+        double need = Simulator.AnnualConsumption(a, w.Params) / 4;
+        a.FoodStores = 0;
+        double stored = t.Food;
+        double given = ReligionSystem.Relief(w, a, need);
+        Check(given > 0 && Math.Abs(t.Food - (stored - given)) < 1e-6 && Math.Abs(a.FoodStores - given) < 1e-6, "in hunger the temple gives from its stores");
+        a.FoodStores = 10 * need;
+        Check(ReligionSystem.Relief(w, a, need) == 0, "no relief when the people's stores suffice");
+
+        // Order and persecution.
+        Check(ReligionSystem.Order(w, a) > 0, "a temple raises the riot threshold");
+        Cohort mixed = null;
+        foreach (var c in a.AllCohorts) if (c.Ideas.Get(B.Id) > 0) { mixed = c; break; }
+        Check(mixed != null && ReligionSystem.Persecution(w, a, mixed) > 0, "minority believers under a temple are persecuted");
+        Check(ReligionSystem.Persecution(w, w.Settlements[1], w.Settlements[1].Main(3)) == 0, "no persecution without a temple");
+
+        // Closing: the faith fades.
+        foreach (var c in a.AllCohorts) c.Ideas.Add(A.Id, true, -c.Ideas.Get(A.Id));
+        IdeaSystem.Bookkeeping(w);
+        double food = a.FoodStores, tf = t.Food;
+        ReligionSystem.Step(w);
+        Check(t.Closed && a.TempleId == 0 && A.Temples == 0, "a temple closes when its faith fades");
+        Check(Math.Abs(a.FoodStores - (food + tf)) < 1e-6 || a.TempleId != 0, "its stores go back to the people");
+    }
+
+    static World ReligionWorld(ulong seed)
+    {
+        var w = SmallWorld(seed, 20, p => { p.IdeaFoundRate = 0.05; p.TempleRate = 0.2; p.ProphetRate = 0.5; });
+        Simulator.Run(w, 4 * 200);
+        return w;
+    }
+
+    static void Test_LoopReligion()
+    {
+        var w = ReligionWorld(61);
+        int priests = 0, prophets = 0, temples = 0, religions = 0;
+        foreach (var ch in w.Characters) { if (ch.Role == CharacterRole.Priest) priests++; if (ch.Role == CharacterRole.Prophet) prophets++; }
+        foreach (var t in w.Temples) if (!t.Closed) temples++;
+        foreach (var i in w.Ideas) if (i.Temples > 0) religions++;
+        Console.WriteLine("  religion after 200 years: " + religions + " religions, " + temples + " temples, " + priests + " priests, " + prophets + " prophets, state hash " + w.StateHash().ToString("x16"));
+        Check(religions > 0 && temples > 0, "beliefs become religions");
+        Check(priests > 0, "temples have high priests");
+        Check(prophets > 0, "crises raise prophets");
+        bool prophetFounded = false;
+        foreach (var e in w.Chronicle)
+            if ((e.Type == WorldEventType.IdeaFounded || e.Type == WorldEventType.Schism) && e.CharacterId >= 0 && w.CharacterById(e.CharacterId).Role == CharacterRole.Prophet)
+            {
+                bool crisisCause = false;
+                foreach (var c in e.Causes) { var ce = w.Chronicle.Find(x => x.Id == c); if (ce != null && (ce.Type == WorldEventType.Famine || ce.Type == WorldEventType.Plague)) crisisCause = true; }
+                if (crisisCause) prophetFounded = true;
+            }
+        Check(prophetFounded, "a prophet's belief cites the crisis that raised them");
+        bool rebelOnly = true;
+        foreach (var e in w.Chronicle)
+            if (e.Type == WorldEventType.Riot && e.CharacterId >= 0 && w.CharacterById(e.CharacterId).Role != CharacterRole.Rebel) rebelOnly = false;
+        Check(rebelOnly, "only rebels lead riots");
+        bool standing = true;
+        foreach (var t in w.Temples)
+        {
+            if (t.Closed) continue;
+            var s = w.Settlements[t.Settlement - 1];
+            if (s.TempleId != t.Id) standing = false;
+            if (t.HighPriest >= 0 && w.CharacterById(t.HighPriest).Role != CharacterRole.Priest) standing = false;
+        }
+        Check(standing, "every standing temple is its settlement's, and its head is a priest");
+        Check(IdeasConsistent(w, out var bad), "idea counts stay consistent (" + bad + ")");
+        Check(ReligionWorld(61).StateHash() == w.StateHash(), "same seed, same religions");
     }
 }

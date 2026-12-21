@@ -314,6 +314,35 @@ namespace CivSim.Core.Simulation
         public double MajorityShare = 0.5;
         public long ChronicleIdeaMin = 1000;
 
+        // ---- Religion (M7) ----
+        /// <summary>Temples: a belief holding MajorityShare of a settlement founds a temple there with probability TempleRate
+        /// a year; it closes when the faith falls below TempleCloseShare. Authority moves toward the faith's share at
+        /// AuthorityGrowth a year.</summary>
+        public double TempleRate = 0.05, TempleCloseShare = 0.15, AuthorityGrowth = 0.1;
+        /// <summary>Tithe: Tithe x the faith's share x a year's need, from stores above GoodsPayKeepYears, while the temple
+        /// holds less than TempleStoreYears x share x a year's need; temple stores spoil TempleSpoilage a year. Relief:
+        /// when stores won't cover a season, the temple gives ReliefShare x the shortfall (x 1 + IdeaCharity x the faith's
+        /// empathy), up to what it holds.</summary>
+        public double Tithe = 0.03, TempleStoreYears = 0.5, TempleSpoilage = 0.05, ReliefShare = 0.5;
+        /// <summary>Order: the riot threshold rises by TempleOrder x authority; suppression is (1 + TempleLegitimacy x
+        /// authority) times as likely. Persecution: other believers' grievance rises Persecution x authority x
+        /// (0.5 + the faith's orthodoxy) x their share of the cohort, per season.</summary>
+        public double TempleOrder = 0.03, TempleLegitimacy = 0.5, Persecution = 0.05;
+        /// <summary>Priests and prophets: promoted at this temperature (closer to the archetype than a random person). A
+        /// famine or plague of severity >= ProphetSeverity raises a prophet within a year with probability ProphetRate x
+        /// severity; prophets start at ProphetInitialStanding and found a belief at once.</summary>
+        public double PriestTemperature = 1.0, ProphetRate = 0.15, ProphetSeverity = 0.3, ProphetInitialStanding = 0.4;
+        /// <summary>Holy sites: each linked settlement sends PilgrimGoods x access x its share of the faithful x its goods a
+        /// year; the faith's contact rate along the holy site's links is (1 + HolySiteContact) times higher.</summary>
+        public double PilgrimGoods = 0.01, HolySiteContact = 2.0;
+        /// <summary>Rivalry (linked settlements with temples of different faiths; strength = access x the lower authority):
+        /// raid chance x (1 + RivalryRaid x rivalry); riot contagion between rivals x (1 + RivalryContagion).</summary>
+        public double RivalryRaid = 0.5, RivalryContagion = 1.0;
+        /// <summary>Crises of faith: for CrisisYears after a famine or plague, beliefs with an orthodoxy effect above
+        /// CrisisOrthodoxy deepen (holders drop them CrisisDeepen times as often) and the rest are tested (1 + CrisisDoubt
+        /// times as often); people are (1 + CrisisOpenness) times as receptive, unless the majority faith is orthodox.</summary>
+        public double CrisisYears = 3, CrisisOrthodoxy = 0.3, CrisisDeepen = 0.5, CrisisDoubt = 1.0, CrisisOpenness = 0.5;
+
         /// <summary>History buffer shared by a settlement's cohorts. Must cover the formative windows of everyone alive.</summary>
         public int HistoryCapacity = 256;
 
