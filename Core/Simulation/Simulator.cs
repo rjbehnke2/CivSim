@@ -64,7 +64,7 @@ namespace CivSim.Core.Simulation
                 StepSettlement(w, s, rng);
             }
             // Ideas see last year's trade, so they run before the links step resets it.
-            if (World.SeasonOfYear(w.Season) == 0) { IdeaSystem.Step(w); ReligionSystem.Step(w); }
+            if (World.SeasonOfYear(w.Season) == 0) { IdeaSystem.Step(w); ReligionSystem.Step(w); TechSystem.Step(w); }
             Links.Step(w);
             w.Season++;
         }
@@ -182,7 +182,7 @@ namespace CivSim.Core.Simulation
             double need = AnnualConsumption(s, p) / 4.0;
             ReligionSystem.Relief(w, s, need);
             double sat = need > 0 ? Math.Min(1.0, s.FoodStores / need) : 1.0;
-            s.FoodStores = Math.Max(0.0, s.FoodStores - need) * (1 - p.Spoilage);
+            s.FoodStores = Math.Max(0.0, s.FoodStores - need) * (1 - p.Spoilage * s.TechSpoilage);
             s.FoodSatisfaction = sat;
 
             // Famine episodes: open below FamineStart, close (and enter cohort history) once food is back.
@@ -209,7 +209,7 @@ namespace CivSim.Core.Simulation
             // ---- 3. Demography ----
             double hunger = 1 - sat;
             double hungerQ = p.HungerMortality * Math.Pow(hunger, p.HungerMortalityPower);
-            double plagueQ = plague != null ? p.PlagueMortality * plague.Severity : 0;
+            double plagueQ = plague != null ? p.PlagueMortality * plague.Severity * s.TechPlague : 0;
             double raidQ = raid != null ? p.RaidDeathRate * raid.Severity : 0;
             var hazard = new Hazard[nB];
             for (int b = 0; b < nB; b++)

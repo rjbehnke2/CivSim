@@ -99,7 +99,7 @@ namespace CivSim.Core.Simulation
             double labor = 0;
             for (int b = 0; b < s.BandCount; b++) labor += s.CountInBand(b) * p.LaborShare[b];
             double soldiers = labor > 0 ? EffectiveLabor(w, s, Soldier) / labor : 0;
-            return Math.Min(p.RaidDefenseMax, p.RaidDefensePerSkill * militiaSkill + p.SoldierDefense * soldiers);
+            return Math.Min(p.RaidDefenseMax, p.RaidDefensePerSkill * militiaSkill + p.SoldierDefense * soldiers + s.TechDefense);
         }
 
         /// <summary>The year's harvest and goods (in the harvest season). Returns the harvest.</summary>
@@ -109,8 +109,8 @@ namespace CivSim.Core.Simulation
             double eF = EffectiveLabor(w, s, Farmer), eA = EffectiveLabor(w, s, Artisan), eS = EffectiveLabor(w, s, Soldier);
             double vol = s.ClimateVolatility;
             double climate = Math.Exp(vol * s.Climate - 0.5 * vol * vol);
-            double harvest = s.Land * (1 - Math.Exp(-p.BaseProductivity * eF * ToolMultiplier(w, s) / s.Land)) * climate;
-            double made = p.GoodsProductivity * eA * s.Materials;
+            double harvest = s.Land * (1 - Math.Exp(-p.BaseProductivity * eF * ToolMultiplier(w, s) / s.Land)) * climate * s.TechYield;
+            double made = p.GoodsProductivity * eA * s.Materials * s.TechCraft;
             s.FoodStores += harvest;
             s.Goods = s.Goods * (1 - p.GoodsDecay) + made;
             s.LastHarvest = harvest; s.LastGoodsMade = made;
@@ -124,7 +124,7 @@ namespace CivSim.Core.Simulation
         {
             var p = w.Params;
             double yF = s.FarmLabor > 0 ? s.LastHarvest / s.FarmLabor : 0;
-            double yA = p.GoodsProductivity * s.Materials * GoodsPrice(w, s);
+            double yA = p.GoodsProductivity * s.Materials * s.TechCraft * GoodsPrice(w, s);
             return yF > 0 ? yA / yF : 1;
         }
 

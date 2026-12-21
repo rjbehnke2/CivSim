@@ -45,6 +45,18 @@ namespace CivSim.Core.Simulation
         public WorldEvent LastCrisis;
         public int LastCrisisSeason = int.MinValue / 2;
         public ulong RivalryEvent;
+        /// <summary>Technology (M8): known techs (Techs.All order), years below the keep threshold, when and from where
+        /// each was learned (from = this settlement's own id when invented here), and the invention event behind it.</summary>
+        public bool[] Techs;
+        public int[] TechDeficit, TechSince, TechFrom;
+        public ulong[] TechEvent;
+        /// <summary>Cached technology effects (1 / 0 with no technology).</summary>
+        public double TechYield = 1, TechCraft = 1, TechSpoilage = 1, TechPlague = 1, TechInvention = 1, TechDegrade = 1, TechDefense = 0;
+        /// <summary>Decaying memories of hardship (by severity) that drive invention.</summary>
+        public double FamineMemory, RaidMemory, PlagueMemory;
+        public int NeedsSeenUntil = int.MinValue / 2;
+        /// <summary>Soil: Land = LandBase x SoilQuality; SoilIntensity is last year's share of the land's potential used.</summary>
+        public double LandBase, SoilQuality = 1, SoilIntensity;
         public int AbandonedSeason;
         public double ClimateVolatility;
         /// <summary>Local AR(1) climate state in standard units, updated each spring.</summary>

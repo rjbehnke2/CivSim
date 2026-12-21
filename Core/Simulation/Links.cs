@@ -282,6 +282,7 @@ namespace CivSim.Core.Simulation
                 }
                 double food = Math.Min(a.FoodStores, p.FoundingStoresYears * Simulator.AnnualConsumption(s, p));
                 a.FoodStores -= food; s.FoodStores += food;
+                TechSystem.Inherit(w, s, a); // settlers take their home's knowledge
                 double goods = a.Goods * moved / Math.Max(1, before);
                 a.Goods -= goods; s.Goods += goods;
                 a.MigrantsOut += moved; s.MigrantsIn += moved;

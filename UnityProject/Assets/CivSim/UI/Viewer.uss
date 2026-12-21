@@ -125,6 +125,9 @@
   flex-direction: row;
   flex-wrap: wrap;
   margin-top: 4px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background-color: rgba(20, 22, 26, 0.82);
 }
 
 .faith-legend-item {
@@ -370,4 +373,117 @@
   color: rgb(230, 232, 236);
   background-color: rgb(20, 22, 26);
   border-color: rgb(84, 90, 100);
+}
+
+.history-chart {
+  height: 132px;
+  flex-shrink: 0;
+  margin-top: 8px;
+  background-color: rgb(28, 31, 36);
+  border-radius: 3px;
+}
+
+.history-chart.strip {
+  height: 56px;
+}
+
+.history-chart-title {
+  position: absolute;
+  left: 46px;
+  top: 1px;
+  font-size: 11px;
+  -unity-font-style: bold;
+  color: rgb(205, 210, 218);
+}
+
+.history-chart-tick {
+  position: absolute;
+  font-size: 10px;
+  color: rgb(150, 156, 166);
+  padding: 0 2px;
+}
+
+.history-chart-readout {
+  font-size: 11px;
+  white-space: normal;
+  color: rgb(200, 205, 214);
+  margin: 1px 4px 0 46px;
+}
+
+.history-legend {
+  flex-direction: row;
+  flex-wrap: wrap;
+  margin-left: 46px;
+}
+
+.history-section {
+  -unity-font-style: bold;
+  margin-top: 10px;
+  color: rgb(200, 205, 214);
+}
+
+.notable-group {
+  -unity-font-style: bold;
+  font-size: 11px;
+  color: rgb(150, 156, 166);
+  margin-top: 4px;
+}
+
+.faith-tag {
+  font-size: 10px;
+  -unity-font-style: bold;
+  padding: 0 4px;
+  margin-right: 4px;
+  border-radius: 3px;
+  background-color: rgb(120, 92, 40);
+  color: rgb(255, 236, 190);
+}
+
+.faith-tag.belief {
+  background-color: rgb(60, 66, 78);
+  color: rgb(200, 205, 214);
+}
+
+.faith-group {
+  -unity-font-style: bold;
+  margin-top: 6px;
+  color: rgb(200, 205, 214);
+}
+
+.legend-mark {
+  width: 9px;
+  height: 9px;
+  margin-right: 4px;
+}
+
+.legend-mark.temple {
+  rotate: 45deg;
+  border-width: 1px;
+  border-color: rgb(16, 18, 22);
+  background-color: rgb(230, 232, 236);
+}
+
+.legend-mark.holy {
+  border-radius: 5px;
+  background-color: rgb(255, 214, 77);
+}
+
+.legend-mark.rivalry {
+  width: 14px;
+  height: 3px;
+  background-color: rgb(242, 56, 51);
+}
+
+.faith-legend-group {
+  color: rgb(200, 205, 214);
+  font-size: 12px;
+  -unity-font-style: bold;
+  margin-right: 6px;
+}
+
+.faith-legend-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
 }

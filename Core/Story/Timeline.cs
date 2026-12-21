@@ -90,6 +90,12 @@ namespace CivSim.Core.Story
                 case WorldEventType.IdeaExtinct: return 2;
                 case WorldEventType.TempleFounded: return e.Detail != null && e.Detail.Contains("becomes a religion") ? 2.5 : 0.6;
                 case WorldEventType.TempleClosed: return 1.0;
+                case WorldEventType.TechInvented:
+                {
+                    int t = Array.FindIndex(Techs.All, d => d.Name == e.Detail);
+                    return t >= 0 && x.World.TechFirst[t] == e.Id ? 2.2 + 0.3 * Techs.All[t].Tier : 0.5;
+                }
+                case WorldEventType.TechLost: return 0.8;
                 case WorldEventType.Rivalry: return 1.2;
                 case WorldEventType.Prophet: return 1.4;
                 case WorldEventType.HighPriest: return 0.2;
@@ -207,6 +213,8 @@ namespace CivSim.Core.Story
             (WorldEventType.TempleFounded, "new temple", "new temples", false),
             (WorldEventType.Prophet, "prophet", "prophets", false),
             (WorldEventType.Rivalry, "rivalry", "rivalries", false),
+            (WorldEventType.TechInvented, "invention", "inventions", false),
+            (WorldEventType.TechLost, "lost technique", "lost techniques", false),
         };
 
         private static string Summary(Dictionary<(int, WorldEventType), (int n, long dead)> counts, int sec)

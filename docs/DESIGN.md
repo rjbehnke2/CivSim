@@ -32,12 +32,12 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | Formative history (backstories) | **Implemented and tested** | M2a. Event content is placeholder; the M2b loop records famines, plagues and raids |
 | Seasonal simulation loop | **Implemented and tested (first pass)** | M2b: demography, placeholder food + safety needs, grievance, riots, rebel leaders. M5 adds production by occupation and the flows between settlements. Section 4.8 |
 | Economy / resources / settlements | **Implemented and tested (first pass)** | M5: a map of sites and links (abstract graph), farmers, artisans and soldiers, goods as tools and wealth, trade, migration, founding and abandonment, spreading unrest. Sections 4.7, 4.9 |
-| Ideas system (religion, tech, culture) | **Implemented and tested (first pass)** | M7 adds religion: temples, priests, prophets, holy sites, rivalry (section 6.17). M6: beliefs and customs held as shares per cohort; founded by notables, spread by contact, trade, migration and movements; schisms, local variants and blends. Section 6.14. Religion and technology build on it |
+| Ideas system (religion, tech, culture) | **Implemented and tested (first pass)** | M8 adds technology: 14 authored techniques invented from need, resources, literacy and contact, spread along links, lost by shrinking towns; soil wear (section 6.19). M7 adds religion: temples, priests, prophets, holy sites, rivalry (section 6.17). M6: beliefs and customs held as shares per cohort; founded by notables, spread by contact, trade, migration and movements; schisms, local variants and blends. Section 6.14. Religion and technology build on it |
 | Polities and conflict | Sketched only | |
 | Chronicle (causal event log) | **Implemented; storytelling first pass** | Every event cites its causes; `Core/Story` names people and places and tells why-chains, biographies and timelines (section 6.18) |
 | Player levers (environment variables) | Not designed | Needs a design pass |
 | Unity project | **Created; Core compiles and runs in Unity** | M1.5. Unity 6000.7.1f1, URP 3D template, editor smoke test only |
-| Unity viewer / UI | **First pass** | Viewer scene: map, time controls, settlement, character and chronicle panels (UI Toolkit). Section 6.16 |
+| Unity viewer / UI | **Third pass** | Map with faith, temple, holy-site and rivalry layers; settlement, temple, character, chronicle, Why?, timeline, faiths and history-chart panels (UI Toolkit). 74 viewer checks. Technology not shown yet. Sections 6.16, 6.18 |
 | Headless batch runner (`Sim.Cli`) | **Implemented** | M2b: `run`, `batch` (distributions across seeds), `people` (biographies with causal chains); `analyze` (balance report, section 6.8) |
 
 ---
@@ -101,6 +101,11 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D53 | **New routes to notability**: high priests (promoted from the faithful with an orthodox, kind, patient profile; standing = their temple's authority; succession when they die) and prophets (raised within a year by a famine or plague of severity >= 0.3, chance 0.15 × severity; they found a belief at once, citing the crisis). Only rebels lead riots, movements and houses | Answers part of Q-D16: ideas no longer come only from riot leaders. About 21 prophets per world in 300 years; 9 of their faiths reach 1,000+ people |
 | D54 | **What temples do**: a tithe of food (3% × share of a year's need, only from stores above one year) that is given back in hunger (half the shortfall, more for kind faiths); order (riot threshold +0.03 × authority; suppression 1 + 0.5 × authority times as likely); persecution of other believers (grievance +0.05 × authority × (0.5 + orthodoxy) × their share, per season); pilgrims' offerings to the holy site (1% × access × share of goods a year) and faster spread along its links (3×); rivalry between linked settlements with temples of different faiths (raid chance × 1 + 0.5 × rivalry, riot contagion ×2) | Order 0.05 with persecution 0.03 cut riots by 15%; 0.03 and 0.05 keep the riot rate (0.74 vs 0.71) while moving unrest from orderly single-faith towns to mixed ones |
 | D55 | **Crises test or deepen faith, by temperament**: for 3 years after a famine or plague, beliefs with an orthodoxy effect above 0.3 are dropped half as often and the rest twice as often; people are 1.5× as receptive, or half as receptive under an orthodox majority | The user's choice: "both, by temperament". Disasters drive conversions and new prophets in open faiths, and entrench orthodox ones |
+| D56 | **Technology: an authored list, emergent timing** (the user's choice). 14 technologies in 6 domains (farming, storage, craft, war, health, knowledge), tiers 1-3, with prerequisites (crop rotation needs the plough; bronze needs pottery; iron and bronze arms need bronze; sanitation needs medicine; the calendar and mathematics need writing). Effects are multipliers: harvest, goods made, spoilage, plague deaths, invention, soil wear, and added raid defense | Hand-written names and effects keep stories legible ("Beldun invented pottery"); when and where they appear is left to conditions |
+| D57 | **Invention drivers** (all four of the user's): per settlement and technology a year, 0.0002 × 0.4^(tier-1) × need × resource × curiosity and scholarship × size^0.5 × (1 + trade) × knowledge techs. Need is 0.5 + 1.5 × a decaying memory (×0.8 a year) of famines, raids or plagues by severity; resource is fertility or materials. Inventions cite the worst recent hardship of the matching kind | 0.002 gave every settlement every technology within 100 years; 0.0002 gives about 2 known per settlement after a century, 5 after two, 8 after three, and the full list by year 500-600 |
+| D58 | **Diffusion along links, and loss**: a technology passes along a link with chance 0.05 × access × (1 + trade) a year, at most one per link and direction; settlers take their home's knowledge. A settlement below 10% / 30% / 50% of the starting settlement size (by tier) for 20 years, or a craft technology with under 3% of labor in crafts, forgets it unless a known technology depends on it (chronicled as a lost technique) | The user's choice "along links, can be lost". 10 years of shortfall lost twice as many techniques as were invented |
+| D59 | **Land degrades** (the user's choice "tech raises capacity, land degrades"): soil quality falls when farm labor (with tools, against the original land) works more than 88% of its potential, by 10% of the excess a year times the techniques' wear (irrigation 1.5×, the plough 1.3×, crop rotation 0.4×); under that it recovers by 10% of the slack. Quality floors at 0.5; land = original land × quality | Without technology the median settlement uses 86% of its potential, so 88% means little wear before technology. Measuring against current land ran away to the floor |
+| D60 | **Birth check lowered to 0.96-1.41** (from 0.97-1.42) | Technology cut famines to 1.0 per settlement-century over 600 years, a world of plenty with little pressure; 0.96 brings famines back to 1.61 (M7: 1.45) while population grows 1.41× in 300 years (M7: 1.23×) |
 
 ---
 
@@ -715,6 +720,31 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
   - **Viewer check:** 48 checks, passing on the M7 Core.
   - **To watch:** one of three player runs rendered garbled text (an intermittent Unity text-atlas problem on this Mac; an identical rerun was clean).
   - **Core requests:** structured links from `Explain` (the viewer parses `#id` tokens), and a per-settlement list of held ideas.
+- **Third pass** (a parallel agent, merged with M8):
+  - **Map:** temples as diamonds in their faith's colour (larger in Faith mode), holy sites as gold stars, rivalry lines over links between temples of different faiths (width by strength, the same formula as Core). The Faith legend separates religions (with temple and majority counts) from plain beliefs.
+  - **Temple section** in the settlement panel: faith, founding, authority, stores, relief, this year's tithe and pilgrims' offerings, holy site, rivals, and the high priest (opens the biography). Notables are grouped as rebels, priests and prophets; the Faiths tab lists religions first.
+  - **History tab:** `HistoryRecorder` samples once a year (bounded at 1,000 samples by merging pairs) and `LineChart` draws with `Painter2D`: world population, settlements and temples, famines/riots/raids per year, the top 5 ideas, and the selected settlement's population, food stores and majority faith.
+  - **Viewer check:** 74 checks (history samples against the world, yearly event counts against the chronicle, temple panel against Core); passing with M8.
+  - **Garbled text in the player:** 3 of 10 player runs. Likely cause (unconfirmed): the panel uses Unity's dynamic default font atlas; the suggested fix is a `PanelTextSettings` with pre-baked font assets, which needs a font with a suitable licence.
+  - **Core requests:** lifetime tithe and offering totals on `Temple`; a public rivalry-per-link value.
+
+### 6.19 M8: Technology (complete, first pass)
+
+- **What exists:**
+  - `Core/Simulation/Technology.cs`: `TechDef` and the authored list `Techs.All` (14), and `TechSystem.Step`, run each spring after religion: hardship memories, invention, spread along links, loss, soil.
+  - Per settlement: known techs with when, from where and the event behind each; cached multipliers (`TechYield`, `TechCraft`, `TechSpoilage`, `TechPlague`, `TechDefense`, `TechInvention`, `TechDegrade`); hardship memories; soil (`LandBase`, `SoilQuality`, `SoilIntensity`). World: inventions, losses and the first invention of each tech.
+  - Hooks: harvest and goods made (`Economy.Produce`, also the craft premium that steers jobs), raid defense, spoilage, plague mortality. New settlements inherit their founders' techs.
+  - Chronicle: `TechInvented` (cites the matching hardship) and `TechLost` (cites the invention and the latest famine, plague or raid). Story text and timeline scores for both (a first invention scores by tier).
+  - `civsim run` prints a technology line with each technique's reach. The state hash includes known techs and soil quality.
+- **Tests:** 504 checks, all passing (20 new): effects scale the harvest; famine memory and materials raise invention rates; prerequisites gate; spread records its source; loss when too few keep a technique, prerequisites held by dependents; soil wears and recovers; a 200-year world invents, spreads, keeps prerequisites consistent, cites hardships and is deterministic.
+- **Balance (60 worlds × 300 years, vs 6.17):** famines 1.61 (1.45), riots 0.70 (0.74), raids 7.80 (7.58), plague 1.51, famine dispersion 4.07 (4.12), world population 1.41× (1.23×), living notables 62.5.
+- **Technology probe (8-12 worlds):** about 31 inventions and 21 losses per world in 300 years; known per settlement 1.9 / 5.1 / 8.0 after each century; soil quality median 0.77 (p10 0.66) at year 300. Over 600 years famines per settlement fall from 1.5 to 1.0 in the third century as farming techniques spread, then rise again to 1.4-1.9 as soil wears and population catches up (growth in waves, with D60 setting the level). Pottery, palisades, granaries and the plough come first (years 5-40); iron, bronze arms, sanitation and mathematics after year 200.
+- **Known gaps:**
+  - The list is short and fixed; no ages, no technology beyond iron.
+  - The viewer doesn't show technology or soil yet.
+  - Losses mostly hit tier-2 and tier-3 craft techniques in shrinking towns; no "dark age" across a region yet.
+  - Literacy is a settlement average of scholarship skill; there are no scholars or schools.
+- Reference hashes: 6.7 setup `870549be29b07667`, groups reference world `f5123310a150ad2b`; both identical under Mono and .NET.
 ---
 
 ## 7. Roadmap
@@ -731,7 +761,7 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 ### Phase 2: Emergent systems (one at a time)
 - [x] **M6:** Ideas system: spread through contact and trade, mutation, schisms, syncretism, conversion
 - [x] **M7:** Religion as a use of ideas (temples, priests, prophets, holy sites, rivalry, crises of faith)
-- [ ] Technology emergence from conditions (need, resources, literacy, contact)
+- [x] **M8:** Technology emergence from conditions (need, resources, literacy, contact); diffusion, loss, soil wear
 - [ ] Polities, institutions, legitimacy
 - [ ] Conflict and conquest
 - [ ] Character AI: needs/mood, ambitions, utility-based actions, lazy relationships
@@ -785,11 +815,11 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 - **Q-D12. Heir drift.** Heirs are selected as rebels on top of inheriting a rebel's personality, so houses drift toward extremes (heirs' median aggression z 1.8 vs 1.4; bounded near 2 with heritability 0.4). Keep, weaken (lower heritability or a milder heir profile), or let some heirs reject the family cause?
 - **Q-D13. Movements' reach.** Partly answered in M5: movements open branches in linked settlements and riots spread grievance next door (D45). Still open: should movements outlive their leaders longer, or carry an idea once the ideas system exists?
 - **Q-D14. Inequality and markets.** Each settlement has one price and no owners, so no rich and poor within it. Add wealth by occupation (artisans, soldiers, landholders), taxes and rents, and let inequality feed grievance? Merchants and markets as places?
-- **Q-D15. Growth.** Worlds grow by founding until free sites run out (about 11 of 25 used in 300 years), then hold. Should technology (an idea) raise yields, should land degrade, and should the map have room to keep expanding?
+- **Q-D15. Growth.** Partly answered in M8: technology raises yields and land wears (D56-D60); population grows 1.41× in 300 years, in waves. Still open: should the map have room to keep expanding?
 - **Q-D10. Formative event content.** The six event kinds and their nudge values are placeholders. Which events matter, and how strong should they be? (Tune with M2b batch runs.)
 - ~~**Q-D5. Ideas representation.**~~ First pass in M6 (D48-D51): holder counts per cohort, a list per character, mutation by schism, local variants and blends.
 - **Q-D16. Idea content and founders.** Ideas are abstract (a name and an axis effect). Priests and prophets now exist (D53); still open: other routes to notability (sages, merchants) and named content (deities, rites, taboos) with religion? Customs spread almost everywhere (the top customs reach 70% of people) and ideas almost never die out; is that right for customs, and should beliefs need institutions to persist?
-- **Q-D6. Technology.** Emergent from conditions or partially authored? How much content do we write by hand?
+- ~~**Q-D6. Technology.**~~ First pass in M8 (D56): an authored list of 14 with emergent timing. Still open: how far the list should go (ages, gunpowder, industry) and whether techniques should be ideas held by people rather than by settlements.
 - **Q-D7. Culture.** Is culture a first-class entity separate from faith? Does it carry its own correlation matrix and trait frequencies?
 - ~~**Q-D8. Family and inheritance.**~~ Resolved for now: lazy heirs and houses (D30). Explicit children wait for relationships.
 - ~~**Q-D9. Split thresholds.**~~ First values chosen (D34, D35): min cohort 50, min faction 100, min split half 500, split at 1.5× baseline spread, merge within 0.25 pooled std, checks every 10 years, at most 4 cohorts per band. Retune once beliefs and migration exist.
@@ -846,3 +876,5 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-21 | M7 (6.17): religion; temples with tithe, relief, order and persecution; high priests and crisis prophets; holy sites and pilgrims; rivalry; crises of faith (D52-D55); loop hash `2762fd59fcfd1515`, groups hash `983465ef58f1592a` (match Mono) |
 | 2026-12-21 | Storytelling layer (6.18): names, why-explanations, biographies and timelines (`civsim why`, `bio`, `timeline`), with text for M7's events |
 | 2026-12-21 | Unity viewer, second pass (6.16): names, Why? panel, biographies, timeline and faiths tabs, Faith map mode |
+| 2026-12-21 | M8 (6.19): technology; 14 authored techniques invented from need, resources, literacy and contact, spread along links, lost by shrinking towns; soil wear; birth check 0.96-1.41 (D56-D60); 504 checks; loop hash `870549be29b07667`, groups hash `f5123310a150ad2b` (match Mono) |
+| 2026-12-21 | Unity viewer, third pass (6.18): temples, holy sites and rivalries on the map; temple panel; History charts tab; 74 viewer checks |

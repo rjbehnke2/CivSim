@@ -301,6 +301,28 @@ namespace CivSim.Core.Story
                     sentence = place + " (" + a + ") and " + (other ?? "a neighbour") + " (" + b + ") became rivals in faith";
                     break;
                 }
+                case WorldEventType.TechInvented:
+                {
+                    string tech = e.Detail ?? "a new technique";
+                    noun = "the invention of " + tech + " in " + place;
+                    sentence = place + " invented " + tech;
+                    int t = Array.FindIndex(Techs.All, d => d.Name == e.Detail);
+                    if (t >= 0)
+                    {
+                        if (w.TechFirst[t] == e.Id) facts.Add("the first anywhere");
+                        int knowers = 0, alive = 0;
+                        foreach (var s in w.Settlements) if (s.Alive) { alive++; if (TechSystem.Knows(s, t)) knowers++; }
+                        if (knowers > 1) facts.Add("in time " + Text.Plural(knowers, "settlement") + " knew it");
+                    }
+                    break;
+                }
+                case WorldEventType.TechLost:
+                {
+                    string tech = e.Detail ?? "a technique";
+                    noun = "the loss of " + tech + " in " + place;
+                    sentence = place + " forgot " + tech + ": too few were left to keep it";
+                    break;
+                }
                 case WorldEventType.HighPriest:
                 {
                     string name = Text.After(e.Detail, "high priest of ") ?? "the faith";

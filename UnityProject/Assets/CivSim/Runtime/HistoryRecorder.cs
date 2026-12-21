@@ -1,0 +1,208 @@
+using System;
+using System.Collections.Generic;
+using CivSim.Core.Simulation;
+
+namespace CivSim.Viewer
+{
+    /// <summary>
+    /// A small history the viewer records for itself while the world runs (Core keeps no time series). Call AfterStep
+    /// after every season; when a year completes it takes one sample: world population, live settlements, standing
+    /// temples and the famines, riots and raids that began that year; the holders of every idea that has ever been
+    /// among the most held (TrackedIdeas at a sample); and each settlement's population, food stores (in years of
+    /// need) and majority belief. Read-only over the world: no RNG, no state changes.
+    ///
+    /// Memory is bounded: when Capacity samples are held, neighbouring pairs merge (levels keep the later value, counts
+    /// add up) and each later sample covers twice as many years (Stride). So below Capacity years there is exactly one
+    /// sample per simulated year. Values are floats; float.NaN marks "not recorded" (an idea before it was tracked, a
+    /// settlement before it was founded).
+    /// </summary>
+    public sealed class HistoryRecorder
+    {
+        public const int Capacity = 1000;
+        /// <summary>The most held ideas at each sample start being tracked (and stay tracked).</summary>
+        public const int TrackedIdeas = 10;
+
+        /// <summary>Last year each sample covers, and how many years it covers.</summary>
+        public readonly List<int> Years = new List<int>();
+        public readonly List<int> Spans = new List<int>();
+        public readonly List<float> Population = new List<float>();
+        public readonly List<float> Settlements = new List<float>();
+        public readonly List<float> Temples = new List<float>();
+        /// <summary>Events that began in the years a sample covers (divide by Spans for a yearly rate).</summary>
+        public readonly List<float> Famines = new List<float>();
+        public readonly List<float> Riots = new List<float>();
+        public readonly List<float> Raids = new List<float>();
+        /// <summary>Holders per tracked idea id, aligned with Years.</summary>
+        public readonly Dictionary<int, List<float>> IdeaHolders = new Dictionary<int, List<float>>();
+        /// <summary>Per settlement id, aligned with Years.</summary>
+        public readonly Dictionary<int, List<float>> SettlementPopulation = new Dictionary<int, List<float>>();
+        public readonly Dictionary<int, List<float>> SettlementFood = new Dictionary<int, List<float>>();
+        public readonly Dictionary<int, List<float>> SettlementFaith = new Dictionary<int, List<float>>();
+
+        public int Count { get { return Years.Count; } }
+        /// <summary>Years per new sample (1 until the first merge).</summary>
+        public int Stride { get; private set; } = 1;
+        /// <summary>The year the world was at when recording began.</summary>
+        public int StartYear { get; private set; }
+        /// <summary>Completed years not yet in a sample (always 0 while Stride is 1).</summary>
+        public int PendingYears { get; private set; }
+        /// <summary>Bumped whenever samples change, so charts know when to redraw.</summary>
+        public int Version { get; private set; }
+
+        World world;
+        int lastYear, chronicleSeen;
+        float pendingFamines, pendingRiots, pendingRaids;
+        // Event counts by the year they began, for years not yet sampled.
+        readonly Dictionary<int, float[]> eventsByYear = new Dictionary<int, float[]>();
+
+        /// <summary>Forget everything and start recording this world from where it is now.</summary>
+        public void Reset(World w)
+        {
+            world = w;
+            Years.Clear(); Spans.Clear(); Population.Clear(); Settlements.Clear(); Temples.Clear();
+            Famines.Clear(); Riots.Clear(); Raids.Clear();
+            IdeaHolders.Clear(); SettlementPopulation.Clear(); SettlementFood.Clear(); SettlementFaith.Clear();
+            eventsByYear.Clear();
+            Stride = 1;
+            PendingYears = 0;
+            pendingFamines = pendingRiots = pendingRaids = 0;
+            StartYear = lastYear = w != null ? w.Year : 0;
+            chronicleSeen = w != null ? w.Chronicle.Count : 0;
+            Version++;
+        }
+
+        /// <summary>Called after each season: counts the new chronicle entries, and samples when a year has passed.</summary>
+        public void AfterStep(World w)
+        {
+            if (w == null) return;
+            if (w != world) Reset(w);
+            for (int i = chronicleSeen; i < w.Chronicle.Count; i++)
+            {
+                var e = w.Chronicle[i];
+                int k = e.Type == WorldEventType.Famine ? 0 : e.Type == WorldEventType.Riot ? 1 : e.Type == WorldEventType.Raid ? 2 : -1;
+                if (k < 0) continue;
+                int y = World.YearOf(e.Season);
+                if (!eventsByYear.TryGetValue(y, out var c)) eventsByYear[y] = c = new float[3];
+                c[k]++;
+            }
+            chronicleSeen = w.Chronicle.Count;
+            while (w.Year > lastYear)
+            {
+                if (eventsByYear.TryGetValue(lastYear, out var c))
+                {
+                    pendingFamines += c[0]; pendingRiots += c[1]; pendingRaids += c[2];
+                    eventsByYear.Remove(lastYear);
+                }
+                lastYear++;
+                PendingYears++;
+                if (PendingYears >= Stride) Sample(w);
+            }
+        }
+
+        void Sample(World w)
+        {
+            int n = Count;
+            Years.Add(lastYear - 1);
+            Spans.Add(PendingYears);
+            Population.Add(w.Population);
+            int alive = 0;
+            foreach (var s in w.Settlements) if (s.Alive) alive++;
+            Settlements.Add(alive);
+            Temples.Add(StandingTemples(w));
+            Famines.Add(pendingFamines); Riots.Add(pendingRiots); Raids.Add(pendingRaids);
+            pendingFamines = pendingRiots = pendingRaids = 0;
+            PendingYears = 0;
+
+            foreach (var idea in TopIdeas(w, TrackedIdeas))
+                if (!IdeaHolders.ContainsKey(idea.Id)) IdeaHolders[idea.Id] = Padded(n);
+            foreach (var kv in IdeaHolders)
+            {
+                var idea = w.IdeaById(kv.Key);
+                kv.Value.Add(idea.Extinct ? 0f : idea.Holders);
+            }
+
+            var p = w.Params;
+            foreach (var s in w.Settlements)
+            {
+                if (!SettlementPopulation.TryGetValue(s.Id, out var pop))
+                {
+                    SettlementPopulation[s.Id] = pop = Padded(n);
+                    SettlementFood[s.Id] = Padded(n);
+                    SettlementFaith[s.Id] = Padded(n);
+                }
+                double need = s.Alive ? Simulator.AnnualConsumption(s, p) : 0;
+                pop.Add(s.Alive ? s.Population : 0);
+                SettlementFood[s.Id].Add(need > 0 ? (float)(s.FoodStores / need) : 0f);
+                SettlementFaith[s.Id].Add(s.Alive ? s.MajorityBelief : 0);
+            }
+            Version++;
+            if (Count >= Capacity) Compact();
+        }
+
+        static List<float> Padded(int n)
+        {
+            var l = new List<float>(Math.Max(16, n + 1));
+            for (int i = 0; i < n; i++) l.Add(float.NaN);
+            return l;
+        }
+
+        /// <summary>Merge neighbouring samples: half as many, each later one covering twice the years.</summary>
+        void Compact()
+        {
+            int half = Count / 2;
+            for (int i = 0; i < half; i++)
+            {
+                int a = 2 * i, b = 2 * i + 1;
+                Years[i] = Years[b];
+                Spans[i] = Spans[a] + Spans[b];
+                Famines[i] = Famines[a] + Famines[b];
+                Riots[i] = Riots[a] + Riots[b];
+                Raids[i] = Raids[a] + Raids[b];
+                Population[i] = Population[b];
+                Settlements[i] = Settlements[b];
+                Temples[i] = Temples[b];
+            }
+            Trim(Years, half); Trim(Spans, half); Trim(Famines, half); Trim(Riots, half); Trim(Raids, half);
+            Trim(Population, half); Trim(Settlements, half); Trim(Temples, half);
+            foreach (var d in new[] { IdeaHolders, SettlementPopulation, SettlementFood, SettlementFaith })
+                foreach (var l in d.Values) { for (int i = 0; i < half; i++) l[i] = l[2 * i + 1]; Trim(l, half); }
+            Stride *= 2;
+            Version++;
+        }
+
+        static void Trim<T>(List<T> l, int n) { if (l.Count > n) l.RemoveRange(n, l.Count - n); }
+
+        // ---------- shared definitions (the check uses these too) ----------
+
+        public static int StandingTemples(World w)
+        {
+            int n = 0;
+            foreach (var t in w.Temples) if (!t.Closed) n++;
+            return n;
+        }
+
+        /// <summary>Live ideas by holders, most first (ties: lower id).</summary>
+        public static List<Idea> TopIdeas(World w, int max)
+        {
+            var live = new List<Idea>();
+            foreach (var i in w.Ideas) if (!i.Extinct && i.Holders > 0) live.Add(i);
+            live.Sort((a, b) => a.Holders != b.Holders ? b.Holders.CompareTo(a.Holders) : a.Id.CompareTo(b.Id));
+            if (live.Count > max) live.RemoveRange(max, live.Count - max);
+            return live;
+        }
+
+        /// <summary>The tracked ideas with the most holders at the last sample, most first.</summary>
+        public List<int> TopTrackedIdeas(int max)
+        {
+            var ids = new List<int>();
+            if (Count == 0) return ids;
+            foreach (var kv in IdeaHolders) if (kv.Value[Count - 1] > 0) ids.Add(kv.Key);
+            ids.Sort((a, b) => { float x = IdeaHolders[a][Count - 1], y = IdeaHolders[b][Count - 1]; return x != y ? y.CompareTo(x) : a.CompareTo(b); });
+            if (ids.Count > max) ids.RemoveRange(max, ids.Count - max);
+            return ids;
+        }
+
+        /// <summary>A count series as a yearly rate (count / years covered).</summary>
+        public float PerYear(List<float> counts, int i) { return counts[i] / Math.Max(1, Spans[i]); }
+    }
+}

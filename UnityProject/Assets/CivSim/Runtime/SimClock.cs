@@ -19,6 +19,9 @@ namespace CivSim.Viewer
         /// <summary>Stop stepping once a frame has spent this long in the simulation.</summary>
         public double FrameBudgetMs = 25;
 
+        /// <summary>Called after every season stepped (the viewer's history recorder listens here).</summary>
+        public System.Action<World> AfterStep;
+
         public int TotalSteps { get; private set; }
         /// <summary>Wall time of the last step, for the status line.</summary>
         public double LastStepMs { get; private set; }
@@ -62,6 +65,7 @@ namespace CivSim.Viewer
             Simulator.Step(w);
             LastStepMs = sw.Elapsed.TotalMilliseconds;
             TotalSteps++;
+            if (AfterStep != null) AfterStep(w);
         }
     }
 }

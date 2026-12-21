@@ -20,6 +20,10 @@
           <ui:Label name="settlementStats" text="Click a settlement on the map." class="panel-text" />
           <ui:Label text="Beliefs and customs" class="section-title" />
           <ui:Label name="settlementIdeas" text="" class="panel-text" />
+          <ui:Label text="Temple" class="section-title" />
+          <ui:Label name="settlementTemple" text="" class="panel-text" />
+          <ui:Button name="highPriestButton" text="" class="notable-button hidden" />
+          <ui:Label name="settlementRivals" text="" class="panel-text" />
         </ui:ScrollView>
         <ui:Label text="Notables" class="section-title" />
         <ui:ScrollView name="notablesList" class="notables-list" />
@@ -51,6 +55,7 @@
           <ui:Button name="chronicleTabButton" text="Chronicle" class="tab-button selected" />
           <ui:Button name="timelineTabButton" text="Timeline" class="tab-button" />
           <ui:Button name="faithsTabButton" text="Faiths" class="tab-button" />
+          <ui:Button name="historyTabButton" text="History" class="tab-button" />
         </ui:VisualElement>
         <ui:Toggle name="chronicleFilterToggle" label="Selected settlement only" class="filter-toggle" />
         <ui:VisualElement name="chronicleTab" class="tab-content">
@@ -64,6 +69,10 @@
         <ui:VisualElement name="faithsTab" class="tab-content hidden">
           <ui:Label name="faithsHeader" text="" class="panel-hint" />
           <ui:ScrollView name="faithsScroll" class="tab-scroll" />
+        </ui:VisualElement>
+        <ui:VisualElement name="historyTab" class="tab-content hidden">
+          <ui:Label name="historyHeader" text="" class="panel-hint" />
+          <ui:ScrollView name="historyScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="tab-scroll" />
         </ui:VisualElement>
         <ui:VisualElement name="whyPanel" class="why-panel hidden">
           <ui:VisualElement class="why-header">

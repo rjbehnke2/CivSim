@@ -16,7 +16,10 @@ namespace CivSim.Viewer
     /// customs) and notables; the character panel (Story.Biography); the right panel's tabs (chronicle, timeline,
     /// faiths) and the "Why?" panel (Story.Explain) with links between events and a back button; the map mode
     /// (state or faith) with its legend, settlement name labels and hover text. Everything is named through
-    /// Story.Names. Plain class over a root element, so it also works on a cloned tree with no panel (ViewerCheck).
+    /// Story.Names. Religion (M7): the settlement's temple (faith, authority, stores, relief, high priest, tithe,
+    /// pilgrims' offerings, rivals), notables grouped by role, religions marked apart in the Faiths tab and the faith
+    /// legend. The History tab charts the viewer's own HistoryRecorder (world and selected settlement).
+    /// Plain class over a root element, so it also works on a cloned tree with no panel (ViewerCheck).
     /// </summary>
     public sealed class ViewerUI
     {
@@ -28,26 +31,28 @@ namespace CivSim.Viewer
         /// <summary>Settlements named on the map (the largest), besides the selected one.</summary>
         public const int MapLabelCount = 10;
 
-        public enum Tab { Chronicle, Timeline, Faiths }
+        public enum Tab { Chronicle, Timeline, Faiths, History }
+        /// <summary>Lines in the ideas chart.</summary>
+        public const int HistoryIdeas = 5;
 
         static readonly string[] SeasonNames = { "Spring", "Summer", "Autumn", "Winter" };
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         static readonly Regex EventIdPattern = new Regex(@"#(\d+)", RegexOptions.Compiled);
         const string StateLegend = "green: normal   red: famine   yellow: recent riot   grey: empty site";
-        const string FaithLegend = "colour = majority belief, grey = no majority";
+        const string FaithLegend = "colour = majority belief, grey = no majority; markers beside discs:";
 
         readonly ViewerApp app;
         readonly VisualElement root, mapArea, mapLabels, faithLegend, notablesList, characterPanel,
-            chronicleTab, timelineTab, faithsTab, whyPanel;
+            chronicleTab, timelineTab, faithsTab, historyTab, whyPanel;
         readonly Button playButton, stepButton, newWorldButton, closeCharacterButton, stateModeButton, faithModeButton,
-            chronicleTabButton, timelineTabButton, faithsTabButton, whyBackButton, whyCloseButton;
+            chronicleTabButton, timelineTabButton, faithsTabButton, historyTabButton, whyBackButton, whyCloseButton, highPriestButton;
         readonly SliderInt speedSlider;
         readonly Toggle fastForwardToggle, chronicleFilterToggle;
         readonly TextField seedField;
         readonly Label dateLabel, speedLabel, settlementTitle, settlementNote, settlementStats, settlementIdeas, characterTitle, characterBody,
-            chronicleCount, worldStats, legendLabel, hoverLabel, timelineHeader, faithsHeader, whyTitle;
+            chronicleCount, worldStats, legendLabel, hoverLabel, timelineHeader, faithsHeader, whyTitle, settlementTemple, settlementRivals, historyHeader;
         readonly ListView chronicleList;
-        readonly ScrollView timelineScroll, faithsScroll, whyScroll;
+        readonly ScrollView timelineScroll, faithsScroll, whyScroll, historyScroll, settlementScroll;
 
         readonly List<WorldEvent> chronicleItems = new List<WorldEvent>();
         readonly List<(int id, double share)> settlementIdeaShares = new List<(int, double)>();
@@ -59,6 +64,20 @@ namespace CivSim.Viewer
         readonly List<VisualElement> whyLinkRows = new List<VisualElement>();
         readonly Stack<ulong> whyHistory = new Stack<ulong>();
         readonly List<string> mapLabelTexts = new List<string>();
+        readonly List<Label> faithTextLabels = new List<Label>();
+        readonly List<bool> faithIsReligion = new List<bool>();
+        readonly List<Button> notableButtons = new List<Button>();
+        readonly List<int> notableIds = new List<int>();
+        readonly List<CharacterRole> notableGroups = new List<CharacterRole>();
+        readonly List<int> templeRivalIds = new List<int>();
+        readonly List<int> legendReligions = new List<int>();
+        readonly List<int> legendBeliefs = new List<int>();
+        readonly List<LineChart> historyCharts = new List<LineChart>();
+        LineChart worldPopChart, settlementsChart, eventsChart, ideasChart, sPopChart, sFoodChart, sFaithChart;
+        Label historySettlementHeader;
+        VisualElement historySettlementBox;
+        string historyKey;
+        int highPriestShown = -1;
 
         StoryIndex story;
         World storyWorld;
@@ -73,8 +92,9 @@ namespace CivSim.Viewer
         bool dirty;
 
         public IReadOnlyList<WorldEvent> ChronicleItems { get { return chronicleItems; } }
-        public int NotableButtonCount { get { return notablesList.childCount; } }
-        public IEnumerable<string> NotableTexts { get { foreach (var c in notablesList.Children()) if (c is TextElement t) yield return t.text; } }
+        /// <summary>Notable buttons (1 for the "(none)" label when there are none).</summary>
+        public int NotableButtonCount { get { return notableButtons.Count > 0 ? notableButtons.Count : notablesList.childCount; } }
+        public IEnumerable<string> NotableTexts { get { foreach (var b in notableButtons) yield return b.text; } }
         public string SettlementTitleText { get { return settlementTitle.text; } }
         public string SettlementStatsText { get { return settlementStats.text; } }
         public string SettlementIdeasText { get { return settlementIdeas.text; } }
@@ -88,7 +108,33 @@ namespace CivSim.Viewer
         public IReadOnlyList<TimelineSection> TimelineSections { get { return timelineSections; } }
         public int TimelineRowCount { get { return timelineRows.Count; } }
         public IReadOnlyList<int> FaithIds { get { return faithIds; } }
-        public IEnumerable<string> FaithTexts { get { foreach (var r in faithRows) yield return ((Label)r[1]).text; } }
+        public IEnumerable<string> FaithTexts { get { foreach (var l in faithTextLabels) yield return l.text; } }
+        /// <summary>Per Faiths row: is it marked as a religion (it has temples)?</summary>
+        public IReadOnlyList<bool> FaithIsReligion { get { return faithIsReligion; } }
+        /// <summary>Notable ids in display order, and the role group each sits under.</summary>
+        public IReadOnlyList<int> NotableIds { get { return notableIds; } }
+        public IReadOnlyList<CharacterRole> NotableGroups { get { return notableGroups; } }
+        /// <summary>Group headings shown in the notables list ("Priests (2)").</summary>
+        public IEnumerable<string> NotableGroupTexts { get { foreach (var c in notablesList.Children()) if (c.ClassListContains("notable-group")) yield return ((Label)c).text; } }
+        public string TempleText { get { return settlementTemple.text; } }
+        public string RivalsText { get { return settlementRivals.text; } }
+        /// <summary>The high priest the temple panel links to (-1: none shown).</summary>
+        public int HighPriestShown { get { return highPriestShown; } }
+        public string HighPriestText { get { return highPriestButton.text; } }
+        /// <summary>Settlements listed as rivals of the selected one.</summary>
+        public IReadOnlyList<int> TempleRivalIds { get { return templeRivalIds; } }
+        /// <summary>Faith legend: religions and plain majority beliefs listed.</summary>
+        public IReadOnlyList<int> LegendReligions { get { return legendReligions; } }
+        public IReadOnlyList<int> LegendBeliefs { get { return legendBeliefs; } }
+        public IReadOnlyList<LineChart> HistoryCharts { get { return historyCharts; } }
+        public LineChart WorldPopulationChart { get { return worldPopChart; } }
+        public LineChart SettlementsChart { get { return settlementsChart; } }
+        public LineChart EventsChart { get { return eventsChart; } }
+        public LineChart IdeasChart { get { return ideasChart; } }
+        public LineChart SettlementPopulationChart { get { return sPopChart; } }
+        public LineChart SettlementFoodChart { get { return sFoodChart; } }
+        public LineChart SettlementFaithChart { get { return sFaithChart; } }
+        public bool SettlementHistoryVisible { get { return !historySettlementBox.ClassListContains("hidden"); } }
         public bool WhyVisible { get { return !whyPanel.ClassListContains("hidden"); } }
         public ulong WhyEventId { get { return whyEvent; } }
         public string WhyText { get { return whyText; } }
@@ -128,6 +174,14 @@ namespace CivSim.Viewer
             chronicleTabButton = Q<Button>("chronicleTabButton");
             timelineTabButton = Q<Button>("timelineTabButton");
             faithsTabButton = Q<Button>("faithsTabButton");
+            historyTabButton = Q<Button>("historyTabButton");
+            highPriestButton = Q<Button>("highPriestButton");
+            settlementTemple = Q<Label>("settlementTemple");
+            settlementRivals = Q<Label>("settlementRivals");
+            historyHeader = Q<Label>("historyHeader");
+            historyTab = Q<VisualElement>("historyTab");
+            historyScroll = Q<ScrollView>("historyScroll");
+            settlementScroll = Q<ScrollView>("settlementScroll");
             whyBackButton = Q<Button>("whyBackButton");
             whyCloseButton = Q<Button>("whyCloseButton");
             speedSlider = Q<SliderInt>("speedSlider");
@@ -172,6 +226,9 @@ namespace CivSim.Viewer
             chronicleTabButton.clicked += () => SelectTab(Tab.Chronicle);
             timelineTabButton.clicked += () => SelectTab(Tab.Timeline);
             faithsTabButton.clicked += () => SelectTab(Tab.Faiths);
+            historyTabButton.clicked += () => SelectTab(Tab.History);
+            highPriestButton.clicked += ClickHighPriest;
+            BuildHistoryCharts();
             whyBackButton.clicked += WhyBack;
             whyCloseButton.clicked += CloseWhy;
             speedSlider.value = Mathf.RoundToInt(app.Clock.SeasonsPerSecond);
@@ -254,7 +311,7 @@ namespace CivSim.Viewer
         {
             newWorldButton.SetEnabled(true);
             chronicleSeen = -1;
-            notablesKey = timelineKey = faithsKey = null;
+            notablesKey = timelineKey = faithsKey = historyKey = null;
             story = null;
             shownCharacter = -1;
             characterPanel.AddToClassList("hidden");
@@ -303,6 +360,10 @@ namespace CivSim.Viewer
                 settlementNote.text = "";
                 settlementStats.text = "Click a settlement on the map.";
                 settlementIdeas.text = "";
+                settlementTemple.text = "";
+                settlementRivals.text = "";
+                templeRivalIds.Clear();
+                SetHighPriest(-1, "");
                 SetNotables(w, null);
                 return;
             }
@@ -332,8 +393,92 @@ namespace CivSim.Viewer
             if (s.FoundedFrom > 0) sb.Append("\nFounded year ").Append(World.YearOf(s.FoundedSeason)).Append(" from ").Append(Names.Settlement(w, s.FoundedFrom));
             settlementStats.text = sb.ToString();
             settlementIdeas.text = IdeasHere(w, s);
+            RefreshTemple(w, s);
             SetNotables(w, s);
         }
+
+        /// <summary>The temple panel: faith, authority, stores, relief, high priest, tithe, offerings, holy site, rivals.</summary>
+        void RefreshTemple(World w, Settlement s)
+        {
+            templeRivalIds.Clear();
+            var t = MapView.StandingTemple(w, s);
+            var sb = new StringBuilder();
+            double need = s.Alive ? Simulator.AnnualConsumption(s, w.Params) : 0;
+            if (t == null) sb.Append("No temple stands here.");
+            else
+            {
+                sb.Append(TempleFaithLine(w, t)).Append('\n');
+                sb.Append("Founded year ").Append(World.YearOf(t.FoundedSeason)).Append('\n');
+                sb.Append("Authority ").Append(Pct(t.Authority)).Append('\n');
+                sb.Append("Stores ").Append(N((long)Math.Round(t.Food))).Append(" food");
+                if (need > 0) sb.Append(" (").Append((t.Food / need).ToString("0.00", Inv)).Append(" years of need)");
+                sb.Append('\n');
+                sb.Append("Relief given ").Append(N((long)Math.Round(t.ReliefGiven))).Append(" food in all\n");
+                sb.Append("Tithe this year ").Append(N((long)Math.Round(s.TitheYear))).Append(" food");
+            }
+            if (s.PilgrimGoodsYear > 0 || t != null) sb.Append("\nPilgrims' offerings this year ").Append(N((long)Math.Round(s.PilgrimGoodsYear))).Append(" goods");
+            var holy = new List<string>();
+            foreach (var idea in w.Ideas) if (!idea.Extinct && idea.Temples > 0 && idea.HolySite == s.Id) holy.Add(idea.Name);
+            if (holy.Count > 0) sb.Append("\nHoly site of ").Append(string.Join(", ", holy));
+            settlementTemple.text = sb.ToString();
+
+            if (t != null && t.HighPriest > 0 && t.HighPriest <= w.Characters.Count)
+            {
+                var hp = w.CharacterById(t.HighPriest);
+                SetHighPriest(t.HighPriest, "High priest: " + Names.Character(w, t.HighPriest) + ", " + hp.AgeYears + (hp.Alive ? "" : " (" + hp.Status.ToString().ToLowerInvariant() + ")"));
+            }
+            else SetHighPriest(-1, "");
+
+            var rivals = new StringBuilder();
+            foreach (var (other, k) in Rivals(w, s))
+            {
+                templeRivalIds.Add(other.Id);
+                var ot = MapView.StandingTemple(w, other);
+                rivals.Append("\n  ").Append(Names.Settlement(w, other.Id)).Append(" (").Append(w.IdeaById(ot.Faith).Name).Append("), strength ").Append(F2(k));
+            }
+            settlementRivals.text = t == null ? "" : templeRivalIds.Count == 0 ? "No rivals among its neighbours."
+                : "Rivals (rivalry " + F2(s.Rivalry) + " this year):" + rivals;
+        }
+
+        /// <summary>"Temple of Velarism (a religion of 12 temples)".</summary>
+        public static string TempleFaithLine(World w, Temple t)
+        {
+            var faith = w.IdeaById(t.Faith);
+            return "Temple of " + faith.Name + " (a religion of " + faith.Temples + (faith.Temples == 1 ? " temple)" : " temples)");
+        }
+
+        /// <summary>Linked settlements whose standing temple serves another faith, with the rivalry's strength.</summary>
+        public static List<(Settlement s, double k)> Rivals(World w, Settlement s)
+        {
+            var list = new List<(Settlement, double)>();
+            foreach (var e in w.Edges)
+            {
+                Settlement other = null;
+                if (Links.At(w, e.A) == s) other = Links.At(w, e.B);
+                else if (Links.At(w, e.B) == s) other = Links.At(w, e.A);
+                if (other == null) continue;
+                double k = MapView.RivalryStrength(w, e);
+                if (k >= 0) list.Add((other, k));
+            }
+            list.Sort((a, b) => a.Item2 != b.Item2 ? b.Item2.CompareTo(a.Item2) : a.Item1.Id.CompareTo(b.Item1.Id));
+            return list;
+        }
+
+        void SetHighPriest(int id, string text)
+        {
+            highPriestShown = id;
+            highPriestButton.text = text;
+            highPriestButton.EnableInClassList("hidden", id <= 0);
+        }
+
+        /// <summary>The high priest's button: open their biography.</summary>
+        public void ClickHighPriest() { if (highPriestShown > 0) ShowCharacter(highPriestShown); }
+
+        /// <summary>Scroll the settlement panel so the temple section is in view.</summary>
+        public void ScrollToTemple() { settlementScroll.ScrollTo(settlementRivals); }
+
+        /// <summary>Scroll the History tab down to the selected settlement's charts.</summary>
+        public void ScrollHistoryToSettlement() { historyScroll.ScrollTo(sFaithChart.ReadoutLabel); }
 
         /// <summary>The beliefs and customs held in a settlement, largest share first, with the majority belief.</summary>
         string IdeasHere(World w, Settlement s)
@@ -373,26 +518,55 @@ namespace CivSim.Viewer
             if (k == notablesKey)
             {
                 // Same people: just update standing in the labels.
-                if (s != null) for (int i = 0; i < s.Notables.Count && i < notablesList.childCount; i++) ((Button)notablesList[i]).text = NotableLine(w, s.Notables[i]);
+                for (int i = 0; i < notableButtons.Count; i++) notableButtons[i].text = NotableLine(w, w.CharacterById(notableIds[i]));
                 return;
             }
             notablesKey = k;
             notablesList.Clear();
+            notableButtons.Clear();
+            notableIds.Clear();
+            notableGroups.Clear();
             if (s == null) return;
             if (s.Notables.Count == 0) { notablesList.Add(new Label("(none)")); return; }
-            foreach (var ch in s.Notables)
+            foreach (var role in new[] { CharacterRole.Rebel, CharacterRole.Priest, CharacterRole.Prophet })
             {
-                int id = ch.Id;
-                var b = new Button(() => ShowCharacter(id)) { text = NotableLine(w, ch) };
-                b.AddToClassList("notable-button");
-                b.EnableInClassList("inactive", ch.Status != CharacterStatus.Active);
-                notablesList.Add(b);
+                int n = 0;
+                foreach (var ch in s.Notables) if (ch.Role == role) n++;
+                if (n == 0) continue;
+                var head = new Label(RoleGroup(role) + " (" + n + ")");
+                head.AddToClassList("notable-group");
+                notablesList.Add(head);
+                foreach (var ch in s.Notables)
+                {
+                    if (ch.Role != role) continue;
+                    int id = ch.Id;
+                    var b = new Button(() => ShowCharacter(id)) { text = NotableLine(w, ch) };
+                    b.AddToClassList("notable-button");
+                    b.EnableInClassList("inactive", ch.Status != CharacterStatus.Active);
+                    notablesList.Add(b);
+                    notableButtons.Add(b);
+                    notableIds.Add(id);
+                    notableGroups.Add(role);
+                }
             }
+        }
+
+        public static string RoleGroup(CharacterRole role)
+        {
+            return role == CharacterRole.Priest ? "Priests" : role == CharacterRole.Prophet ? "Prophets" : "Rebels";
         }
 
         static string NotableLine(World w, Character ch)
         {
-            return Names.CharacterIn(w, ch.Id, ch.Settlement) + ", " + ch.AgeYears + (ch.Status == CharacterStatus.Imprisoned ? ", imprisoned" : "")
+            string role = "";
+            if (ch.Role == CharacterRole.Priest)
+            {
+                var s = ch.Settlement > 0 ? w.Settlements[ch.Settlement - 1] : null;
+                var t = s != null ? MapView.StandingTemple(w, s) : null;
+                role = t != null && t.HighPriest == ch.Id ? ", high priest of " + w.IdeaById(t.Faith).Name : ", priest";
+            }
+            else if (ch.Role == CharacterRole.Prophet) role = ", prophet";
+            return Names.CharacterIn(w, ch.Id, ch.Settlement) + ", " + ch.AgeYears + role + (ch.Status == CharacterStatus.Imprisoned ? ", imprisoned" : "")
                 + (ch.FactionGroup >= 0 ? ", faction leader" : "") + (ch.FoundedIdea > 0 ? ", founder of " + w.IdeaById(ch.FoundedIdea).Name : "")
                 + "  (standing " + ch.Standing.ToString("0.00", Inv) + ")";
         }
@@ -452,6 +626,8 @@ namespace CivSim.Viewer
             chronicleTab.EnableInClassList("hidden", t != Tab.Chronicle);
             timelineTab.EnableInClassList("hidden", t != Tab.Timeline);
             faithsTab.EnableInClassList("hidden", t != Tab.Faiths);
+            historyTab.EnableInClassList("hidden", t != Tab.History);
+            historyTabButton.EnableInClassList("selected", t == Tab.History);
             chronicleTabButton.EnableInClassList("selected", t == Tab.Chronicle);
             timelineTabButton.EnableInClassList("selected", t == Tab.Timeline);
             faithsTabButton.EnableInClassList("selected", t == Tab.Faiths);
@@ -462,6 +638,7 @@ namespace CivSim.Viewer
         {
             if (tab == Tab.Timeline) RefreshTimeline(force);
             else if (tab == Tab.Faiths) RefreshFaiths(force);
+            else if (tab == Tab.History) RefreshHistory(force);
         }
 
         /// <summary>The timeline of the world, or of the selected settlement when the filter is on. Rebuilt once a year.</summary>
@@ -524,25 +701,45 @@ namespace CivSim.Viewer
             faithsScroll.Clear();
             faithRows.Clear();
             faithIds.Clear();
+            faithTextLabels.Clear();
+            faithIsReligion.Clear();
             var live = new List<Idea>();
-            int extinct = 0;
-            foreach (var i in w.Ideas) if (i.Extinct) extinct++; else live.Add(i);
-            live.Sort((a, b) => a.Holders != b.Holders ? b.Holders.CompareTo(a.Holders) : a.Id.CompareTo(b.Id));
+            int extinct = 0, religions = 0;
+            foreach (var i in w.Ideas) if (i.Extinct) extinct++; else { live.Add(i); if (IsReligion(i)) religions++; }
+            // Religions first, then the other ideas; most held first within each.
+            live.Sort((a, b) => IsReligion(a) != IsReligion(b) ? (IsReligion(a) ? -1 : 1)
+                : a.Holders != b.Holders ? b.Holders.CompareTo(a.Holders) : a.Id.CompareTo(b.Id));
             faithsHeader.text = w.Ideas.Count == 0 ? "No ideas yet. They begin with discontent and take a century or more to appear."
-                : live.Count + " ideas held, " + extinct + " died out. Most held first; click one to see how it began.";
+                : live.Count + " ideas held (" + religions + " religions with temples), " + extinct + " died out. Religions first, then the other "
+                  + "beliefs and customs, most held first; click one to see how it began.";
+            bool? group = null;
             for (int k = 0; k < live.Count && k < FaithsShown; k++)
             {
                 var idea = live[k];
+                bool religion = IsReligion(idea);
+                if (group != religion)
+                {
+                    group = religion;
+                    var head = new Label(religion ? "Religions (" + religions + ")" : "Beliefs and customs without temples");
+                    head.AddToClassList("faith-group");
+                    faithsScroll.Add(head);
+                }
                 faithIds.Add(idea.Id);
+                faithIsReligion.Add(religion);
                 var row = new VisualElement();
                 row.AddToClassList("faith-row");
                 var swatch = new VisualElement();
                 swatch.AddToClassList("faith-swatch");
                 swatch.style.backgroundColor = idea.IsBelief ? MapView.FaithColor(idea.Id) : new Color(0, 0, 0, 0);
                 row.Add(swatch);
+                var tag = new Label(religion ? "RELIGION" : idea.IsBelief ? "belief" : "custom");
+                tag.AddToClassList("faith-tag");
+                tag.EnableInClassList("belief", !religion);
+                row.Add(tag);
                 var text = new Label(FaithLine(w, idea));
                 text.AddToClassList("faith-row-text");
                 row.Add(text);
+                faithTextLabels.Add(text);
                 ulong ev = idea.FoundedEvent;
                 Action open = () => { if (ev != 0) ShowWhy(ev); };
                 row.userData = open;
@@ -568,9 +765,100 @@ namespace CivSim.Viewer
             else if (idea.Parents.Count == 2) origin = "a blend of " + w.IdeaById(idea.Parents[0]).Name + " and " + w.IdeaById(idea.Parents[1]).Name;
             else if (idea.Parents.Count == 1) origin = "a variant of " + w.IdeaById(idea.Parents[0]).Name;
             else origin = "of unknown origin";
-            return idea.Name + " (" + (idea.IsBelief ? "belief" : "custom") + ", year " + World.YearOf(idea.FoundedSeason) + ")\n"
+            string religion = "";
+            if (IsReligion(idea))
+                religion = "\nReligion: " + idea.Temples + (idea.Temples == 1 ? " temple" : " temples")
+                    + (idea.HolySite > 0 ? ", holy site " + Names.Settlement(w, idea.HolySite) : ", no holy site");
+            return idea.Name + " (" + (IsReligion(idea) ? "religion" : idea.IsBelief ? "belief" : "custom") + ", year " + World.YearOf(idea.FoundedSeason) + ")\n"
                 + N(idea.Holders) + " holders; held by 10%+ in " + held + " settlements" + (idea.IsBelief ? ", majority in " + majority : "")
-                + " (peak " + idea.PeakSettlements + "); " + origin + " in " + Names.Settlement(w, idea.OriginSettlement);
+                + " (peak " + idea.PeakSettlements + "); " + origin + " in " + Names.Settlement(w, idea.OriginSettlement) + religion;
+        }
+
+        /// <summary>A religion is a live idea with temples (M7).</summary>
+        public static bool IsReligion(Idea idea) { return !idea.Extinct && idea.Temples > 0; }
+
+        // ---------- history ----------
+
+        static readonly Color PopColor = new Color(0.55f, 0.8f, 0.95f);
+        static readonly Color SettlementsColor = new Color(0.42f, 0.78f, 0.45f);
+        static readonly Color TemplesColor = new Color(1f, 0.84f, 0.3f);
+        static readonly Color FoodColor = new Color(0.85f, 0.7f, 0.4f);
+
+        void BuildHistoryCharts()
+        {
+            worldPopChart = AddChart("World population", historyScroll);
+            settlementsChart = AddChart("Settlements and standing temples", historyScroll);
+            eventsChart = AddChart("Famines, riots and raids begun per year", historyScroll);
+            ideasChart = AddChart("Holders of the five most held ideas", historyScroll);
+            historySettlementHeader = new Label("");
+            historySettlementHeader.AddToClassList("history-section");
+            historyScroll.Add(historySettlementHeader);
+            historySettlementBox = new VisualElement();
+            historyScroll.Add(historySettlementBox);
+            sPopChart = AddChart("Population", historySettlementBox);
+            sFoodChart = AddChart("Food stores (years of need)", historySettlementBox);
+            sFaithChart = AddChart("Majority belief", historySettlementBox);
+            sFaithChart.AddToClassList("strip");
+        }
+
+        LineChart AddChart(string title, VisualElement parent)
+        {
+            var c = new LineChart(title);
+            parent.Add(c);
+            parent.Add(c.Legend);
+            parent.Add(c.ReadoutLabel);
+            historyCharts.Add(c);
+            return c;
+        }
+
+        static LineChart.Line L(string name, Color c, Func<int, float> v) { return new LineChart.Line { Name = name, Color = c, Value = v }; }
+
+        /// <summary>Redraw the History tab's charts when the recorder has new samples or the selection changed.</summary>
+        void RefreshHistory(bool force)
+        {
+            var w = app.World;
+            var h = app.History;
+            string key = (w != null ? w.GetHashCode() : 0) + ":" + h.Version + ":" + app.SelectedSettlement;
+            if (!force && key == historyKey) return;
+            historyKey = key;
+            int n = h.Count;
+            Func<int, int> year = i => h.Years[i];
+            historyHeader.text = n == 0 ? "The viewer records a sample each simulated year; run the world to see its history."
+                : "Recorded by the viewer since year " + h.StartYear + ": " + n + " samples, " + (h.Stride == 1 ? "one per year" : "now one per " + h.Stride + " years")
+                  + ". Point at a chart to read it.";
+            worldPopChart.SetLines(n, year, new[] { L("people", PopColor, i => h.Population[i]) });
+            settlementsChart.SetLines(n, year, new[] { L("settlements", SettlementsColor, i => h.Settlements[i]), L("temples", TemplesColor, i => h.Temples[i]) });
+            eventsChart.SetLines(n, year, new[]
+            {
+                L("famines", MapView.FamineColor, i => h.PerYear(h.Famines, i)),
+                L("riots", MapView.RiotColor, i => h.PerYear(h.Riots, i)),
+                L("raids", new Color(0.7f, 0.55f, 0.95f), i => h.PerYear(h.Raids, i)),
+            });
+            var ideaLines = new List<LineChart.Line>();
+            if (w != null)
+                foreach (int id in h.TopTrackedIdeas(HistoryIdeas))
+                {
+                    var series = h.IdeaHolders[id];
+                    ideaLines.Add(L(w.IdeaById(id).Name, MapView.FaithColor(id), i => series[i]));
+                }
+            ideasChart.SetLines(n, year, ideaLines);
+
+            var s = app.SelectedSettlementObject;
+            bool show = s != null && h.SettlementPopulation.ContainsKey(s.Id);
+            historySettlementBox.EnableInClassList("hidden", !show);
+            historySettlementHeader.text = s == null ? "Select a settlement to see its own history."
+                : !show ? Names.Settlement(w, s.Id) + ": no samples yet." : Names.Settlement(w, s.Id) + " over time";
+            if (show)
+            {
+                var pop = h.SettlementPopulation[s.Id];
+                var food = h.SettlementFood[s.Id];
+                var faith = h.SettlementFaith[s.Id];
+                sPopChart.SetLines(n, year, new[] { L("people", PopColor, i => pop[i]) });
+                sFoodChart.SetLines(n, year, new[] { L("stores", FoodColor, i => food[i]) }, " years");
+                sFaithChart.SetStrip(n, year,
+                    i => float.IsNaN(faith[i]) ? new Color(0, 0, 0, 0) : MapView.FaithColor((int)faith[i]),
+                    i => float.IsNaN(faith[i]) ? "not yet founded" : faith[i] > 0 ? w.IdeaById((int)faith[i]).Name : "no majority belief");
+            }
         }
 
         // ---------- why ----------
@@ -691,17 +979,76 @@ namespace CivSim.Viewer
             legendLabel.text = faith ? FaithLegend : StateLegend;
             faithLegend.EnableInClassList("hidden", !faith);
             faithLegend.Clear();
+            legendReligions.Clear();
+            legendBeliefs.Clear();
             if (!faith || w == null) return;
+            var markers = LegendRow(null);
+            AddMarker(markers, "temple", "temple (its faith's colour)");
+            AddMarker(markers, "holy", "holy site (star)");
+            AddMarker(markers, "rivalry", "rivalry (thicker = stronger)");
+
             var count = new Dictionary<int, int>();
             foreach (var s in w.Settlements)
                 if (s.Alive && s.MajorityBelief > 0) { count.TryGetValue(s.MajorityBelief, out int n); count[s.MajorityBelief] = n + 1; }
-            var ids = new List<int>(count.Keys);
-            ids.Sort((a, b) => count[a] != count[b] ? count[b].CompareTo(count[a]) : a.CompareTo(b));
-            for (int k = 0; k < ids.Count && k < 8; k++) AddLegendItem(MapView.FaithColor(ids[k]), w.IdeaById(ids[k]).Name + " (" + count[ids[k]] + ")");
-            if (ids.Count == 0) AddLegendItem(MapView.NoFaithColor, "no belief holds a majority anywhere yet");
+            // Religions: every live belief with temples, by temples; plain beliefs: those holding a majority somewhere.
+            var religions = new List<Idea>();
+            foreach (var idea in w.Ideas) if (IsReligion(idea)) religions.Add(idea);
+            religions.Sort((a, b) => a.Temples != b.Temples ? b.Temples.CompareTo(a.Temples) : a.Id.CompareTo(b.Id));
+            var plain = new List<int>();
+            foreach (var id in count.Keys) if (!IsReligion(w.IdeaById(id))) plain.Add(id);
+            plain.Sort((a, b) => count[a] != count[b] ? count[b].CompareTo(count[a]) : a.CompareTo(b));
+            if (religions.Count > 0)
+            {
+                var row = LegendRow("Religions:");
+                for (int k = 0; k < religions.Count && k < 8; k++)
+                {
+                    var r = religions[k];
+                    count.TryGetValue(r.Id, out int maj);
+                    legendReligions.Add(r.Id);
+                    AddLegendItem(MapView.FaithColor(r.Id), r.Name + " (" + r.Temples + (r.Temples == 1 ? " temple" : " temples") + ", majority in " + maj + ")", row);
+                }
+            }
+            if (plain.Count > 0)
+            {
+                var row = LegendRow("Plain beliefs:");
+                for (int k = 0; k < plain.Count && k < 6; k++)
+                {
+                    legendBeliefs.Add(plain[k]);
+                    AddLegendItem(MapView.FaithColor(plain[k]), w.IdeaById(plain[k]).Name + " (majority in " + count[plain[k]] + ")", row);
+                }
+            }
+            if (count.Count == 0) AddLegendItem(MapView.NoFaithColor, "no belief holds a majority anywhere yet", LegendRow(null));
         }
 
-        void AddLegendItem(Color c, string text)
+        VisualElement LegendRow(string title)
+        {
+            var row = new VisualElement { pickingMode = PickingMode.Ignore };
+            row.AddToClassList("faith-legend-row");
+            if (title != null)
+            {
+                var l = new Label(title) { pickingMode = PickingMode.Ignore };
+                l.AddToClassList("faith-legend-group");
+                row.Add(l);
+            }
+            faithLegend.Add(row);
+            return row;
+        }
+
+        static void AddMarker(VisualElement row, string kind, string text)
+        {
+            var item = new VisualElement { pickingMode = PickingMode.Ignore };
+            item.AddToClassList("faith-legend-item");
+            var mark = new VisualElement { pickingMode = PickingMode.Ignore };
+            mark.AddToClassList("legend-mark");
+            mark.AddToClassList(kind);
+            var l = new Label(text) { pickingMode = PickingMode.Ignore };
+            l.AddToClassList("legend-label");
+            item.Add(mark);
+            item.Add(l);
+            row.Add(item);
+        }
+
+        void AddLegendItem(Color c, string text, VisualElement parent)
         {
             var item = new VisualElement();
             item.AddToClassList("faith-legend-item");
@@ -714,7 +1061,7 @@ namespace CivSim.Viewer
             l.AddToClassList("legend-label");
             item.Add(sw);
             item.Add(l);
-            faithLegend.Add(item);
+            parent.Add(item);
         }
 
         /// <summary>Name the largest settlements (and the selected one) beside their discs.</summary>
@@ -774,6 +1121,7 @@ namespace CivSim.Viewer
             var s = w.Settlements[settlementId - 1];
             return Names.Settlement(w, s.Id) + ": " + N(s.Population) + " people"
                 + (s.MajorityBelief > 0 ? ", most hold " + w.IdeaById(s.MajorityBelief).Name : "")
+                + (MapView.StandingTemple(w, s) != null ? ", temple of " + w.IdeaById(MapView.StandingTemple(w, s).Faith).Name : "")
                 + (s.OpenFamine != null ? ", in famine" : "");
         }
 

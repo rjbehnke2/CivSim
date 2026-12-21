@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using CivSim.Core.Simulation;
 using UnityEngine;
 
@@ -8,6 +9,10 @@ namespace CivSim.Viewer
     /// The 2D map: one disc per site (child of "Sites", in site order) and one thin quad per link (child of "Edges", in
     /// w.Edges order), seen by an orthographic camera. Settled sites are sized by population and coloured by state;
     /// empty sites are small and dim. Map units are the simulation's (the square of side about sqrt(site count)).
+    /// Religion (M7) has three more layers, one object per site or link, shown only where they apply: a temple marker
+    /// (a diamond in its faith's colour, "Temples"), a holy-site marker (a gold star, "HolySites") and a red rivalry
+    /// line over a link whose two settlements have temples of different faiths, thicker with the rivalry's strength
+    /// ("Rivalries").
     /// </summary>
     public sealed class MapView : MonoBehaviour
     {
@@ -24,6 +29,9 @@ namespace CivSim.Viewer
         public static readonly Color SelectionColor = Color.white;
         /// <summary>Faith mode: a settlement where no belief holds a majority.</summary>
         public static readonly Color NoFaithColor = new Color(0.62f, 0.63f, 0.66f);
+        public static readonly Color HolySiteColor = new Color(1f, 0.84f, 0.3f);
+        public static readonly Color RivalryColor = new Color(0.95f, 0.22f, 0.2f, 0.85f);
+        static readonly Color MarkerOutline = new Color(0.06f, 0.07f, 0.09f, 0.95f);
 
         public enum MapMode { State, Faith }
         /// <summary>What the disc colours show: settlement state (default) or majority belief.</summary>
@@ -33,21 +41,41 @@ namespace CivSim.Viewer
         public const int RecentRiotSeasons = 4;
         const float EmptyDiameter = 0.1f, MinDiameter = 0.12f, MaxDiameter = 0.6f, EdgeWidth = 0.025f;
 
-        Transform sitesRoot, edgesRoot;
+        /// <summary>Rivalry line width in map units: at least the minimum, plus the scale times the strength.</summary>
+        public const float RivalryMinWidth = 0.035f, RivalryWidthScale = 0.12f;
+
+        Transform sitesRoot, edgesRoot, templesRoot, holyRoot, rivalryRoot;
         SpriteRenderer[] discs = Array.Empty<SpriteRenderer>();
+        SpriteRenderer[] templeMarks = Array.Empty<SpriteRenderer>();
+        Transform[] templeOutlines = Array.Empty<Transform>();
+        SpriteRenderer[] holyMarks = Array.Empty<SpriteRenderer>();
+        SpriteRenderer[] rivalryLines = Array.Empty<SpriteRenderer>();
         Transform selection;
         float side = 1f;
-        static Sprite discSprite, squareSprite, ringSprite;
+        static Sprite discSprite, squareSprite, ringSprite, starSprite;
 
         public int SiteObjectCount { get { return sitesRoot != null ? sitesRoot.childCount : 0; } }
         public int EdgeObjectCount { get { return edgesRoot != null ? edgesRoot.childCount : 0; } }
         public Transform SitesRoot { get { return sitesRoot; } }
         public Transform EdgesRoot { get { return edgesRoot; } }
+        public Transform TemplesRoot { get { return templesRoot; } }
+        public Transform HolySitesRoot { get { return holyRoot; } }
+        public Transform RivalriesRoot { get { return rivalryRoot; } }
+
+        /// <summary>Site indices (0-based) with a visible temple marker, and its colour.</summary>
+        public bool TempleMarkerShown(int site) { return site >= 0 && site < templeOutlines.Length && templeOutlines[site].gameObject.activeSelf; }
+        public Color TempleMarkerColor(int site) { return templeMarks[site].color; }
+        public float TempleMarkerSize(int site) { return templeOutlines[site].localScale.x; }
+        public bool HolySiteMarkerShown(int site) { return site >= 0 && site < holyMarks.Length && holyMarks[site].gameObject.activeSelf; }
+        /// <summary>Edge indices (w.Edges order) with a visible rivalry line, and its width in map units.</summary>
+        public bool RivalryLineShown(int edge) { return edge >= 0 && edge < rivalryLines.Length && rivalryLines[edge].gameObject.activeSelf; }
+        public float RivalryLineWidth(int edge) { return rivalryLines[edge].transform.localScale.y; }
 
         /// <summary>Throw away the old map and build one for this world.</summary>
         public void Build(World w)
         {
             DestroyChild(sitesRoot); DestroyChild(edgesRoot); DestroyChild(selection);
+            DestroyChild(templesRoot); DestroyChild(holyRoot); DestroyChild(rivalryRoot);
             EnsureSprites();
 
             side = 1f;
@@ -67,17 +95,55 @@ namespace CivSim.Viewer
                 t.localScale = new Vector3(d.magnitude, EdgeWidth, 1);
             }
 
+            rivalryRoot = NewChild("Rivalries", transform).transform;
+            rivalryLines = new SpriteRenderer[w.Edges.Count];
+            for (int i = 0; i < w.Edges.Count; i++)
+            {
+                var e = w.Edges[i];
+                var edge = edgesRoot.GetChild(i);
+                var sr = NewSprite("Rivalry " + e.A + "-" + e.B, rivalryRoot, squareSprite, 1);
+                sr.color = RivalryColor;
+                sr.transform.localPosition = edge.localPosition;
+                sr.transform.localRotation = edge.localRotation;
+                sr.transform.localScale = new Vector3(edge.localScale.x, RivalryMinWidth, 1);
+                sr.gameObject.SetActive(false);
+                rivalryLines[i] = sr;
+            }
+
             sitesRoot = NewChild("Sites", transform).transform;
             discs = new SpriteRenderer[w.Sites.Count];
             for (int i = 0; i < w.Sites.Count; i++)
             {
                 var s = w.Sites[i];
-                var sr = NewSprite("Site " + s.Id, sitesRoot, discSprite, 1);
+                var sr = NewSprite("Site " + s.Id, sitesRoot, discSprite, 2);
                 sr.transform.localPosition = new Vector2((float)s.X, (float)s.Y);
                 discs[i] = sr;
             }
 
-            var sel = NewSprite("Selection", transform, ringSprite, 2);
+            templesRoot = NewChild("Temples", transform).transform;
+            holyRoot = NewChild("HolySites", transform).transform;
+            templeMarks = new SpriteRenderer[w.Sites.Count];
+            templeOutlines = new Transform[w.Sites.Count];
+            holyMarks = new SpriteRenderer[w.Sites.Count];
+            for (int i = 0; i < w.Sites.Count; i++)
+            {
+                var s = w.Sites[i];
+                // A diamond (a square turned 45 degrees) over a slightly larger dark one, so light faiths stay visible.
+                var outline = NewSprite("Temple " + s.Id, templesRoot, squareSprite, 4);
+                outline.color = MarkerOutline;
+                outline.transform.localRotation = Quaternion.Euler(0, 0, 45);
+                var mark = NewSprite("Mark", outline.transform, squareSprite, 5);
+                mark.transform.localScale = new Vector3(0.68f, 0.68f, 1);
+                outline.gameObject.SetActive(false);
+                templeOutlines[i] = outline.transform;
+                templeMarks[i] = mark;
+                var holy = NewSprite("Holy site " + s.Id, holyRoot, starSprite, 6);
+                holy.color = HolySiteColor;
+                holy.gameObject.SetActive(false);
+                holyMarks[i] = holy;
+            }
+
+            var sel = NewSprite("Selection", transform, ringSprite, 3);
             sel.color = SelectionColor;
             selection = sel.transform;
             selection.gameObject.SetActive(false);
@@ -104,6 +170,7 @@ namespace CivSim.Viewer
                 discs[i].transform.localScale = new Vector3(d, d, 1);
                 discs[i].color = c;
             }
+            RefreshReligion(w);
 
             var sel = selectedSettlement > 0 && selectedSettlement <= w.Settlements.Count ? w.Settlements[selectedSettlement - 1] : null;
             selection.gameObject.SetActive(sel != null);
@@ -114,6 +181,78 @@ namespace CivSim.Viewer
                 float r = Mathf.Max(disc.localScale.x, MinDiameter) + 0.12f;
                 selection.localScale = new Vector3(r, r, 1);
             }
+        }
+
+        /// <summary>Temple and holy-site markers beside each disc, and rivalry lines over links.</summary>
+        void RefreshReligion(World w)
+        {
+            if (templeMarks.Length != w.Sites.Count || rivalryLines.Length != w.Edges.Count) return;
+            bool faith = Mode == MapMode.Faith;
+            var holy = HolySites(w);
+            for (int i = 0; i < discs.Length; i++)
+            {
+                var s = SettlementAt(w, w.Sites[i]);
+                var t = s != null ? StandingTemple(w, s) : null;
+                var outline = templeOutlines[i];
+                float r = discs[i].transform.localScale.x * 0.5f;
+                Vector2 c = discs[i].transform.localPosition;
+                outline.gameObject.SetActive(t != null);
+                if (t != null)
+                {
+                    // In faith mode temples are larger and sit on the disc's rim, so they read at a glance.
+                    float size = faith ? 0.15f : 0.1f;
+                    templeMarks[i].color = FaithColor(t.Faith);
+                    outline.localScale = new Vector3(size, size, 1);
+                    outline.localPosition = c + new Vector2(r * 0.75f, r * 0.75f);
+                }
+                bool isHoly = s != null && holy.Contains(s.Id);
+                holyMarks[i].gameObject.SetActive(isHoly);
+                if (isHoly)
+                {
+                    float size = faith ? 0.24f : 0.18f;
+                    holyMarks[i].transform.localScale = new Vector3(size, size, 1);
+                    holyMarks[i].transform.localPosition = c + new Vector2(-r * 0.75f, r * 0.75f);
+                }
+            }
+            for (int i = 0; i < rivalryLines.Length; i++)
+            {
+                double k = RivalryStrength(w, w.Edges[i]);
+                var line = rivalryLines[i];
+                line.gameObject.SetActive(k >= 0);
+                if (k >= 0) line.transform.localScale = new Vector3(line.transform.localScale.x, RivalryWidth(k), 1);
+            }
+        }
+
+        /// <summary>The width a rivalry of strength k (0..1) is drawn at.</summary>
+        public static float RivalryWidth(double k) { return RivalryMinWidth + RivalryWidthScale * Mathf.Clamp01((float)k); }
+
+        /// <summary>A settlement's standing temple, or null.</summary>
+        public static Temple StandingTemple(World w, Settlement s)
+        {
+            var t = ReligionSystem.TempleOf(w, s);
+            return t != null && !t.Closed ? t : null;
+        }
+
+        /// <summary>Live settlements that are a religion's holy site (an idea with temples names them).</summary>
+        public static HashSet<int> HolySites(World w)
+        {
+            var set = new HashSet<int>();
+            foreach (var idea in w.Ideas)
+                if (!idea.Extinct && idea.Temples > 0 && idea.HolySite > 0 && w.Settlements[idea.HolySite - 1].Alive) set.Add(idea.HolySite);
+            return set;
+        }
+
+        /// <summary>
+        /// The rivalry over a link: -1 when its two ends aren't live settlements with standing temples of different
+        /// faiths; otherwise the strength ReligionSystem gives it (access over the link times the weaker authority).
+        /// </summary>
+        public static double RivalryStrength(World w, Edge e)
+        {
+            var a = Links.At(w, e.A); var b = Links.At(w, e.B);
+            if (a == null || b == null || !a.Alive || !b.Alive) return -1;
+            var ta = StandingTemple(w, a); var tb = StandingTemple(w, b);
+            if (ta == null || tb == null || ta.Faith == tb.Faith) return -1;
+            return Map.Access(e.Distance, w.Params) * Math.Min(ta.Authority, tb.Authority);
         }
 
         /// <summary>The live settlement on a site, or null.</summary>
@@ -232,6 +371,7 @@ namespace CivSim.Viewer
         {
             if (discSprite == null) discSprite = MakeCircle("CivSim disc", 64, 0f);
             if (ringSprite == null) ringSprite = MakeCircle("CivSim ring", 64, 0.78f);
+            if (starSprite == null) starSprite = MakeStar("CivSim star", 64);
             if (squareSprite == null)
             {
                 var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false) { name = "CivSim square", filterMode = FilterMode.Bilinear };
@@ -240,6 +380,53 @@ namespace CivSim.Viewer
                 tex.SetPixels32(px); tex.Apply();
                 squareSprite = Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
             }
+        }
+
+        /// <summary>A white five-pointed star one map unit across, with a dark rim, anti-aliased.</summary>
+        static Sprite MakeStar(string name, int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = name, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[size * size];
+            float c = (size - 1) * 0.5f, outer = size * 0.5f - 1f, inner = outer * 0.45f;
+            // The star's edge in polar form: straight lines between the outer and inner vertices.
+            var verts = new Vector2[10];
+            for (int k = 0; k < 10; k++)
+            {
+                float a = Mathf.PI / 2 + k * Mathf.PI / 5, r = k % 2 == 0 ? outer : inner;
+                verts[k] = new Vector2(Mathf.Cos(a) * r, Mathf.Sin(a) * r);
+            }
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    var p = new Vector2(x - c, y - c);
+                    // Signed distance: positive inside, using the distance to the nearest edge.
+                    float d = float.MaxValue;
+                    for (int k = 0; k < 10; k++) d = Mathf.Min(d, SegmentDistance(p, verts[k], verts[(k + 1) % 10]));
+                    bool inside = Inside(p, verts);
+                    float sd = inside ? d : -d;
+                    float a = Mathf.Clamp01(sd + 0.5f);
+                    float rim = Mathf.Clamp01(sd - 3.5f + 0.5f); // 1 well inside, 0 on the rim
+                    byte v = (byte)(40 + 215 * rim);
+                    px[y * size + x] = new Color32(v, v, v, (byte)(a * 255));
+                }
+            tex.SetPixels32(px); tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+        }
+
+        static float SegmentDistance(Vector2 p, Vector2 a, Vector2 b)
+        {
+            var ab = b - a;
+            float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+            return Vector2.Distance(p, a + t * ab);
+        }
+
+        static bool Inside(Vector2 p, Vector2[] poly)
+        {
+            bool inside = false;
+            for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+                if ((poly[i].y > p.y) != (poly[j].y > p.y) && p.x < (poly[j].x - poly[i].x) * (p.y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x)
+                    inside = !inside;
+            return inside;
         }
 
         /// <summary>A white circle (or ring, when inner > 0) one map unit across, anti-aliased at the edge.</summary>

@@ -226,6 +226,9 @@ public static class Program
             Console.WriteLine("Religion: " + w.Ideas.Count(i => i.Temples > 0) + " religions with " + temples.Count + " temples (" + w.Temples.Count(t => t.Closed) + " closed); "
                 + w.Characters.Count(c => c.Role == CivSim.Core.Characters.CharacterRole.Priest) + " high priests, " + w.Characters.Count(c => c.Role == CivSim.Core.Characters.CharacterRole.Prophet) + " prophets; "
                 + Ev(WorldEventType.Rivalry) + " rivalries; relief given " + w.Temples.Sum(t => t.ReliefGiven).ToString("N0") + " food");
+            Console.WriteLine("Technology: " + w.TechInventions.Sum() + " inventions, " + w.TechLosses.Sum() + " losses; known per settlement " + alive.Average(s => CivSim.Core.Simulation.TechSystem.KnownCount(s)).ToString("F1")
+                + " of " + CivSim.Core.Simulation.Techs.Count + "; soil quality median " + alive.Select(s => s.SoilQuality).OrderBy(x => x).ElementAt(alive.Count / 2).ToString("F2"));
+            Console.WriteLine("  " + string.Join(", ", CivSim.Core.Simulation.Techs.All.Select(d => d.Name + " " + ((double)alive.Count(s => CivSim.Core.Simulation.TechSystem.Knows(s, d.Id)) / alive.Count).ToString("P0"))));
             foreach (var i in live.OrderByDescending(i => i.Holders).Take(5))
                 Console.WriteLine("  " + i.Name + (i.IsBelief ? " (belief" : " (custom") + (i.FounderId >= 0 ? ", founded by character " + i.FounderId : i.Parents.Count == 2 ? ", a blend" : ", a variant")
                     + ", year " + (i.FoundedSeason / 4) + "): " + ((double)i.Holders / pop).ToString("P0") + " of people, peak " + i.PeakSettlements + " settlements");

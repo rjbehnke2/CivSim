@@ -41,7 +41,7 @@ namespace CivSim.Core.Simulation
         /// <summary>Preventive check (late marriage when land is scarce): fertility x clamp((r - Low) / (High - Low),
         /// Min, 1), where r is the smoothed ratio of harvest to annual need. Keeps population below the land's limit
         /// with a buffer, so not every bad harvest is a famine.</summary>
-        public double PreventiveLow = 0.97, PreventiveHigh = 1.42, PreventiveMin = 0.2;
+        public double PreventiveLow = 0.96, PreventiveHigh = 1.41, PreventiveMin = 0.2;
         /// <summary>Weight of the newest harvest in the smoothed ratio.</summary>
         public double ProsperitySmoothing = 0.3;
 
@@ -342,6 +342,28 @@ namespace CivSim.Core.Simulation
         /// CrisisOrthodoxy deepen (holders drop them CrisisDeepen times as often) and the rest are tested (1 + CrisisDoubt
         /// times as often); people are (1 + CrisisOpenness) times as receptive, unless the majority faith is orthodox.</summary>
         public double CrisisYears = 3, CrisisOrthodoxy = 0.3, CrisisDeepen = 0.5, CrisisDoubt = 1.0, CrisisOpenness = 0.5;
+
+        // ---- Technology (M8) ----
+        /// <summary>Invention, per settlement, technology and year (prerequisites known): TechBase x TechTierFactor^(tier-1)
+        /// x general x need x resource. General = exp(TechCuriosity x adult curiosity) x (1 + TechScholarship x mean
+        /// scholarship skill) x (population / PopulationPerSettlement)^TechScale x (1 + TechContact x trade intensity) x
+        /// knowledge techs. Need = TechNeedFloor + TechNeedWeight x the memory of the matching hardship (severity summed,
+        /// x TechNeedMemory a year). Resource = (fertility or materials)^TechResourcePower.</summary>
+        public double TechBase = 0.0002, TechTierFactor = 0.4, TechCuriosity = 0.5, TechScholarship = 0.2, TechScale = 0.5, TechContact = 1.0;
+        public double TechNeedFloor = 0.5, TechNeedWeight = 1.5, TechNeedMemory = 0.8, TechResourcePower = 1.0;
+        /// <summary>Spread: each teachable technology passes along a link with probability TechSpread x access x (1 +
+        /// TechTradeWeight x trade intensity) a year (at most one per link and direction).</summary>
+        public double TechSpread = 0.05, TechTradeWeight = 1.0;
+        /// <summary>Loss: a settlement below TechKeepPopulation[tier - 1] x PopulationPerSettlement people (craft techs:
+        /// also below TechKeepArtisans of its people in crafts) for TechLossYears forgets the technology, unless a known
+        /// technology depends on it.</summary>
+        public double[] TechKeepPopulation = { 0.1, 0.3, 0.5 };
+        public double TechKeepArtisans = 0.03;
+        public int TechLossYears = 20;
+        /// <summary>Soil: when the share of the land's potential used (intensity) exceeds SoilSustainable, quality falls by
+        /// SoilDegrade x the excess x technique a year (relative); below it, it recovers by SoilRecovery x the slack toward
+        /// 1. Quality never falls below SoilFloor.</summary>
+        public double SoilSustainable = 0.88, SoilDegrade = 0.1, SoilRecovery = 0.1, SoilFloor = 0.5;
 
         /// <summary>History buffer shared by a settlement's cohorts. Must cover the formative windows of everyone alive.</summary>
         public int HistoryCapacity = 256;

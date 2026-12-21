@@ -15,9 +15,11 @@ namespace CivSim.Viewer
     /// UI Toolkit panels (ViewerUI) in sync. Also the API the editor check drives (NewWorld, StepSeasons, Select).
     ///
     /// Command line (player builds): [-civsimSeed N] starts with that world. -civsimCapture &lt;file.png&gt; [-civsimCaptureSeasons N | -civsimYears N] steps N seasons
-    /// (default 100) or N years, selects the settlement with the most notables and shows the first one's biography, turns
-    /// on the Faith map mode, opens the Faiths tab and the "Why?" panel of the most recent conversion (or the latest event
-    /// with causes), saves a screenshot, then switches to the Timeline tab and saves &lt;file&gt;-timeline.png, and quits.
+    /// (default 100) or N years, selects a settlement with a temple (a holy site with rivals if there is one) and shows
+    /// its high priest's biography, turns on the Faith map mode, opens the Faiths tab, scrolls the settlement panel to its
+    /// temple and saves a screenshot; then saves the Timeline tab as &lt;file&gt;-timeline.png and the History tab (with a
+    /// hover readout on the ideas chart) as &lt;file&gt;-history.png and its selected-settlement charts as
+    /// &lt;file&gt;-history-settlement.png, and quits.
     /// </summary>
     public sealed class ViewerApp : MonoBehaviour
     {
@@ -29,6 +31,8 @@ namespace CivSim.Viewer
         public World World { get; private set; }
         public ulong Seed { get; private set; }
         public readonly SimClock Clock = new SimClock();
+        /// <summary>Per-year series the viewer records while the world runs (the History tab); reset on a new world.</summary>
+        public readonly HistoryRecorder History = new HistoryRecorder();
         public int SelectedSettlement { get; private set; }
         public ViewerUI UI { get; private set; }
         public double LastCreateMs { get; private set; }
@@ -43,6 +47,8 @@ namespace CivSim.Viewer
         {
             get { return World != null && SelectedSettlement > 0 && SelectedSettlement <= World.Settlements.Count ? World.Settlements[SelectedSettlement - 1] : null; }
         }
+
+        void Awake() { Clock.AfterStep = History.AfterStep; }
 
         void Start()
         {
@@ -110,6 +116,8 @@ namespace CivSim.Viewer
             Seed = seed;
             World = w;
             LastCreateMs = ms;
+            Clock.AfterStep = History.AfterStep;
+            History.Reset(w);
             SelectedSettlement = 0;
             Map.Build(World);
             Map.Refresh(World, 0);
@@ -163,33 +171,41 @@ namespace CivSim.Viewer
         {
             while (World == null || Generating) yield return null;
             StepSeasons(seasons);
-            // The settlement with the most notables (ties: most people), so the biography panel has something to show.
+            // A settlement with a temple (a holy site first, then most rivals, most notables, most people), so the
+            // temple panel has something to show; otherwise the one with the most notables.
             Settlement best = null;
+            var holy = MapView.HolySites(World);
+            Func<Settlement, long> score = s => (MapView.StandingTemple(World, s) != null ? 1L << 50 : 0) + (holy.Contains(s.Id) ? 1L << 45 : 0)
+                + ((long)ViewerUI.Rivals(World, s).Count << 40) + ((long)s.Notables.Count << 30) + s.Population;
             foreach (var s in World.Settlements)
-                if (s.Alive && (best == null || s.Notables.Count > best.Notables.Count || (s.Notables.Count == best.Notables.Count && s.Population > best.Population))) best = s;
+                if (s.Alive && (best == null || score(s) > score(best))) best = s;
             Select(best != null ? best.Id : 0);
             var sel = SelectedSettlementObject;
-            if (UI != null && sel != null && sel.Notables.Count > 0) UI.ShowCharacter(sel.Notables[0].Id);
-            ulong why = 0;
+            if (UI != null && sel != null)
+            {
+                var t = MapView.StandingTemple(World, sel);
+                if (t != null && t.HighPriest > 0) UI.ClickHighPriest();
+                else if (sel.Notables.Count > 0) UI.ShowCharacter(sel.Notables[0].Id);
+            }
             if (UI != null)
             {
                 UI.SetMapMode(MapView.MapMode.Faith);
                 UI.SelectTab(ViewerUI.Tab.Faiths);
-                for (int i = World.Chronicle.Count - 1; i >= 0 && why == 0; i--)
-                    if (World.Chronicle[i].Type == WorldEventType.Conversion && World.Chronicle[i].Causes.Count > 0) why = World.Chronicle[i].Id;
-                for (int i = World.Chronicle.Count - 1; i >= 0 && why == 0; i--)
-                    if (World.Chronicle[i].Causes.Count > 0) why = World.Chronicle[i].Id;
-                if (why != 0) UI.ShowWhy(why);
                 UI.RefreshAll();
             }
-            for (int i = 0; i < 30; i++) yield return null;
+            for (int i = 0; i < 20; i++) yield return null;
+            if (UI != null) UI.ScrollToTemple();
+            for (int i = 0; i < 20; i++) yield return null;
             ScreenCapture.CaptureScreenshot(path);
-            int ideas = 0, majorities = 0;
-            foreach (var idea in World.Ideas) if (!idea.Extinct) ideas++;
+            int ideas = 0, majorities = 0, religions = 0, temples = HistoryRecorder.StandingTemples(World), rivalries = 0;
+            foreach (var idea in World.Ideas) { if (!idea.Extinct) ideas++; if (ViewerUI.IsReligion(idea)) religions++; }
             foreach (var s in World.Settlements) if (s.Alive && s.MajorityBelief > 0) majorities++;
+            foreach (var e in World.Edges) if (MapView.RivalryStrength(World, e) >= 0) rivalries++;
             Debug.Log("[CivSim viewer] capture: year " + World.Year + ", selected settlement " + SelectedSettlement + ", map " + Map.SiteObjectCount
-                + " site objects / " + Map.EdgeObjectCount + " edge objects, mode " + Map.Mode + ", " + ideas + " ideas, " + majorities
-                + " settlements with a majority belief, why #" + why + ", screenshot " + path);
+                + " site objects / " + Map.EdgeObjectCount + " edge objects, mode " + Map.Mode + ", " + ideas + " ideas, " + religions + " religions, "
+                + temples + " temples, " + holy.Count + " holy sites, " + rivalries + " rivalry lines, " + majorities
+                + " settlements with a majority belief, screenshot " + path);
+            if (UI != null) Debug.Log("[CivSim viewer] capture: temple panel: " + UI.TempleText.Replace("\n", " | ") + " | " + UI.HighPriestText + " | " + UI.RivalsText.Replace("\n", " | "));
             for (int i = 0; i < 10; i++) yield return null;
             if (UI != null)
             {
@@ -198,6 +214,28 @@ namespace CivSim.Viewer
                 string second = System.IO.Path.ChangeExtension(path, null) + "-timeline.png";
                 ScreenCapture.CaptureScreenshot(second);
                 Debug.Log("[CivSim viewer] capture: timeline tab with " + UI.TimelineRowCount + " entries, screenshot " + second);
+                for (int i = 0; i < 10; i++) yield return null;
+
+                UI.CloseWhy();
+                UI.ShowCharacter(-1);
+                UI.SelectTab(ViewerUI.Tab.History);
+                for (int i = 0; i < 20; i++) yield return null;
+                // A hover readout on the ideas chart, two thirds of the way along.
+                var chart = UI.IdeasChart;
+                chart.SetHover(chart.SampleCount * 2 / 3);
+                for (int i = 0; i < 20; i++) yield return null;
+                string third = System.IO.Path.ChangeExtension(path, null) + "-history.png";
+                ScreenCapture.CaptureScreenshot(third);
+                Debug.Log("[CivSim viewer] capture: history tab, " + History.Count + " samples, ideas readout '" + chart.ReadoutText + "', screenshot " + third);
+                for (int i = 0; i < 10; i++) yield return null;
+
+                UI.ScrollHistoryToSettlement();
+                UI.SettlementPopulationChart.SetHover(UI.SettlementPopulationChart.SampleCount / 2);
+                for (int i = 0; i < 20; i++) yield return null;
+                string fourth = System.IO.Path.ChangeExtension(path, null) + "-history-settlement.png";
+                ScreenCapture.CaptureScreenshot(fourth);
+                Debug.Log("[CivSim viewer] capture: settlement history, population readout '" + UI.SettlementPopulationChart.ReadoutText + "', faith now '"
+                    + UI.SettlementFaithChart.ReadoutText + "', screenshot " + fourth);
                 for (int i = 0; i < 10; i++) yield return null;
             }
             Application.Quit();

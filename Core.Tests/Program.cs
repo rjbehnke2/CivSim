@@ -82,6 +82,8 @@ public static partial class Program
         Run("Ideas: founding and spread over 150 years", Test_LoopIdeas);
         Run("Religion: temples, tithe, relief, order and persecution", Test_Temples);
         Run("Religion: prophets, priests, holy sites and rivalry over 200 years", Test_LoopReligion);
+        Run("Technology: effects, invention drivers, spread, loss and soil", Test_TechMechanics);
+        Run("Technology: invention and diffusion over 200 years", Test_LoopTech);
         StoryTests();
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
@@ -1475,7 +1477,7 @@ public static partial class Program
 
     static World IdeasWorld(ulong seed)
     {
-        var w = SmallWorld(seed, 20, p => { p.IdeaFoundRate = 0.05; });
+        var w = SmallWorld(seed, 20, p => { p.IdeaFoundRate = 0.05; p.ProphetRate = 0; }); // notables' founding only
         Simulator.Run(w, 4 * 150);
         return w;
     }
@@ -1604,5 +1606,120 @@ public static partial class Program
         Check(standing, "every standing temple is its settlement's, and its head is a priest");
         Check(IdeasConsistent(w, out var bad), "idea counts stay consistent (" + bad + ")");
         Check(ReligionWorld(61).StateHash() == w.StateHash(), "same seed, same religions");
+    }
+
+    static void Test_TechMechanics()
+    {
+        var w = SmallWorld(71, 12, p => { p.TechBase = 0; });
+        Settlement a = null, b = null;
+        foreach (var s in w.Settlements) { foreach (var (o, _) in Links.Neighbours(w, s)) { a = s; b = o; break; } if (a != null) break; }
+        foreach (var s in w.Settlements) TechSystem.Ensure(s);
+
+        // Effects: the harvest and goods scale with the cached multipliers.
+        double stores = a.FoodStores, goods = a.Goods;
+        double h0 = Economy.Produce(w, a);
+        a.FoodStores = stores; a.Goods = goods;
+        a.Techs[Techs.Plough] = true; a.Techs[Techs.Granaries] = true; a.Techs[Techs.Palisades] = true;
+        TechSystem.Recompute(a);
+        double h1 = Economy.Produce(w, a);
+        Near(h1 / h0, Techs.All[Techs.Plough].Yield, 1e-9, "the plough raises the harvest by its yield factor");
+        Check(a.TechSpoilage < 1 && a.TechDefense > 0, "granaries cut spoilage and palisades add defense");
+        a.FoodStores = stores; a.Goods = goods;
+
+        // Invention drivers.
+        w.Params.TechBase = 0.001;
+        var c = w.Settlements[w.Settlements.Count - 1];
+        TechSystem.Ensure(c);
+        c.FamineMemory = 0;
+        double calm = TechSystem.InventionRate(w, c, Techs.Irrigation);
+        c.FamineMemory = 2;
+        double hungry = TechSystem.InventionRate(w, c, Techs.Irrigation);
+        Check(hungry > 2 * calm && calm > 0, "famines make farming inventions likelier (" + calm.ToString("E2") + " -> " + hungry.ToString("E2") + ")");
+        double m0 = c.Materials;
+        c.Materials = m0 * 3;
+        double rich = TechSystem.InventionRate(w, c, Techs.Pottery);
+        c.Materials = m0;
+        Check(rich > 2.5 * TechSystem.InventionRate(w, c, Techs.Pottery), "materials make craft inventions likelier");
+        Check(TechSystem.InventionRate(w, c, Techs.Bronze) == 0, "no invention without the prerequisites");
+        Check(TechSystem.InventionRate(w, c, Techs.Bronze) == 0 && TechSystem.InventionRate(w, a, Techs.Plough) == 0, "nor of a known technology");
+        Check(TechSystem.InventionRate(w, c, Techs.Mathematics) == 0, "tier-3 knowledge needs writing first");
+        w.Params.TechBase = 0;
+
+        // Spread along a link.
+        w.Params.TechSpread = 1;
+        b.Techs[Techs.Plough] = false;
+        TechSystem.Step(w);
+        Check(b.Techs[Techs.Plough] || b.Techs[Techs.Granaries] || b.Techs[Techs.Palisades], "a technology passes to a linked settlement");
+        Check(b.TechFrom[Techs.Plough] == a.Id || b.TechFrom[Techs.Granaries] == a.Id || b.TechFrom[Techs.Palisades] == a.Id, "and records where it came from");
+        w.Params.TechSpread = 0;
+
+        // Loss: a settlement too small to keep a technology forgets it.
+        w.Params.TechKeepPopulation = new[] { 100.0, 100.0, 100.0 }; w.Params.TechLossYears = 2;
+        int start = w.Chronicle.Count;
+        a.Techs[Techs.CropRotation] = true; // depends on the plough
+        TechSystem.Step(w);
+        TechSystem.Step(w);
+        Check(!a.Techs[Techs.Granaries] && !a.Techs[Techs.Palisades], "technologies are lost when too few people keep them");
+        Check(a.Techs[Techs.Plough] || !a.Techs[Techs.CropRotation], "a prerequisite is kept while a dependent technology is");
+        bool lost = false;
+        for (int i = start; i < w.Chronicle.Count; i++) if (w.Chronicle[i].Type == WorldEventType.TechLost && w.Chronicle[i].Settlement == a.Id) lost = true;
+        Check(lost, "a loss enters the chronicle");
+
+        // Soil: overworked land loses quality; rested land recovers.
+        var p = w.Params;
+        p.SoilSustainable = 0.01;
+        double q0 = c.SoilQuality;
+        TechSystem.Step(w);
+        Check(c.SoilQuality < q0 && Math.Abs(c.Land - c.LandBase * c.SoilQuality) < 1e-6, "land worked beyond the sustainable level wears out");
+        p.SoilSustainable = 1.0;
+        double q1 = c.SoilQuality;
+        TechSystem.Step(w);
+        Check(c.SoilQuality > q1, "rested land recovers");
+    }
+
+    static World TechWorld(ulong seed)
+    {
+        var w = SmallWorld(seed, 20, p => { p.TechBase = 0.002; });
+        Simulator.Run(w, 4 * 200);
+        return w;
+    }
+
+    static void Test_LoopTech()
+    {
+        var w = TechWorld(81);
+        int invented = 0, needCited = 0, needTechs = 0, known = 0;
+        foreach (var e in w.Chronicle)
+            if (e.Type == WorldEventType.TechInvented)
+            {
+                invented++;
+                var d = Array.Find(Techs.All, x => x.Name == e.Detail);
+                if (d != null && d.Need != TechNeed.None)
+                {
+                    needTechs++;
+                    if (e.Causes.Count == 0) continue;
+                    var ce = w.Chronicle.Find(x => x.Id == e.Causes[0]);
+                    var want = d.Need == TechNeed.Famine ? WorldEventType.Famine : d.Need == TechNeed.Raid ? WorldEventType.Raid : WorldEventType.Plague;
+                    if (ce != null && ce.Type == want) needCited++; else needCited = -1000;
+                }
+            }
+        foreach (var s in w.Settlements) if (s.Alive) known += TechSystem.KnownCount(s);
+        Console.WriteLine("  technology after 200 years: " + invented + " inventions, " + known + " known (settlement x tech), state hash " + w.StateHash().ToString("x16"));
+        Check(invented > 0, "technologies are invented");
+        Check(needCited > 0, "need-driven inventions cite a recent hardship of the right kind (" + needCited + " of " + needTechs + "; the rest had none recent)");
+        bool spread = false;
+        foreach (var s in w.Settlements) if (s.Techs != null) for (int t = 0; t < Techs.Count; t++) if (s.Techs[t] && s.TechFrom[t] != s.Id && s.TechFrom[t] > 0) spread = true;
+        Check(spread, "technologies spread between settlements");
+        bool prereqs = true;
+        foreach (var s in w.Settlements) if (s.Techs != null) foreach (var d in Techs.All) if (s.Techs[d.Id]) foreach (var q in d.Prereqs) if (!s.Techs[q]) prereqs = false;
+        Check(prereqs, "every known technology's prerequisites are known");
+        bool inherit = true;
+        foreach (var e in w.Chronicle)
+            if (e.Type == WorldEventType.Founding)
+            {
+                var child = w.Settlements[e.Settlement - 1];
+                if (child.Techs == null) inherit = false;
+            }
+        Check(inherit, "new settlements carry knowledge from home");
+        Check(TechWorld(81).StateHash() == w.StateHash(), "same seed, same technology");
     }
 }
