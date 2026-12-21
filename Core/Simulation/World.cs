@@ -34,6 +34,8 @@ namespace CivSim.Core.Simulation
         /// <summary>Per technology: inventions and losses so far, and the first invention's event (M8).</summary>
         public readonly int[] TechInventions = new int[Techs.Count], TechLosses = new int[Techs.Count];
         public readonly ulong[] TechFirst = new ulong[Techs.Count];
+        /// <summary>Polities by id (Polities[id - 1]), M9.</summary>
+        public readonly List<Polity> Polities = new List<Polity>();
         /// <summary>Riots this season, for contagion to neighbours (cleared by Links.Step).</summary>
         public readonly List<WorldEvent> RiotsThisSeason = new List<WorldEvent>();
 
@@ -200,6 +202,11 @@ namespace CivSim.Core.Simulation
             {
                 if (s.Techs != null) { ulong m = 0; for (int i = 0; i < s.Techs.Length; i++) if (s.Techs[i]) m |= 1UL << i; h = Mix(h, m); }
                 h = Mix(h, Bits(s.SoilQuality));
+            }
+            foreach (var pol in Polities)
+            {
+                h = Mix(h, (ulong)pol.Members.Count); h = Mix(h, (ulong)(uint)pol.Ruler); h = Mix(h, (ulong)pol.Government);
+                h = Mix(h, Bits(pol.Legitimacy)); h = Mix(h, Bits(pol.Treasury)); h = Mix(h, Bits(pol.Granary));
             }
             foreach (var t in Temples) { h = Mix(h, (ulong)t.Faith); h = Mix(h, Bits(t.Food)); h = Mix(h, Bits(t.Authority)); h = Mix(h, (ulong)(t.HighPriest + 1)); }
             foreach (var e in Chronicle) { h = Mix(h, e.Id); h = Mix(h, (ulong)e.Type); h = Mix(h, Bits(e.Severity)); h = Mix(h, (ulong)e.Deaths); }

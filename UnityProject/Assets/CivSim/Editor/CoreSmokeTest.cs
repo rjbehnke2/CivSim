@@ -54,7 +54,7 @@ namespace CivSim.Editor
             ulong wh = world.StateHash();
             Debug.Log("[CivSim] seasonal loop, seed 7, 100 years: population " + world.Population + ", " + world.Chronicle.Count
                 + " chronicle events, " + world.Characters.Count + " characters, state hash " + wh.ToString("x16"));
-            if (wh != 0x870549be29b07667UL) { Debug.LogError("[CivSim] seasonal-loop hash differs from the .NET reference"); ok = false; }
+            if (wh != 0xd5920da843e0dc66UL) { Debug.LogError("[CivSim] seasonal-loop hash differs from the .NET reference"); ok = false; }
 
             // Cohort groups (M4): movements and statistical splits (forced on by a low threshold) must match .NET too.
             var gp = new SimParams { Settlements = 10, PopulationPerSettlement = 10_000, LandPerPerson = 0.6, PreventiveLow = 0.6, PreventiveHigh = 0.8,
@@ -63,7 +63,7 @@ namespace CivSim.Editor
             Simulator.Run(gw, 400);
             ulong gh = gw.StateHash();
             Debug.Log("[CivSim] groups reference world: " + gw.Groups.Count + " groups, state hash " + gh.ToString("x16"));
-            if (gh != 0xf5123310a150ad2bUL) { Debug.LogError("[CivSim] groups hash differs from the .NET reference"); ok = false; }
+            if (gh != 0xef0cd3cf7ae746d9UL) { Debug.LogError("[CivSim] groups hash differs from the .NET reference"); ok = false; }
 
             // Round trip: promote then demote restores the cohort's sufficient statistics.
             var d = Create();

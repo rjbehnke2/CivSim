@@ -323,6 +323,64 @@ namespace CivSim.Core.Story
                     sentence = place + " forgot " + tech + ": too few were left to keep it";
                     break;
                 }
+                case WorldEventType.PolityFounded:
+                {
+                    string pol = Names.Polity(w, e.Polity);
+                    noun = "the founding of " + pol;
+                    if (who != null) sentence = agent + " founded " + pol + " at " + place;
+                    else sentence = pol + " was founded at " + place;
+                    if (e.Detail != null) facts.Add(e.Detail);
+                    break;
+                }
+                case WorldEventType.PolityJoined:
+                {
+                    string pol = Names.Polity(w, e.Polity);
+                    noun = place + " joining " + pol;
+                    sentence = place + " joined " + pol;
+                    if (e.Detail == "as a colony") sentence = place + " was founded as a colony of " + pol;
+                    else if (e.Detail == "brought under rule") sentence = place + " was brought under the rule of " + pol + (who != null ? " by " + who : "");
+                    break;
+                }
+                case WorldEventType.Secession:
+                {
+                    string pol = Names.Polity(w, e.Polity);
+                    noun = "the secession of " + place + " from " + pol;
+                    sentence = place + " broke away from " + pol;
+                    if (who != null) facts.Add("led by " + who);
+                    break;
+                }
+                case WorldEventType.Succession:
+                {
+                    string pol = Names.Polity(w, e.Polity);
+                    noun = (who != null ? who + " taking power in " : "a change of rule in ") + pol;
+                    sentence = who != null ? agent + " came to rule " + pol : pol + " changed hands";
+                    if (e.Detail != null) facts.Add(e.Detail);
+                    break;
+                }
+                case WorldEventType.Coup:
+                {
+                    string pol = Names.Polity(w, e.Polity);
+                    noun = "the coup in " + pol + (who != null ? " by " + who : "");
+                    sentence = agent + " seized power in " + pol;
+                    break;
+                }
+                case WorldEventType.Law:
+                {
+                    string pol = Names.Polity(w, e.Polity);
+                    string what = e.Detail ?? "a law";
+                    noun = pol + " having " + what;
+                    sentence = Text.Cap(pol) + " " + what;
+                    if (who != null) facts.Add("under " + who);
+                    break;
+                }
+                case WorldEventType.PolityEnded:
+                {
+                    string pol = Names.Polity(w, e.Polity);
+                    noun = "the end of " + pol;
+                    sentence = pol + " came to an end";
+                    if (e.Detail != null) facts.Add(e.Detail);
+                    break;
+                }
                 case WorldEventType.HighPriest:
                 {
                     string name = Text.After(e.Detail, "high priest of ") ?? "the faith";

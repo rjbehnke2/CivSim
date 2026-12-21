@@ -190,6 +190,13 @@ namespace CivSim.Core.Simulation
                 }
             }
 
+            // An official faith is carried from the capital to every member (M9).
+            for (int si = 0; si < nS; si++)
+            {
+                int of = PolitySystem.OfficialFaith(w, w.Settlements[si], out var capital);
+                if (of != 0 && of <= nI) exposure[si][of] += p.OfficialFaithExposure * share[capital.Id - 1][of];
+            }
+
             for (int si = 0; si < nS; si++)
             {
                 var s = w.Settlements[si];

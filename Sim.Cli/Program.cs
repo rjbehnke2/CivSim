@@ -226,6 +226,14 @@ public static class Program
             Console.WriteLine("Religion: " + w.Ideas.Count(i => i.Temples > 0) + " religions with " + temples.Count + " temples (" + w.Temples.Count(t => t.Closed) + " closed); "
                 + w.Characters.Count(c => c.Role == CivSim.Core.Characters.CharacterRole.Priest) + " high priests, " + w.Characters.Count(c => c.Role == CivSim.Core.Characters.CharacterRole.Prophet) + " prophets; "
                 + Ev(WorldEventType.Rivalry) + " rivalries; relief given " + w.Temples.Sum(t => t.ReliefGiven).ToString("N0") + " food");
+            {
+                var pols = w.Polities.Where(q => !q.Ended).OrderByDescending(q => q.Members.Count).ToList();
+                Console.WriteLine("Polities: " + pols.Count + " standing (" + w.Polities.Count + " ever), " + alive.Count(s => s.PolityId > 0) + " of " + alive.Count + " settlements in one; "
+                    + w.Chronicle.Count(e => e.Type == WorldEventType.Secession) + " secessions, " + w.Chronicle.Count(e => e.Type == WorldEventType.Coup) + " coups");
+                foreach (var q in pols.Take(5))
+                    Console.WriteLine("  " + CivSim.Core.Story.Names.Polity(w, q.Id) + ": " + q.Members.Count + " settlements, " + CivSim.Core.Simulation.PolitySystem.Population(w, q).ToString("N0") + " people, legitimacy " + q.Legitimacy.ToString("F2")
+                        + (q.Ruler > 0 ? ", ruled by " + CivSim.Core.Story.Names.Character(w, q.Ruler) : "") + (q.Conscription ? ", conscription" : "") + (q.StateGranary ? ", state granary" : "") + (q.OfficialFaith != 0 ? ", official faith " + w.IdeaById(q.OfficialFaith).Name : ""));
+            }
             Console.WriteLine("Technology: " + w.TechInventions.Sum() + " inventions, " + w.TechLosses.Sum() + " losses; known per settlement " + alive.Average(s => CivSim.Core.Simulation.TechSystem.KnownCount(s)).ToString("F1")
                 + " of " + CivSim.Core.Simulation.Techs.Count + "; soil quality median " + alive.Select(s => s.SoilQuality).OrderBy(x => x).ElementAt(alive.Count / 2).ToString("F2"));
             Console.WriteLine("  " + string.Join(", ", CivSim.Core.Simulation.Techs.All.Select(d => d.Name + " " + ((double)alive.Count(s => CivSim.Core.Simulation.TechSystem.Knows(s, d.Id)) / alive.Count).ToString("P0"))));

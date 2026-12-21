@@ -25,6 +25,9 @@ namespace CivSim.Editor
     /// (religions exist), the religion layers on the map (temple and holy-site markers, rivalry lines), the temple
     /// panel, notables by role, religions in the Faiths tab and legend, and the History tab's recorder (sampled every
     /// year while stepping, checked against the world at each sample) and charts (drawn into an offscreen Painter2D).
+    /// Fourth pass: technology and soil (Core's tech bookkeeping against the chronicle, cached multipliers, the
+    /// Technology and Soil map modes and legends, every settlement's Technology section, the Technology tab and its
+    /// map highlight, technology and soil history series), and that none of it changes the state hash.
     /// Menu: CivSim > Run Viewer Check.
     /// Batch: -executeMethod CivSim.Editor.ViewerCheck.RunBatch
     /// </summary>
@@ -145,7 +148,7 @@ namespace CivSim.Editor
             }
             app.StepSeasons(0);
             Check(compared > 0 && mismatched == 0, "history: " + compared + " samples checked against the world when taken (population, settlements, temples, "
-                + "top ideas' holders, every settlement's population, food stores and majority belief); " + mismatched + " differ" + (firstMismatch != null ? ", first " + firstMismatch : ""));
+                + "top ideas' holders, mean techniques known, median soil, every settlement's population, food stores, majority belief, techniques and soil); " + mismatched + " differ" + (firstMismatch != null ? ", first " + firstMismatch : ""));
             Debug.Log("[CivSim] viewer check: stepped to year " + w.Year + " in " + sw.Elapsed.TotalSeconds.ToString("0.0") + " s: " + w.Ideas.Count
                 + " ideas, " + w.Chronicle.Count + " events");
             CheckTimeline(app, ui);
@@ -155,6 +158,7 @@ namespace CivSim.Editor
             CheckReligionMap(app, ui);
             CheckTemplePanel(app, ui);
             CheckHistory(app, ui);
+            CheckTechnology(app, ui);
 
             // Clock: 0.5 s at 4 seasons/s is 2 seasons; fast-forward is bounded.
             var clock = app.Clock;
@@ -172,7 +176,8 @@ namespace CivSim.Editor
             // A new world replaces the map rather than adding to it.
             app.NewWorld(2025);
             CheckMap(app, "after new world (seed 2025)");
-            Check(app.Map.transform.childCount == 6 && app.SelectedSettlement == 0, "new world leaves only Edges, Rivalries, Sites, Temples, HolySites and Selection under the map and clears the selection");
+            Check(app.Map.transform.childCount == 7 && app.SelectedSettlement == 0 && app.Map.HighlightTech == -1,
+                "new world leaves only Edges, Rivalries, Sites, Temples, HolySites, TechRings and Selection under the map and clears the selection and highlight");
             Check(app.History.Count == 0 && app.History.StartYear == app.World.Year && app.History.IdeaHolders.Count == 0 && app.History.SettlementPopulation.Count == 0,
                 "new world resets the history (" + app.History.Count + " samples, start year " + app.History.StartYear + ")");
             ui.SelectTab(ViewerUI.Tab.History);
@@ -399,7 +404,7 @@ namespace CivSim.Editor
 
         // ---------- third pass: religion and history ----------
 
-        /// <summary>Notables are grouped by role (rebels, priests, prophets) and each sits under its own role.</summary>
+        /// <summary>Notables are grouped by role (rebels, priests, prophets, rulers) and each sits under its own role.</summary>
         static void CheckNotableRoles(ViewerApp app, ViewerUI ui, Settlement s)
         {
             var ids = ui.NotableIds;
@@ -575,6 +580,12 @@ namespace CivSim.Editor
             if (h.Settlements[i] != alive) return "settlements " + h.Settlements[i] + " vs " + alive;
             int temples = w.Temples.Count(t => !t.Closed);
             if (h.Temples[i] != temples) return "temples " + h.Temples[i] + " vs " + temples;
+            var alive2 = w.Settlements.Where(s => s.Alive).ToList();
+            float mean = alive2.Count > 0 ? (float)(alive2.Sum(s => KnownN(s)) / (double)alive2.Count) : 0f;
+            if (h.MeanTechs[i] != mean) return "mean techniques " + h.MeanTechs[i] + " vs " + mean;
+            var q = alive2.Select(s => s.SoilQuality).OrderBy(x => x).ToList();
+            float median = q.Count == 0 ? float.NaN : (float)(q.Count % 2 == 1 ? q[q.Count / 2] : (q[q.Count / 2 - 1] + q[q.Count / 2]) / 2);
+            if (!(h.MedianSoil[i] == median || (float.IsNaN(median) && float.IsNaN(h.MedianSoil[i])))) return "median soil " + h.MedianSoil[i] + " vs " + median;
             foreach (var idea in HistoryRecorder.TopIdeas(w, ViewerUI.HistoryIdeas))
                 if (!h.IdeaHolders.TryGetValue(idea.Id, out var l) || l[i] != (float)idea.Holders) return idea.Name + " holders";
             foreach (var s in w.Settlements)
@@ -585,6 +596,9 @@ namespace CivSim.Editor
                 if (pop[i] != (s.Alive ? (float)s.Population : 0f)) return Names.Settlement(w, s.Id) + " population";
                 if (h.SettlementFood[s.Id][i] != (need > 0 ? (float)(s.FoodStores / need) : 0f)) return Names.Settlement(w, s.Id) + " food";
                 if (h.SettlementFaith[s.Id][i] != (s.Alive ? s.MajorityBelief : 0)) return Names.Settlement(w, s.Id) + " faith";
+                if (h.SettlementTechs[s.Id][i] != (s.Alive ? KnownN(s) : 0)) return Names.Settlement(w, s.Id) + " techniques";
+                float soil = h.SettlementSoil[s.Id][i];
+                if (s.Alive ? soil != (float)s.SoilQuality : !float.IsNaN(soil)) return Names.Settlement(w, s.Id) + " soil";
             }
             return null;
         }
@@ -595,7 +609,8 @@ namespace CivSim.Editor
             var h = app.History;
             int years = w.Year - h.StartYear;
             bool lengths = h.Count == years && h.Stride == 1 && h.Spans.All(x => x == 1)
-                && new[] { h.Population, h.Settlements, h.Temples, h.Famines, h.Riots, h.Raids }.All(l => l.Count == years)
+                && new[] { h.Population, h.Settlements, h.Temples, h.Famines, h.Riots, h.Raids, h.Inventions, h.Losses, h.MeanTechs, h.MedianSoil }.All(l => l.Count == years)
+                && h.SettlementTechs.Values.All(l => l.Count == years) && h.SettlementSoil.Values.All(l => l.Count == years)
                 && h.IdeaHolders.Values.All(l => l.Count == years) && h.SettlementPopulation.Values.All(l => l.Count == years)
                 && h.SettlementFood.Values.All(l => l.Count == years) && h.SettlementFaith.Values.All(l => l.Count == years);
             Check(lengths && years >= 200, "history series: " + h.Count + " samples for " + years + " simulated years (years " + h.StartYear + "-" + (w.Year - 1) + "), every series the same length; "
@@ -615,6 +630,19 @@ namespace CivSim.Editor
                 famines += f; riots += r; raids += x;
             }
             Check(wrong == 0 && raids > 0, "famines, riots and raids per year match the chronicle in all " + h.Count + " years (" + famines + " famines, " + riots + " riots, " + raids + " raids; " + wrong + " wrong)");
+            int techWrong = 0;
+            long inventions = 0, losses = 0;
+            for (int i = 0; i < h.Count; i++)
+            {
+                int y = h.Years[i];
+                int a = w.Chronicle.Count(e => e.Type == WorldEventType.TechInvented && World.YearOf(e.Season) == y);
+                int b = w.Chronicle.Count(e => e.Type == WorldEventType.TechLost && World.YearOf(e.Season) == y);
+                if (h.Inventions[i] != a || h.Losses[i] != b) techWrong++;
+                inventions += a; losses += b;
+            }
+            Check(techWrong == 0 && inventions > 0, "inventions and losses per year match the chronicle in all " + h.Count + " years (" + inventions + " inventions, " + losses + " losses; " + techWrong + " wrong); "
+                + "mean techniques known " + h.MeanTechs[0].ToString("0.00", Inv) + " -> " + h.MeanTechs[h.Count - 1].ToString("0.00", Inv) + ", median soil "
+                + h.MedianSoil[0].ToString("0.000", Inv) + " -> " + h.MedianSoil[h.Count - 1].ToString("0.000", Inv));
 
             // Charts: the History tab draws every series, and its readouts match the samples.
             var big = w.Settlements.Where(s => s.Alive).OrderByDescending(s => s.Population).First();
@@ -639,6 +667,12 @@ namespace CivSim.Editor
                 "hover readouts: '" + pop + "', '" + ev + "', '" + faith + "'");
             int idx = ui.WorldPopulationChart.IndexAtFraction(0.5f);
             Check(idx == Mathf.RoundToInt(0.5f * (h.Count - 1)) && ui.WorldPopulationChart.IndexAtFraction(2f) == -1, "hover position to sample: middle -> " + idx + ", off the chart -> none");
+            int last = h.Count - 1;
+            ui.TechsChart.SetHover(last); ui.SoilChart.SetHover(last); ui.TechEventsChart.SetHover(k); ui.SettlementTechsChart.SetHover(last); ui.SettlementSoilChart.SetHover(last);
+            string techR = ui.TechsChart.ReadoutText, soilR = ui.SoilChart.ReadoutText, evR = ui.TechEventsChart.ReadoutText, sTechR = ui.SettlementTechsChart.ReadoutText, sSoilR = ui.SettlementSoilChart.ReadoutText;
+            Check(techR.StartsWith("Y" + h.Years[last] + ": techniques ") && soilR.StartsWith("Y" + h.Years[last] + ": soil ") && evR.StartsWith("Y" + h.Years[k] + ": inventions ")
+                  && evR.Contains("lost ") && sTechR == "Y" + h.Years[last] + ": techniques " + KnownN(big).ToString("N0", Inv) && sSoilR.StartsWith("Y" + h.Years[last] + ": soil "),
+                "technology charts: '" + techR + "', '" + soilR + "', '" + evR + "', " + Names.Settlement(w, big.Id) + " '" + sTechR + "', '" + sSoilR + "'");
 
             int drawn = 0;
             string error = null;
@@ -657,6 +691,269 @@ namespace CivSim.Editor
                 finally { painter.Dispose(); Object.DestroyImmediate(image); }
             }
             Check(error == null && drawn == ui.HistoryCharts.Count, "all " + drawn + " charts render into an offscreen Painter2D without exceptions" + (error != null ? " (" + error + ")" : ""));
+            ui.SelectTab(ViewerUI.Tab.Chronicle);
+        }
+
+        // ---------- fourth pass: technology and soil ----------
+
+        static bool[] KnownOf(Settlement s) { return s.Techs ?? new bool[Techs.Count]; }
+        static int KnownN(Settlement s) { return KnownOf(s).Count(b => b); }
+        static string Pc(double v) { return (v * 100).ToString("0", Inv) + "%"; }
+
+        static void CheckTechnology(ViewerApp app, ViewerUI ui)
+        {
+            var w = app.World;
+            var map = app.Map;
+            ulong hashBefore = w.StateHash();
+            var live = w.Settlements.Where(s => s.Alive).ToList();
+
+            // Core's own bookkeeping, recomputed from the chronicle: inventions, losses and first inventions per technique.
+            int bookBad = 0;
+            for (int t = 0; t < Techs.Count; t++)
+            {
+                string name = Techs.All[t].Name;
+                var inv = w.Chronicle.Where(e => e.Type == WorldEventType.TechInvented && e.Detail == name).ToList();
+                int lost = w.Chronicle.Count(e => e.Type == WorldEventType.TechLost && e.Detail == name);
+                ulong first = inv.Count > 0 ? inv.Min(e => e.Id) : 0;
+                if (inv.Count != w.TechInventions[t] || lost != w.TechLosses[t] || first != w.TechFirst[t]) bookBad++;
+            }
+            int totalInv = w.TechInventions.Sum(), totalLost = w.TechLosses.Sum();
+            Check(bookBad == 0 && totalInv > 0, "technology at year " + w.Year + ": " + totalInv + " inventions, " + totalLost + " losses, "
+                + w.TechFirst.Count(f => f != 0) + " of " + Techs.Count + " techniques invented somewhere; TechInventions, TechLosses and TechFirst agree with the chronicle (" + bookBad + " differ)");
+
+            // Cached effect multipliers against the known techniques.
+            int cacheBad = 0;
+            foreach (var s in live)
+            {
+                var k = KnownOf(s);
+                double y = 1, c = 1, sp = 1, pl = 1, inv = 1, dg = 1, def = 0;
+                for (int t = 0; t < Techs.Count; t++)
+                    if (k[t]) { var d = Techs.All[t]; y *= d.Yield; c *= d.Craft; sp *= d.Spoilage; pl *= d.Plague; inv *= d.Invention; dg *= d.Degrade; def += d.Defense; }
+                if (Math.Abs(y - s.TechYield) > 1e-12 || Math.Abs(c - s.TechCraft) > 1e-12 || Math.Abs(sp - s.TechSpoilage) > 1e-12 || Math.Abs(pl - s.TechPlague) > 1e-12
+                    || Math.Abs(inv - s.TechInvention) > 1e-12 || Math.Abs(dg - s.TechDegrade) > 1e-12 || Math.Abs(def - s.TechDefense) > 1e-12) cacheBad++;
+            }
+            Check(cacheBad == 0, "cached effect multipliers of " + live.Count + " settlements equal the products of their known techniques' effects (" + cacheBad + " differ)");
+
+            // Technology map mode.
+            ui.SetMapMode(MapView.MapMode.Technology);
+            int wrong = 0;
+            var levels = new SortedSet<int> { 0 };
+            for (int i = 0; i < w.Sites.Count; i++)
+            {
+                var s = MapView.SettlementAt(w, w.Sites[i]);
+                if (s == null) continue;
+                int n = KnownN(s);
+                levels.Add(n);
+                if (map.SitesRoot.GetChild(i).GetComponent<SpriteRenderer>().color != MapView.TechColor(n)) wrong++;
+            }
+            var ramp = Enumerable.Range(0, Techs.Count + 1).Select(MapView.TechColor).ToList();
+            bool rising = Enumerable.Range(1, Techs.Count).All(k => Lum(ramp[k]) > Lum(ramp[k - 1]));
+            Check(wrong == 0 && levels.Count > 1 && rising, "Technology map: " + live.Count + " discs coloured by known techniques (levels " + string.Join(",", levels)
+                + ", " + wrong + " wrong; scale brightens with every technique " + rising + ")");
+            Check(ui.LegendTechLevels.SequenceEqual(levels) && ui.LegendText.Contains("techniques known"),
+                "Technology legend: '" + ui.LegendText + "' with swatches for " + string.Join(", ", ui.LegendTechLevels));
+            CheckMap(app, "in technology mode");
+
+            // Soil map mode.
+            ui.SetMapMode(MapView.MapMode.Soil);
+            wrong = 0;
+            double minQ = 1, maxQ = 0;
+            for (int i = 0; i < w.Sites.Count; i++)
+            {
+                var s = MapView.SettlementAt(w, w.Sites[i]);
+                if (s == null) continue;
+                minQ = Math.Min(minQ, s.SoilQuality); maxQ = Math.Max(maxQ, s.SoilQuality);
+                if (map.SitesRoot.GetChild(i).GetComponent<SpriteRenderer>().color != MapView.SoilColor(s.SoilQuality)) wrong++;
+            }
+            bool soilRamp = MapView.SoilColor(0.5) != MapView.SoilColor(1.0) && MapView.SoilColor(0.3) == MapView.SoilColor(0.5) && MapView.SoilColor(1.2) == MapView.SoilColor(1.0);
+            int banded = ViewerUI.SoilBands().Sum(b => live.Count(s => s.SoilQuality >= b.lo && (s.SoilQuality < b.hi || b.hi >= 1)));
+            Check(wrong == 0 && soilRamp && banded == live.Count && minQ >= w.Params.SoilFloor && maxQ <= 1,
+                "Soil map: discs coloured by SoilQuality (" + minQ.ToString("0.00", Inv) + "-" + maxQ.ToString("0.00", Inv) + ", " + wrong + " wrong); legend bands hold all " + banded + " settlements: '" + ui.LegendText + "'");
+            CheckMap(app, "in soil mode");
+            ui.SetMapMode(MapView.MapMode.State);
+
+            CheckSettlementTech(app, ui, live);
+            CheckTechTab(app, ui, live);
+            Check(w.StateHash() == hashBefore, "the technology views change no state (hash " + hashBefore.ToString("x16") + " before and after)");
+        }
+
+        static float Lum(Color c) { return 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b; }
+
+        static void CheckSettlementTech(ViewerApp app, ViewerUI ui, List<Settlement> live)
+        {
+            var w = app.World;
+            var p = w.Params;
+            int bad = 0, rows = 0, here = 0, elsewhere = 0, lostListed = 0;
+            string firstBad = null;
+            Settlement richest = null;
+            foreach (var s in live)
+            {
+                app.Select(s.Id);
+                var k = KnownOf(s);
+                var expect = Enumerable.Range(0, Techs.Count).Where(t => k[t]).OrderBy(t => (int)Techs.All[t].Domain).ThenBy(t => t).ToList();
+                var texts = ui.SettlementTechRowTexts.ToList();
+                var why = new List<string>();
+                if (!ui.SettlementTechIds.SequenceEqual(expect)) why.Add("ids");
+                var domains = expect.Select(t => Techs.All[t].Domain.ToString()).Distinct().ToList();
+                if (!ui.SettlementTechDomainTexts.SequenceEqual(domains)) why.Add("domains");
+                for (int i = 0; i < expect.Count && i < texts.Count; i++)
+                {
+                    int t = expect[i];
+                    string want = Techs.All[t].Name + ": year " + World.YearOf(s.TechSince[t]) + ", ";
+                    bool self = s.TechFrom[t] == s.Id;
+                    if (self) here++; else elsewhere++;
+                    if (!texts[i].StartsWith(want) || (self ? !texts[i].EndsWith("invented here") : !texts[i].EndsWith("from " + Names.Settlement(w, s.TechFrom[t])))) why.Add("row " + texts[i]);
+                }
+                rows += texts.Count;
+                string tech = ui.SettlementTechText;
+                if (!tech.StartsWith(expect.Count == 0 ? "Knows no techniques" : "Knows " + expect.Count + " of " + Techs.Count)) why.Add("count");
+                var effects = new List<string>();
+                if (s.TechYield != 1) effects.Add("harvests " + ViewerUI.SignedPct(s.TechYield));
+                if (s.TechCraft != 1) effects.Add("goods made " + ViewerUI.SignedPct(s.TechCraft));
+                if (s.TechSpoilage != 1) effects.Add("food spoilage " + ViewerUI.SignedPct(s.TechSpoilage));
+                if (s.TechPlague != 1) effects.Add("plague deaths " + ViewerUI.SignedPct(s.TechPlague));
+                if (s.TechDefense != 0) effects.Add("raid defense +" + s.TechDefense.ToString("0.00", Inv));
+                if (s.TechInvention != 1) effects.Add("invention " + ViewerUI.SignedPct(s.TechInvention));
+                if (s.TechDegrade != 1) effects.Add("soil wear " + ViewerUI.SignedPct(s.TechDegrade));
+                if (!tech.Contains("Effects: " + (effects.Count > 0 ? string.Join(", ", effects) : "none yet") + ".")) why.Add("effects");
+                string soil = ui.SettlementSoilText;
+                var soilWant = new List<string>
+                {
+                    "Soil quality " + Pc(s.SoilQuality), "worked at " + Pc(s.SoilIntensity), "the " + Pc(p.SoilSustainable) + " it can bear",
+                    "Land " + N0(s.Land) + (s.LandBase > 0 ? " of an original " + N0(s.LandBase) : ""),
+                    "Hardships remembered: famine " + s.FamineMemory.ToString("0.00", Inv) + ", raids " + s.RaidMemory.ToString("0.00", Inv) + ", plague " + s.PlagueMemory.ToString("0.00", Inv),
+                };
+                if (soilWant.Any(x => !soil.Contains(x))) why.Add("soil " + soilWant.First(x => !soil.Contains(x)));
+                // Likeliest inventions: Core's InventionRate for every technique not known with its prerequisites known.
+                var rates = Enumerable.Range(0, Techs.Count).Select(t => (t, r: s.Techs != null ? TechSystem.InventionRate(w, s, t) : 0)).Where(x => x.r > 0)
+                    .OrderByDescending(x => x.r).ThenBy(x => x.t).Take(ViewerUI.LikelyInventions).ToList();
+                bool prereqOk = rates.All(x => !k[x.t] && Techs.All[x.t].Prereqs.All(q => k[q]));
+                if (!prereqOk || (rates.Count > 0) != soil.Contains("Likeliest inventions this year: ")
+                    || rates.Any(x => !soil.Contains(Techs.All[x.t].Name + " " + ViewerUI.RatePct(x.r)))) why.Add("likely");
+                int lost = w.Chronicle.Count(e => e.Type == WorldEventType.TechLost && e.Settlement == s.Id);
+                int lostShown = soil.Contains("Lost here: ") ? soil.Substring(soil.IndexOf("Lost here: ")).Split(new[] { "(year " }, StringSplitOptions.None).Length - 1 : 0;
+                if (lost != lostShown) why.Add("lost " + lost + " vs " + lostShown);
+                lostListed += lostShown;
+                if (why.Count > 0) { bad++; firstBad = firstBad ?? Names.Settlement(w, s.Id) + ": " + string.Join("; ", why); }
+                if (richest == null || expect.Count > KnownN(richest)) richest = s;
+            }
+            Check(bad == 0 && rows > 0, "Technology section of " + live.Count + " settlements matches Core: " + rows + " technique rows by domain (" + here + " invented here, "
+                + elsewhere + " from elsewhere) with year and source, effects, soil, land, hardships, likeliest inventions (TechSystem.InventionRate) and "
+                + lostListed + " losses; " + bad + " wrong" + (firstBad != null ? ", first " + firstBad : ""));
+
+            app.Select(richest.Id);
+            Debug.Log("[CivSim] viewer check: technology of " + Names.Settlement(w, richest.Id) + ": " + ui.SettlementTechText.Replace("\n", " | ") + " | "
+                + string.Join(" | ", ui.SettlementTechRowTexts) + " | " + ui.SettlementSoilText.Replace("\n", " | "));
+
+            // Clicking a technique learned elsewhere selects its source; one invented here opens its Why?.
+            Settlement learner = null; int row = -1;
+            foreach (var s in live)
+            {
+                app.Select(s.Id);
+                for (int i = 0; i < ui.SettlementTechIds.Count; i++)
+                {
+                    int t = ui.SettlementTechIds[i], from = s.TechFrom[t];
+                    if (from != s.Id && from > 0) { learner = s; row = i; break; }
+                }
+                if (learner != null) break;
+            }
+            if (learner != null)
+            {
+                app.Select(learner.Id);
+                int t = ui.SettlementTechIds[row], from = learner.TechFrom[t];
+                ui.ClickSettlementTechRow(row);
+                Check(app.SelectedSettlement == from, "clicking " + Techs.All[t].Name + " in " + Names.Settlement(w, learner.Id) + " selects " + Names.Settlement(w, from) + ", where it came from");
+            }
+            else Check(false, "some settlement learned a technique from elsewhere");
+            Settlement inventor = live.FirstOrDefault(s => Enumerable.Range(0, Techs.Count).Any(t => KnownOf(s)[t] && s.TechFrom[t] == s.Id && s.TechEvent[t] != 0));
+            if (inventor != null)
+            {
+                app.Select(inventor.Id);
+                int i = Enumerable.Range(0, ui.SettlementTechIds.Count).First(j => inventor.TechFrom[ui.SettlementTechIds[j]] == inventor.Id && inventor.TechEvent[ui.SettlementTechIds[j]] != 0);
+                int t = ui.SettlementTechIds[i];
+                ulong ev = inventor.TechEvent[t];
+                ui.ClickSettlementTechRow(i);
+                var e = ui.Story.Event(ev);
+                Check(ui.WhyVisible && ui.WhyEventId == ev && e != null && e.Type == WorldEventType.TechInvented && e.Settlement == inventor.Id && e.Detail == Techs.All[t].Name,
+                    "clicking " + Techs.All[t].Name + " (invented in " + Names.Settlement(w, inventor.Id) + ") opens its Why?: '" + ui.WhyTitleText + "'");
+                ui.CloseWhy();
+            }
+            else Debug.LogWarning("[CivSim] viewer check: no live settlement still knows a technique it invented; row click not checked");
+        }
+
+        static void CheckTechTab(ViewerApp app, ViewerUI ui, List<Settlement> live)
+        {
+            var w = app.World;
+            var map = app.Map;
+            ui.SelectTab(ViewerUI.Tab.Technology);
+            var ids = ui.TechTabIds;
+            var texts = ui.TechTabTexts.ToList();
+            var firsts = ui.TechFirstTexts.ToList();
+            var order = Enumerable.Range(0, Techs.Count).OrderBy(t => (int)Techs.All[t].Domain).ThenBy(t => t).ToList();
+            int bad = 0;
+            string firstBad = null;
+            for (int i = 0; i < ids.Count && i < texts.Count; i++)
+            {
+                int t = ids[i];
+                var d = Techs.All[t];
+                int knowers = live.Count(s => KnownOf(s)[t]);
+                var want = new List<string>
+                {
+                    "(tier " + d.Tier + ")", "Effects: " + ViewerUI.TechEffects(d) + ".",
+                    "Known in " + knowers + " of " + live.Count + " settlements (" + ViewerUI.SharePct(live.Count > 0 ? knowers / (double)live.Count : 0) + ")",
+                    "invented " + (w.TechInventions[t] == 1 ? "once" : w.TechInventions[t] + " times"), "lost " + (w.TechLosses[t] == 1 ? "once" : w.TechLosses[t] + " times"),
+                    d.Prereqs.Length == 0 ? "Needs nothing first" : "Needs " + string.Join(" and ", d.Prereqs.Select(q => Techs.All[q].Name)),
+                };
+                var e = w.TechFirst[t] != 0 ? w.Chronicle.First(x => x.Id == w.TechFirst[t]) : null;
+                string firstWant = e == null ? "Not yet invented anywhere." : "First invented in " + Names.Settlement(w, e.Settlement) + ", year " + World.YearOf(e.Season) + ".";
+                var missing = want.Where(x => !texts[i].Contains(x)).ToList();
+                if (!texts[i].ToLowerInvariant().StartsWith(d.Name.ToLowerInvariant()) || missing.Count > 0 || !firsts[i].StartsWith(firstWant))
+                {
+                    bad++;
+                    firstBad = firstBad ?? d.Name + ": missing [" + string.Join("; ", missing) + "], first '" + firsts[i] + "' vs '" + firstWant + "'";
+                }
+            }
+            Check(ids.SequenceEqual(order) && texts.Count == Techs.Count && bad == 0, "Technology tab lists all " + ids.Count + " techniques by domain with tier, prerequisites, effects, "
+                + "first inventor, inventions, losses and share of live settlements knowing it; " + bad + " wrong" + (firstBad != null ? ", first " + firstBad : "") + "; e.g. '"
+                + (texts.Count > 0 ? texts[0].Replace("\n", " | ") + " | " + firsts[0] : "") + "'");
+            Check(ui.TechHeaderText.Contains(HistoryRecorder.MeanTechsKnown(w).ToString("0.0", Inv) + " known per settlement")
+                && Math.Abs(HistoryRecorder.MeanTechsKnown(w) - live.Average(s => (double)KnownN(s))) < 1e-12,
+                "Technology tab header: '" + ui.TechHeaderText + "'");
+
+            // The most widely known invented technique: open its first invention, then ring its knowers.
+            int pick = Enumerable.Range(0, ids.Count).Where(i => w.TechFirst[ids[i]] != 0).OrderByDescending(i => live.Count(s => KnownOf(s)[ids[i]])).First();
+            int tech = ids[pick];
+            ui.ClickTechFirst(pick);
+            Check(ui.WhyVisible && ui.WhyEventId == w.TechFirst[tech] && ui.WhyText == Explain.Why(ui.Story, w.TechFirst[tech]),
+                "clicking the first invention of " + Techs.All[tech].Name + " opens its Why?: '" + ui.WhyTitleText + "'");
+            ui.CloseWhy();
+            ui.ClickTechRow(pick);
+            var firstEv = w.Chronicle.First(x => x.Id == w.TechFirst[tech]);
+            int rings = 0, wrongRings = 0;
+            bool firstGold = false;
+            for (int i = 0; i < w.Sites.Count; i++)
+            {
+                var s = MapView.SettlementAt(w, w.Sites[i]);
+                bool knows = s != null && KnownOf(s)[tech];
+                bool isFirst = s != null && s.Id == firstEv.Settlement;
+                bool on = map.TechRingShown(i);
+                if (on) rings++;
+                if (on != (knows || isFirst)) wrongRings++;
+                else if (on && map.TechRingColor(i) != (isFirst ? MapView.FirstInventorRingColor : MapView.KnowerRingColor)) wrongRings++;
+                if (on && isFirst) firstGold = map.TechRingSize(i) > map.DiscDiameter(i) + 0.15f;
+            }
+            int knowersNow = live.Count(s => KnownOf(s)[tech]);
+            bool firstAlive = w.Settlements[firstEv.Settlement - 1].Alive;
+            Check(ui.HighlightedTech == tech && wrongRings == 0 && rings == knowersNow + (firstAlive && !KnownOf(w.Settlements[firstEv.Settlement - 1])[tech] ? 1 : 0)
+                && (!firstAlive || firstGold) && map.TechRingsRoot.childCount == w.Sites.Count,
+                "clicking " + Techs.All[tech].Name + " rings its " + knowersNow + " knowers on the map (" + rings + " rings, " + wrongRings + " wrong; first inventor "
+                + Names.Settlement(w, firstEv.Settlement) + (firstAlive ? " ringed in gold" : " (abandoned)") + ")");
+            var legendItems = ui.LegendItemTexts.ToList();
+            string firstName = Names.Settlement(w, firstEv.Settlement);
+            Check(legendItems.Contains("known (" + knowersNow + ")") && legendItems.Any(t => t.StartsWith("first invented: " + firstName)),
+                "legend while highlighting: " + string.Join(", ", legendItems));
+            ui.ClickTechRow(pick);
+            Check(ui.HighlightedTech == -1 && Enumerable.Range(0, w.Sites.Count).All(i => !map.TechRingShown(i)), "clicking it again clears the rings");
             ui.SelectTab(ViewerUI.Tab.Chronicle);
         }
 

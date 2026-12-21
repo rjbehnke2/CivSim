@@ -98,8 +98,9 @@ namespace CivSim.Core.Simulation
             var p = w.Params;
             double labor = 0;
             for (int b = 0; b < s.BandCount; b++) labor += s.CountInBand(b) * p.LaborShare[b];
-            double soldiers = labor > 0 ? EffectiveLabor(w, s, Soldier) / labor : 0;
-            return Math.Min(p.RaidDefenseMax, p.RaidDefensePerSkill * militiaSkill + p.SoldierDefense * soldiers + s.TechDefense);
+            double aid = PolitySystem.Aid(w, s, out double conscription); // soldiers sent by the polity's other members (M9)
+            double soldiers = labor > 0 ? Math.Min(1, (EffectiveLabor(w, s, Soldier) + aid) / labor) : 0;
+            return Math.Min(p.RaidDefenseMax, p.RaidDefensePerSkill * militiaSkill + p.SoldierDefense * soldiers + s.TechDefense + conscription);
         }
 
         /// <summary>The year's harvest and goods (in the harvest season). Returns the harvest.</summary>

@@ -57,6 +57,10 @@ namespace CivSim.Core.Simulation
         public int NeedsSeenUntil = int.MinValue / 2;
         /// <summary>Soil: Land = LandBase x SoilQuality; SoilIntensity is last year's share of the land's potential used.</summary>
         public double LandBase, SoilQuality = 1, SoilIntensity;
+        /// <summary>Polity (M9): the polity this settlement belongs to (0 = independent), since when, and the seasonal
+        /// grievance gain from its taxes and conscription (set each spring).</summary>
+        public int PolityId, JoinedSeason;
+        public double PolityBurden;
         public int AbandonedSeason;
         public double ClimateVolatility;
         /// <summary>Local AR(1) climate state in standard units, updated each spring.</summary>

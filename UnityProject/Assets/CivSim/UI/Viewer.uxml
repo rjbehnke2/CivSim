@@ -24,6 +24,10 @@
           <ui:Label name="settlementTemple" text="" class="panel-text" />
           <ui:Button name="highPriestButton" text="" class="notable-button hidden" />
           <ui:Label name="settlementRivals" text="" class="panel-text" />
+          <ui:Label name="settlementTechTitle" text="Technology" class="section-title" />
+          <ui:Label name="settlementTech" text="" class="panel-text" />
+          <ui:VisualElement name="settlementTechList" class="tech-list" />
+          <ui:Label name="settlementSoil" text="" class="panel-text" />
         </ui:ScrollView>
         <ui:Label text="Notables" class="section-title" />
         <ui:ScrollView name="notablesList" class="notables-list" />
@@ -43,6 +47,8 @@
           <ui:VisualElement class="map-mode-bar">
             <ui:Button name="stateModeButton" text="State" class="mode-button selected" />
             <ui:Button name="faithModeButton" text="Faith" class="mode-button" />
+            <ui:Button name="techModeButton" text="Technology" class="mode-button" />
+            <ui:Button name="soilModeButton" text="Soil" class="mode-button" />
             <ui:Label name="legendLabel" text="green: normal   red: famine   yellow: recent riot   grey: empty site" class="legend-label" picking-mode="Ignore" />
           </ui:VisualElement>
           <ui:VisualElement name="faithLegend" class="faith-legend hidden" picking-mode="Ignore" />
@@ -55,6 +61,7 @@
           <ui:Button name="chronicleTabButton" text="Chronicle" class="tab-button selected" />
           <ui:Button name="timelineTabButton" text="Timeline" class="tab-button" />
           <ui:Button name="faithsTabButton" text="Faiths" class="tab-button" />
+          <ui:Button name="techTabButton" text="Technology" class="tab-button" />
           <ui:Button name="historyTabButton" text="History" class="tab-button" />
         </ui:VisualElement>
         <ui:Toggle name="chronicleFilterToggle" label="Selected settlement only" class="filter-toggle" />
@@ -69,6 +76,10 @@
         <ui:VisualElement name="faithsTab" class="tab-content hidden">
           <ui:Label name="faithsHeader" text="" class="panel-hint" />
           <ui:ScrollView name="faithsScroll" class="tab-scroll" />
+        </ui:VisualElement>
+        <ui:VisualElement name="techTab" class="tab-content hidden">
+          <ui:Label name="techHeader" text="" class="panel-hint" />
+          <ui:ScrollView name="techScroll" class="tab-scroll" />
         </ui:VisualElement>
         <ui:VisualElement name="historyTab" class="tab-content hidden">
           <ui:Label name="historyHeader" text="" class="panel-hint" />

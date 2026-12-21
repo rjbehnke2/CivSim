@@ -290,6 +290,7 @@ namespace CivSim.Core.Simulation
                 ev.OtherParty = a.Id;
                 ev.Detail = "founded by " + moved + " settlers";
                 CiteRecent(a, ev, p);
+                PolitySystem.Colony(w, s, a, ev); // a colony keeps allegiance to home (M9)
             }
         }
 

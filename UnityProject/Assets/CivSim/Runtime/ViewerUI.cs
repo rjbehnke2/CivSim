@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using CivSim.Core.Characters;
@@ -18,7 +19,11 @@ namespace CivSim.Viewer
     /// (state or faith) with its legend, settlement name labels and hover text. Everything is named through
     /// Story.Names. Religion (M7): the settlement's temple (faith, authority, stores, relief, high priest, tithe,
     /// pilgrims' offerings, rivals), notables grouped by role, religions marked apart in the Faiths tab and the faith
-    /// legend. The History tab charts the viewer's own HistoryRecorder (world and selected settlement).
+    /// legend. The History tab charts the viewer's own HistoryRecorder (world and selected settlement). Technology (M8):
+    /// a Technology section in the settlement panel (techniques by domain with when and where from, their effects,
+    /// soil, hardship memories, likely inventions, losses), a Technology tab (every technique with its tier,
+    /// prerequisites, effects, first inventor, counts and reach; a click rings its knowers on the map), Technology and
+    /// Soil map modes with legends, and technology and soil series in the History tab.
     /// Plain class over a root element, so it also works on a cloned tree with no panel (ViewerCheck).
     /// </summary>
     public sealed class ViewerUI
@@ -31,7 +36,9 @@ namespace CivSim.Viewer
         /// <summary>Settlements named on the map (the largest), besides the selected one.</summary>
         public const int MapLabelCount = 10;
 
-        public enum Tab { Chronicle, Timeline, Faiths, History }
+        public enum Tab { Chronicle, Timeline, Faiths, Technology, History }
+        /// <summary>Inventions the settlement panel lists as likely this year.</summary>
+        public const int LikelyInventions = 3;
         /// <summary>Lines in the ideas chart.</summary>
         public const int HistoryIdeas = 5;
 
@@ -40,19 +47,23 @@ namespace CivSim.Viewer
         static readonly Regex EventIdPattern = new Regex(@"#(\d+)", RegexOptions.Compiled);
         const string StateLegend = "green: normal   red: famine   yellow: recent riot   grey: empty site";
         const string FaithLegend = "colour = majority belief, grey = no majority; markers beside discs:";
+        const string TechLegend = "colour = techniques known (of " + "{0}" + "); settlements at each level:";
+        const string SoilLegend = "colour = soil quality (worn land yields less); settlements in each band:";
 
         readonly ViewerApp app;
         readonly VisualElement root, mapArea, mapLabels, faithLegend, notablesList, characterPanel,
-            chronicleTab, timelineTab, faithsTab, historyTab, whyPanel;
+            chronicleTab, timelineTab, faithsTab, historyTab, whyPanel, techTab, settlementTechList, techLegendBox;
         readonly Button playButton, stepButton, newWorldButton, closeCharacterButton, stateModeButton, faithModeButton,
-            chronicleTabButton, timelineTabButton, faithsTabButton, historyTabButton, whyBackButton, whyCloseButton, highPriestButton;
+            chronicleTabButton, timelineTabButton, faithsTabButton, historyTabButton, whyBackButton, whyCloseButton, highPriestButton,
+            techModeButton, soilModeButton, techTabButton;
         readonly SliderInt speedSlider;
         readonly Toggle fastForwardToggle, chronicleFilterToggle;
         readonly TextField seedField;
         readonly Label dateLabel, speedLabel, settlementTitle, settlementNote, settlementStats, settlementIdeas, characterTitle, characterBody,
-            chronicleCount, worldStats, legendLabel, hoverLabel, timelineHeader, faithsHeader, whyTitle, settlementTemple, settlementRivals, historyHeader;
+            chronicleCount, worldStats, legendLabel, hoverLabel, timelineHeader, faithsHeader, whyTitle, settlementTemple, settlementRivals, historyHeader,
+            settlementTech, settlementSoil, settlementTechTitle, techHeader;
         readonly ListView chronicleList;
-        readonly ScrollView timelineScroll, faithsScroll, whyScroll, historyScroll, settlementScroll;
+        readonly ScrollView timelineScroll, faithsScroll, whyScroll, historyScroll, settlementScroll, techScroll;
 
         readonly List<WorldEvent> chronicleItems = new List<WorldEvent>();
         readonly List<(int id, double share)> settlementIdeaShares = new List<(int, double)>();
@@ -73,7 +84,15 @@ namespace CivSim.Viewer
         readonly List<int> legendReligions = new List<int>();
         readonly List<int> legendBeliefs = new List<int>();
         readonly List<LineChart> historyCharts = new List<LineChart>();
-        LineChart worldPopChart, settlementsChart, eventsChart, ideasChart, sPopChart, sFoodChart, sFaithChart;
+        LineChart worldPopChart, settlementsChart, eventsChart, ideasChart, sPopChart, sFoodChart, sFaithChart,
+            techsChart, soilChart, techEventsChart, sTechsChart, sSoilChart;
+        readonly List<int> settlementTechIds = new List<int>();
+        readonly List<Label> settlementTechRows = new List<Label>();
+        readonly List<int> techTabIds = new List<int>();
+        readonly List<Label> techTabRows = new List<Label>();
+        readonly List<Label> techFirstRows = new List<Label>();
+        readonly List<int> legendTechLevels = new List<int>();
+        string techKey, settlementTechKey;
         Label historySettlementHeader;
         VisualElement historySettlementBox;
         string historyKey;
@@ -127,6 +146,28 @@ namespace CivSim.Viewer
         public IReadOnlyList<int> LegendReligions { get { return legendReligions; } }
         public IReadOnlyList<int> LegendBeliefs { get { return legendBeliefs; } }
         public IReadOnlyList<LineChart> HistoryCharts { get { return historyCharts; } }
+        /// <summary>Settlement panel, Technology section: the summary (count and effects), the soil/hardship text, and
+        /// the technique rows (Techs.All indices in display order, grouped by domain).</summary>
+        public string SettlementTechText { get { return settlementTech.text; } }
+        public string SettlementSoilText { get { return settlementSoil.text; } }
+        public IReadOnlyList<int> SettlementTechIds { get { return settlementTechIds; } }
+        public IEnumerable<string> SettlementTechRowTexts { get { foreach (var l in settlementTechRows) yield return l.text; } }
+        public IEnumerable<string> SettlementTechDomainTexts { get { foreach (var c in settlementTechList.Children()) if (c.ClassListContains("tech-domain")) yield return ((Label)c).text; } }
+        /// <summary>Technology tab: techniques in display order, their texts and first-invention lines.</summary>
+        public IReadOnlyList<int> TechTabIds { get { return techTabIds; } }
+        public IEnumerable<string> TechTabTexts { get { foreach (var l in techTabRows) yield return l.text; } }
+        public IEnumerable<string> TechFirstTexts { get { foreach (var l in techFirstRows) yield return l.text; } }
+        public string TechHeaderText { get { return techHeader.text; } }
+        /// <summary>Technology legend: the technique counts given a swatch.</summary>
+        public IReadOnlyList<int> LegendTechLevels { get { return legendTechLevels; } }
+        /// <summary>Every label in the map's legend box (swatch and marker captions), in order.</summary>
+        public IEnumerable<string> LegendItemTexts { get { return faithLegend.Query<Label>(className: "legend-label").ToList().Select(l => l.text); } }
+        public int HighlightedTech { get { return app.Map != null ? app.Map.HighlightTech : -1; } }
+        public LineChart TechsChart { get { return techsChart; } }
+        public LineChart SoilChart { get { return soilChart; } }
+        public LineChart TechEventsChart { get { return techEventsChart; } }
+        public LineChart SettlementTechsChart { get { return sTechsChart; } }
+        public LineChart SettlementSoilChart { get { return sSoilChart; } }
         public LineChart WorldPopulationChart { get { return worldPopChart; } }
         public LineChart SettlementsChart { get { return settlementsChart; } }
         public LineChart EventsChart { get { return eventsChart; } }
@@ -176,6 +217,16 @@ namespace CivSim.Viewer
             faithsTabButton = Q<Button>("faithsTabButton");
             historyTabButton = Q<Button>("historyTabButton");
             highPriestButton = Q<Button>("highPriestButton");
+            techModeButton = Q<Button>("techModeButton");
+            soilModeButton = Q<Button>("soilModeButton");
+            techTabButton = Q<Button>("techTabButton");
+            techTab = Q<VisualElement>("techTab");
+            techScroll = Q<ScrollView>("techScroll");
+            techHeader = Q<Label>("techHeader");
+            settlementTech = Q<Label>("settlementTech");
+            settlementTechTitle = Q<Label>("settlementTechTitle");
+            settlementSoil = Q<Label>("settlementSoil");
+            settlementTechList = Q<VisualElement>("settlementTechList");
             settlementTemple = Q<Label>("settlementTemple");
             settlementRivals = Q<Label>("settlementRivals");
             historyHeader = Q<Label>("historyHeader");
@@ -223,6 +274,9 @@ namespace CivSim.Viewer
             closeCharacterButton.clicked += () => ShowCharacter(-1);
             stateModeButton.clicked += () => SetMapMode(MapView.MapMode.State);
             faithModeButton.clicked += () => SetMapMode(MapView.MapMode.Faith);
+            techModeButton.clicked += () => SetMapMode(MapView.MapMode.Technology);
+            soilModeButton.clicked += () => SetMapMode(MapView.MapMode.Soil);
+            techTabButton.clicked += () => SelectTab(Tab.Technology);
             chronicleTabButton.clicked += () => SelectTab(Tab.Chronicle);
             timelineTabButton.clicked += () => SelectTab(Tab.Timeline);
             faithsTabButton.clicked += () => SelectTab(Tab.Faiths);
@@ -311,7 +365,8 @@ namespace CivSim.Viewer
         {
             newWorldButton.SetEnabled(true);
             chronicleSeen = -1;
-            notablesKey = timelineKey = faithsKey = historyKey = null;
+            notablesKey = timelineKey = faithsKey = historyKey = techKey = settlementTechKey = null;
+            if (app.Map != null) app.Map.HighlightTech = -1;
             story = null;
             shownCharacter = -1;
             characterPanel.AddToClassList("hidden");
@@ -364,6 +419,7 @@ namespace CivSim.Viewer
                 settlementRivals.text = "";
                 templeRivalIds.Clear();
                 SetHighPriest(-1, "");
+                RefreshTechnology(w, null);
                 SetNotables(w, null);
                 return;
             }
@@ -394,6 +450,7 @@ namespace CivSim.Viewer
             settlementStats.text = sb.ToString();
             settlementIdeas.text = IdeasHere(w, s);
             RefreshTemple(w, s);
+            RefreshTechnology(w, s);
             SetNotables(w, s);
         }
 
@@ -480,6 +537,9 @@ namespace CivSim.Viewer
         /// <summary>Scroll the History tab down to the selected settlement's charts.</summary>
         public void ScrollHistoryToSettlement() { historyScroll.ScrollTo(sFaithChart.ReadoutLabel); }
 
+        /// <summary>Scroll the History tab to the technology and soil charts.</summary>
+        public void ScrollHistoryToTechnology() { historyScroll.ScrollTo(techEventsChart.ReadoutLabel); }
+
         /// <summary>The beliefs and customs held in a settlement, largest share first, with the majority belief.</summary>
         string IdeasHere(World w, Settlement s)
         {
@@ -528,7 +588,7 @@ namespace CivSim.Viewer
             notableGroups.Clear();
             if (s == null) return;
             if (s.Notables.Count == 0) { notablesList.Add(new Label("(none)")); return; }
-            foreach (var role in new[] { CharacterRole.Rebel, CharacterRole.Priest, CharacterRole.Prophet })
+            foreach (var role in new[] { CharacterRole.Rebel, CharacterRole.Priest, CharacterRole.Prophet, CharacterRole.Ruler })
             {
                 int n = 0;
                 foreach (var ch in s.Notables) if (ch.Role == role) n++;
@@ -553,7 +613,7 @@ namespace CivSim.Viewer
 
         public static string RoleGroup(CharacterRole role)
         {
-            return role == CharacterRole.Priest ? "Priests" : role == CharacterRole.Prophet ? "Prophets" : "Rebels";
+            return role == CharacterRole.Priest ? "Priests" : role == CharacterRole.Prophet ? "Prophets" : role == CharacterRole.Ruler ? "Rulers" : "Rebels";
         }
 
         static string NotableLine(World w, Character ch)
@@ -566,9 +626,253 @@ namespace CivSim.Viewer
                 role = t != null && t.HighPriest == ch.Id ? ", high priest of " + w.IdeaById(t.Faith).Name : ", priest";
             }
             else if (ch.Role == CharacterRole.Prophet) role = ", prophet";
+            else if (ch.Role == CharacterRole.Ruler)
+            {
+                var s = ch.Settlement > 0 ? w.Settlements[ch.Settlement - 1] : null;
+                var pol = PolitySystem.Of(w, s);
+                role = pol != null && pol.Ruler == ch.Id ? ", ruler of " + Names.Polity(w, pol.Id) : ", former ruler";
+            }
             return Names.CharacterIn(w, ch.Id, ch.Settlement) + ", " + ch.AgeYears + role + (ch.Status == CharacterStatus.Imprisoned ? ", imprisoned" : "")
                 + (ch.FactionGroup >= 0 ? ", faction leader" : "") + (ch.FoundedIdea > 0 ? ", founder of " + w.IdeaById(ch.FoundedIdea).Name : "")
                 + "  (standing " + ch.Standing.ToString("0.00", Inv) + ")";
+        }
+
+        // ---------- technology ----------
+
+        /// <summary>The settlement panel's Technology section: known techniques by domain, effects, soil and hardships.</summary>
+        void RefreshTechnology(World w, Settlement s)
+        {
+            if (w == null || s == null)
+            {
+                settlementTech.text = "";
+                settlementSoil.text = "";
+                SetTechRows(w, null);
+                return;
+            }
+            int known = TechSystem.KnownCount(s);
+            settlementTech.text = (known == 0 ? "Knows no techniques yet." : "Knows " + known + " of " + Techs.Count + " techniques.")
+                + "\nEffects: " + EffectsText(s.TechYield, s.TechCraft, s.TechSpoilage, s.TechPlague, s.TechDefense, s.TechInvention, s.TechDegrade, "none yet") + ".";
+            SetTechRows(w, s);
+            settlementSoil.text = SoilText(w, s);
+        }
+
+        /// <summary>One row per known technique, under its domain; rebuilt only when the set or its sources change.</summary>
+        void SetTechRows(World w, Settlement s)
+        {
+            var key = new StringBuilder(s != null ? s.Id.ToString(Inv) : "-");
+            if (s != null && s.Techs != null)
+                for (int t = 0; t < Techs.Count; t++) if (s.Techs[t]) key.Append(',').Append(t).Append(':').Append(s.TechSince[t]).Append(':').Append(s.TechFrom[t]);
+            if (key.ToString() == settlementTechKey) return;
+            settlementTechKey = key.ToString();
+            settlementTechList.Clear();
+            settlementTechIds.Clear();
+            settlementTechRows.Clear();
+            if (s == null || s.Techs == null) return;
+            foreach (TechDomain domain in Enum.GetValues(typeof(TechDomain)))
+            {
+                bool any = false;
+                for (int t = 0; t < Techs.Count; t++)
+                {
+                    var d = Techs.All[t];
+                    if (d.Domain != domain || !s.Techs[t]) continue;
+                    if (!any)
+                    {
+                        any = true;
+                        var head = new Label(DomainName(domain));
+                        head.AddToClassList("tech-domain");
+                        settlementTechList.Add(head);
+                    }
+                    var row = new Label(TechRowText(w, s, t));
+                    row.AddToClassList("tech-row");
+                    int tech = t, from = s.TechFrom[t], self = s.Id;
+                    ulong ev = s.TechEvent[t];
+                    // From elsewhere: select the source; invented here: ask why.
+                    Action open = from > 0 && from != self ? (Action)(() => app.Select(from)) : () => { if (ev != 0) ShowWhy(ev); };
+                    row.AddToClassList("link");
+                    row.userData = open;
+                    row.AddManipulator(new Clickable(open));
+                    settlementTechList.Add(row);
+                    settlementTechIds.Add(tech);
+                    settlementTechRows.Add(row);
+                }
+            }
+        }
+
+        /// <summary>Click technique row i of the settlement panel (the same handler as the pointer).</summary>
+        public void ClickSettlementTechRow(int i) { ((Action)settlementTechRows[i].userData)(); }
+
+        /// <summary>"the plough: year 34, invented here" / "...: year 80, from Velmor" / "...: year 90, brought by its founders from Velmor".</summary>
+        public static string TechRowText(World w, Settlement s, int t)
+        {
+            int from = s.TechFrom[t];
+            string where = from == s.Id ? "invented here"
+                : from == s.FoundedFrom && s.TechSince[t] == s.FoundedSeason ? "brought by its founders from " + Names.Settlement(w, from)
+                : from > 0 ? "from " + Names.Settlement(w, from) : "known";
+            return Techs.All[t].Name + ": year " + World.YearOf(s.TechSince[t]) + ", " + where;
+        }
+
+        public static string DomainName(TechDomain d) { return d.ToString(); }
+
+        /// <summary>Effects as plain words: "harvests +15%, goods made +10%, raid defense +0.08", or the fallback when there are none.</summary>
+        public static string EffectsText(double yield, double craft, double spoilage, double plague, double defense, double invention, double degrade, string none)
+        {
+            var parts = new List<string>();
+            if (yield != 1) parts.Add("harvests " + SignedPct(yield));
+            if (craft != 1) parts.Add("goods made " + SignedPct(craft));
+            if (spoilage != 1) parts.Add("food spoilage " + SignedPct(spoilage));
+            if (plague != 1) parts.Add("plague deaths " + SignedPct(plague));
+            if (defense != 0) parts.Add("raid defense +" + defense.ToString("0.00", Inv));
+            if (invention != 1) parts.Add("invention " + SignedPct(invention));
+            if (degrade != 1) parts.Add("soil wear " + SignedPct(degrade));
+            return parts.Count > 0 ? string.Join(", ", parts) : none;
+        }
+
+        public static string TechEffects(TechDef d) { return EffectsText(d.Yield, d.Craft, d.Spoilage, d.Plague, d.Defense, d.Invention, d.Degrade, "no direct effect"); }
+
+        /// <summary>A multiplier as a signed percentage change: 1.15 -> "+15%", 0.8 -> "-20%".</summary>
+        public static string SignedPct(double m)
+        {
+            double v = Math.Round(100 * (m - 1), MidpointRounding.AwayFromZero);
+            return (v >= 0 ? "+" : "") + v.ToString("0", Inv) + "%";
+        }
+
+        /// <summary>Soil, land, hardship memories, the likeliest inventions this year, and techniques lost here.</summary>
+        string SoilText(World w, Settlement s)
+        {
+            var p = w.Params;
+            var sb = new StringBuilder();
+            sb.Append("Soil quality ").Append(Pct(s.SoilQuality)).Append(", worked at ").Append(Pct(s.SoilIntensity)).Append(" of its potential (")
+              .Append(s.SoilIntensity > p.SoilSustainable ? "above" : "within").Append(" the ").Append(Pct(p.SoilSustainable)).Append(" it can bear, so it ")
+              .Append(s.SoilIntensity > p.SoilSustainable ? "is wearing out" : s.SoilQuality < 1 ? "is recovering" : "holds").Append(")\n");
+            if (s.LandBase > 0) sb.Append("Land ").Append(N((long)Math.Round(s.Land))).Append(" of an original ").Append(N((long)Math.Round(s.LandBase)))
+                .Append(" (").Append(Pct(s.Land / s.LandBase)).Append(")\n");
+            else sb.Append("Land ").Append(N((long)Math.Round(s.Land))).Append('\n');
+            sb.Append("Hardships remembered: famine ").Append(F2(s.FamineMemory)).Append(", raids ").Append(F2(s.RaidMemory)).Append(", plague ").Append(F2(s.PlagueMemory));
+            var likely = LikelyInventionsOf(w, s);
+            if (likely.Count > 0)
+            {
+                var parts = new List<string>();
+                foreach (var (t, rate) in likely) parts.Add(Techs.All[t].Name + " " + RatePct(rate));
+                sb.Append("\nLikeliest inventions this year: ").Append(string.Join(", ", parts));
+            }
+            var lost = new List<string>();
+            foreach (var e in w.Chronicle) if (e.Type == WorldEventType.TechLost && e.Settlement == s.Id) lost.Add(e.Detail + " (year " + World.YearOf(e.Season) + ")");
+            if (lost.Count > 0) sb.Append("\nLost here: ").Append(string.Join(", ", lost));
+            return sb.ToString();
+        }
+
+        /// <summary>The techniques a live settlement is likeliest to invent this year (TechSystem.InventionRate), most likely first.</summary>
+        public static List<(int t, double rate)> LikelyInventionsOf(World w, Settlement s)
+        {
+            var list = new List<(int, double)>();
+            // InventionRate allocates the arrays of a settlement with none, so only ask settlements that have them.
+            if (!s.Alive || s.Population <= 0 || s.Techs == null) return list;
+            for (int t = 0; t < Techs.Count; t++)
+            {
+                double r = TechSystem.InventionRate(w, s, t);
+                if (r > 0) list.Add((t, r));
+            }
+            list.Sort((a, b) => a.Item2 != b.Item2 ? b.Item2.CompareTo(a.Item2) : a.Item1.CompareTo(b.Item1));
+            if (list.Count > LikelyInventions) list.RemoveRange(LikelyInventions, list.Count - LikelyInventions);
+            return list;
+        }
+
+        /// <summary>A yearly chance as a percentage: "1.2%", "0.04%", or "<0.01%".</summary>
+        public static string RatePct(double r) { return r < 0.0001 ? "<0.01%" : (100 * r).ToString(r < 0.01 ? "0.00" : "0.0", Inv) + "%"; }
+
+        /// <summary>Scroll the settlement panel so the Technology section is in view.</summary>
+        public void ScrollToTechnology() { settlementScroll.ScrollTo(settlementTechTitle); }
+
+        /// <summary>The Technology tab: every technique with tier, prerequisites, effects, first inventor, counts and reach.</summary>
+        void RefreshTechTab(bool force)
+        {
+            var w = app.World;
+            if (w == null) return;
+            string key = w.GetHashCode() + ":" + w.Year + ":" + HighlightedTech;
+            if (!force && key == techKey) return;
+            techKey = key;
+            techScroll.Clear();
+            techTabIds.Clear();
+            techTabRows.Clear();
+            techFirstRows.Clear();
+            int invented = 0;
+            for (int t = 0; t < Techs.Count; t++) if (w.TechFirst[t] != 0) invented++;
+            techHeader.text = Techs.Count + " techniques, " + invented + " invented somewhere; " + HistoryRecorder.MeanTechsKnown(w).ToString("0.0", Inv)
+                + " known per settlement on average, median soil quality " + Pct(HistoryRecorder.MedianSoilQuality(w))
+                + ". Click a technique to ring the settlements that know it (gold: first inventor); click its first invention to ask why.";
+            var x = Story;
+            foreach (TechDomain domain in Enum.GetValues(typeof(TechDomain)))
+            {
+                var head = new Label(DomainName(domain));
+                head.AddToClassList("faith-group");
+                techScroll.Add(head);
+                for (int t = 0; t < Techs.Count; t++)
+                {
+                    if (Techs.All[t].Domain != domain) continue;
+                    int tech = t;
+                    var row = new Label(TechLine(w, t));
+                    row.AddToClassList("tech-tab-row");
+                    row.EnableInClassList("selected", HighlightedTech == t);
+                    Action highlight = () => HighlightTech(HighlightedTech == tech ? -1 : tech);
+                    row.userData = highlight;
+                    row.AddManipulator(new Clickable(highlight));
+                    techScroll.Add(row);
+                    var first = new Label(FirstLine(x, t));
+                    first.AddToClassList("tech-first");
+                    ulong ev = w.TechFirst[t];
+                    Action why = () => { if (ev != 0) ShowWhy(ev); };
+                    first.userData = why;
+                    if (ev != 0) { first.AddToClassList("link"); first.AddManipulator(new Clickable(why)); }
+                    techScroll.Add(first);
+                    techTabIds.Add(t);
+                    techTabRows.Add(row);
+                    techFirstRows.Add(first);
+                }
+            }
+        }
+
+        /// <summary>Click Technology-tab row i (highlight its knowers; again to clear), or its first-invention line (Why?).</summary>
+        public void ClickTechRow(int i) { ((Action)techTabRows[i].userData)(); }
+        public void ClickTechFirst(int i) { ((Action)techFirstRows[i].userData)(); }
+
+        /// <summary>Ring the settlements that know a technique on the map (-1 clears).</summary>
+        public void HighlightTech(int tech)
+        {
+            if (app.Map == null) return;
+            app.Map.HighlightTech = tech >= 0 && tech < Techs.Count ? tech : -1;
+            if (app.World != null) app.Map.Refresh(app.World, app.SelectedSettlement);
+            for (int i = 0; i < techTabRows.Count; i++) techTabRows[i].EnableInClassList("selected", techTabIds[i] == app.Map.HighlightTech);
+            techKey = null;
+            RefreshLegend();
+            if (tab == Tab.Technology) RefreshTechTab(true);
+        }
+
+        /// <summary>A Technology-tab entry: name, tier, what it needs and spurs it, effects, counts and reach.</summary>
+        public static string TechLine(World w, int t)
+        {
+            var d = Techs.All[t];
+            int alive = 0, knowers = 0;
+            foreach (var s in w.Settlements) if (s.Alive) { alive++; if (TechSystem.Knows(s, t)) knowers++; }
+            var pre = new List<string>();
+            foreach (var q in d.Prereqs) pre.Add(Techs.All[q].Name);
+            string spur = d.Need == TechNeed.Famine ? "spurred by famine" : d.Need == TechNeed.Raid ? "spurred by raids" : d.Need == TechNeed.Plague ? "spurred by plague" : "";
+            string res = d.Resource == TechResource.Fertility ? "likelier on fertile land" : d.Resource == TechResource.Materials ? "likelier where materials are rich" : "";
+            string drivers = spur.Length > 0 && res.Length > 0 ? spur + ", " + res : spur + res;
+            return Cap(d.Name) + " (tier " + d.Tier + ")" + (drivers.Length > 0 ? ", " + drivers : "")
+                + "\nNeeds " + (pre.Count > 0 ? string.Join(" and ", pre) : "nothing first") + ". Effects: " + TechEffects(d) + "."
+                + "\nKnown in " + knowers + " of " + alive + " settlements (" + SharePct(alive > 0 ? knowers / (double)alive : 0) + "); invented "
+                + Times(w.TechInventions[t]) + ", lost " + Times(w.TechLosses[t]);
+        }
+
+        static string Times(int n) { return n == 1 ? "once" : n + " times"; }
+
+        /// <summary>"First invented in Velmor, year 12. Why?" or "Not yet invented anywhere."</summary>
+        public static string FirstLine(StoryIndex x, int t)
+        {
+            var w = x.World;
+            var e = w.TechFirst[t] != 0 ? x.Event(w.TechFirst[t]) : null;
+            if (e == null) return "Not yet invented anywhere.";
+            return "First invented in " + Names.Settlement(w, e.Settlement) + ", year " + World.YearOf(e.Season) + ". Why?";
         }
 
         // ---------- chronicle ----------
@@ -627,6 +931,8 @@ namespace CivSim.Viewer
             timelineTab.EnableInClassList("hidden", t != Tab.Timeline);
             faithsTab.EnableInClassList("hidden", t != Tab.Faiths);
             historyTab.EnableInClassList("hidden", t != Tab.History);
+            techTab.EnableInClassList("hidden", t != Tab.Technology);
+            techTabButton.EnableInClassList("selected", t == Tab.Technology);
             historyTabButton.EnableInClassList("selected", t == Tab.History);
             chronicleTabButton.EnableInClassList("selected", t == Tab.Chronicle);
             timelineTabButton.EnableInClassList("selected", t == Tab.Timeline);
@@ -639,6 +945,7 @@ namespace CivSim.Viewer
             if (tab == Tab.Timeline) RefreshTimeline(force);
             else if (tab == Tab.Faiths) RefreshFaiths(force);
             else if (tab == Tab.History) RefreshHistory(force);
+            else if (tab == Tab.Technology) RefreshTechTab(force);
         }
 
         /// <summary>The timeline of the world, or of the selected settlement when the filter is on. Rebuilt once a year.</summary>
@@ -783,6 +1090,10 @@ namespace CivSim.Viewer
         static readonly Color SettlementsColor = new Color(0.42f, 0.78f, 0.45f);
         static readonly Color TemplesColor = new Color(1f, 0.84f, 0.3f);
         static readonly Color FoodColor = new Color(0.85f, 0.7f, 0.4f);
+        static readonly Color TechLineColor = new Color(0.45f, 0.9f, 1f);
+        static readonly Color SoilLineColor = new Color(0.8f, 0.66f, 0.3f);
+        static readonly Color InventionColor = new Color(0.55f, 0.82f, 0.5f);
+        static readonly Color LossColor = new Color(0.93f, 0.45f, 0.35f);
 
         void BuildHistoryCharts()
         {
@@ -790,6 +1101,9 @@ namespace CivSim.Viewer
             settlementsChart = AddChart("Settlements and standing temples", historyScroll);
             eventsChart = AddChart("Famines, riots and raids begun per year", historyScroll);
             ideasChart = AddChart("Holders of the five most held ideas", historyScroll);
+            techsChart = AddChart("Techniques known per settlement (mean)", historyScroll);
+            soilChart = AddChart("Soil quality (median settlement)", historyScroll);
+            techEventsChart = AddChart("Inventions and techniques lost per year", historyScroll);
             historySettlementHeader = new Label("");
             historySettlementHeader.AddToClassList("history-section");
             historyScroll.Add(historySettlementHeader);
@@ -799,6 +1113,8 @@ namespace CivSim.Viewer
             sFoodChart = AddChart("Food stores (years of need)", historySettlementBox);
             sFaithChart = AddChart("Majority belief", historySettlementBox);
             sFaithChart.AddToClassList("strip");
+            sTechsChart = AddChart("Techniques known", historySettlementBox);
+            sSoilChart = AddChart("Soil quality", historySettlementBox);
         }
 
         LineChart AddChart(string title, VisualElement parent)
@@ -842,6 +1158,13 @@ namespace CivSim.Viewer
                     ideaLines.Add(L(w.IdeaById(id).Name, MapView.FaithColor(id), i => series[i]));
                 }
             ideasChart.SetLines(n, year, ideaLines);
+            techsChart.SetLines(n, year, new[] { L("techniques", TechLineColor, i => h.MeanTechs[i]) });
+            soilChart.SetLines(n, year, new[] { L("soil", SoilLineColor, i => h.MedianSoil[i]) });
+            techEventsChart.SetLines(n, year, new[]
+            {
+                L("inventions", InventionColor, i => h.PerYear(h.Inventions, i)),
+                L("lost", LossColor, i => h.PerYear(h.Losses, i)),
+            });
 
             var s = app.SelectedSettlementObject;
             bool show = s != null && h.SettlementPopulation.ContainsKey(s.Id);
@@ -858,6 +1181,10 @@ namespace CivSim.Viewer
                 sFaithChart.SetStrip(n, year,
                     i => float.IsNaN(faith[i]) ? new Color(0, 0, 0, 0) : MapView.FaithColor((int)faith[i]),
                     i => float.IsNaN(faith[i]) ? "not yet founded" : faith[i] > 0 ? w.IdeaById((int)faith[i]).Name : "no majority belief");
+                var techs = h.SettlementTechs[s.Id];
+                var soil = h.SettlementSoil[s.Id];
+                sTechsChart.SetLines(n, year, new[] { L("techniques", TechLineColor, i => techs[i]) });
+                sSoilChart.SetLines(n, year, new[] { L("soil", SoilLineColor, i => soil[i]) });
             }
         }
 
@@ -968,6 +1295,8 @@ namespace CivSim.Viewer
             app.SetMapMode(mode);
             stateModeButton.EnableInClassList("selected", mode == MapView.MapMode.State);
             faithModeButton.EnableInClassList("selected", mode == MapView.MapMode.Faith);
+            techModeButton.EnableInClassList("selected", mode == MapView.MapMode.Technology);
+            soilModeButton.EnableInClassList("selected", mode == MapView.MapMode.Soil);
             RefreshLegend();
         }
 
@@ -975,13 +1304,65 @@ namespace CivSim.Viewer
         void RefreshLegend()
         {
             var w = app.World;
-            bool faith = app.Map != null && app.Map.Mode == MapView.MapMode.Faith;
-            legendLabel.text = faith ? FaithLegend : StateLegend;
-            faithLegend.EnableInClassList("hidden", !faith);
+            var mode = app.Map != null ? app.Map.Mode : MapView.MapMode.State;
+            int hl = HighlightedTech;
+            legendLabel.text = mode == MapView.MapMode.Faith ? FaithLegend : mode == MapView.MapMode.Technology ? string.Format(Inv, TechLegend, Techs.Count)
+                : mode == MapView.MapMode.Soil ? SoilLegend : StateLegend;
+            bool box = mode != MapView.MapMode.State || hl >= 0;
+            faithLegend.EnableInClassList("hidden", !box);
             faithLegend.Clear();
             legendReligions.Clear();
             legendBeliefs.Clear();
-            if (!faith || w == null) return;
+            legendTechLevels.Clear();
+            if (w == null) return;
+            if (mode == MapView.MapMode.Faith) FaithLegendItems(w);
+            else if (mode == MapView.MapMode.Technology) TechLegendItems(w);
+            else if (mode == MapView.MapMode.Soil) SoilLegendItems(w);
+            if (hl >= 0)
+            {
+                var row = LegendRow(Cap(Techs.All[hl].Name) + ":");
+                int knowers = 0;
+                foreach (var s in w.Settlements) if (s.Alive && TechSystem.Knows(s, hl)) knowers++;
+                AddMarker(row, "knower", "known (" + knowers + ")");
+                int first = MapView.FirstInventor(w, hl);
+                AddMarker(row, "first", first > 0 ? "first invented: " + Names.Settlement(w, first) + (w.Settlements[first - 1].Alive ? "" : " (abandoned)") : "not yet invented");
+            }
+        }
+
+        /// <summary>Technology legend: a swatch per technique count held by some live settlement (0 always shown), with how many.</summary>
+        void TechLegendItems(World w)
+        {
+            var count = new int[Techs.Count + 1];
+            foreach (var s in w.Settlements) if (s.Alive) count[TechSystem.KnownCount(s)]++;
+            var row = LegendRow(null);
+            for (int k = 0; k <= Techs.Count; k++)
+            {
+                if (count[k] == 0 && k != 0) continue;
+                legendTechLevels.Add(k);
+                AddLegendItem(MapView.TechColor(k), k + " (" + count[k] + ")", row);
+            }
+        }
+
+        /// <summary>Soil legend: bands of 0.1 from SoilScaleMin to 1, with how many live settlements fall in each.</summary>
+        void SoilLegendItems(World w)
+        {
+            var row = LegendRow(null);
+            foreach (var (lo, hi) in SoilBands())
+            {
+                int n = 0;
+                foreach (var s in w.Settlements) if (s.Alive && s.SoilQuality >= lo && (s.SoilQuality < hi || hi >= 1)) n++;
+                AddLegendItem(MapView.SoilColor((lo + hi) / 2), Pct(lo) + "-" + Pct(hi) + " (" + n + ")", row);
+            }
+        }
+
+        /// <summary>The soil legend's bands: [0.5, 0.6), ..., [0.9, 1.0] (the last includes 1).</summary>
+        public static IEnumerable<(double lo, double hi)> SoilBands()
+        {
+            for (int i = 0; i < 5; i++) yield return (MapView.SoilScaleMin + 0.1 * i, MapView.SoilScaleMin + 0.1 * (i + 1));
+        }
+
+        void FaithLegendItems(World w)
+        {
             var markers = LegendRow(null);
             AddMarker(markers, "temple", "temple (its faith's colour)");
             AddMarker(markers, "holy", "holy site (star)");
@@ -1122,7 +1503,8 @@ namespace CivSim.Viewer
             return Names.Settlement(w, s.Id) + ": " + N(s.Population) + " people"
                 + (s.MajorityBelief > 0 ? ", most hold " + w.IdeaById(s.MajorityBelief).Name : "")
                 + (MapView.StandingTemple(w, s) != null ? ", temple of " + w.IdeaById(MapView.StandingTemple(w, s).Faith).Name : "")
-                + (s.OpenFamine != null ? ", in famine" : "");
+                + (s.OpenFamine != null ? ", in famine" : "")
+                + ", " + TechSystem.KnownCount(s) + (TechSystem.KnownCount(s) == 1 ? " technique" : " techniques") + ", soil " + Pct(s.SoilQuality);
         }
 
         // ---------- input ----------

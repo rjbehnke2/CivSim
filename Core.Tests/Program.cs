@@ -84,6 +84,8 @@ public static partial class Program
         Run("Religion: prophets, priests, holy sites and rivalry over 200 years", Test_LoopReligion);
         Run("Technology: effects, invention drivers, spread, loss and soil", Test_TechMechanics);
         Run("Technology: invention and diffusion over 200 years", Test_LoopTech);
+        Run("Polities: colonies, taxes, relief, order, aid, secession", Test_PolityMechanics);
+        Run("Polities: formation, rule and succession over 200 years", Test_LoopPolities);
         StoryTests();
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
@@ -690,7 +692,7 @@ public static partial class Program
         Check(famines > 10, "famines occur (" + famines + ")");
         Check(famineInHistory > 0, "closed famines enter cohort history");
         Check(riots > 5 && riotsFromFamine > riots / 2, "riots occur and most cite a famine (" + riotsFromFamine + "/" + riots + ")");
-        int rebels = 0; foreach (var ch in w.Characters) if (ch.Role == CharacterRole.Rebel) rebels++;
+        int rebels = 0; foreach (var ch in w.Characters) if ((ch.Role == CharacterRole.Rebel || ch.Role == CharacterRole.Ruler) && ch.RiotsLed > 0) rebels++; // rebels, crowned ones included
         Check(riotsLed == riots && promos == rebels && promos <= riots, "every riot has a leader, new or established (budget not reached; " + promos + " new for " + riots + " riots)");
         Check(promoLinked == promos, "each promotion is caused by a riot in its settlement");
         Check(famineBackstory > 0, "some leaders carry a famine in their backstory (" + famineBackstory + "/" + w.Characters.Count + ")");
@@ -1593,7 +1595,7 @@ public static partial class Program
         Check(prophetFounded, "a prophet's belief cites the crisis that raised them");
         bool rebelOnly = true;
         foreach (var e in w.Chronicle)
-            if (e.Type == WorldEventType.Riot && e.CharacterId >= 0 && w.CharacterById(e.CharacterId).Role != CharacterRole.Rebel) rebelOnly = false;
+            if (e.Type == WorldEventType.Riot && e.CharacterId >= 0 && w.CharacterById(e.CharacterId).Role != CharacterRole.Rebel && e.Season >= CrownedSeason(w, e.CharacterId)) rebelOnly = false;
         Check(rebelOnly, "only rebels lead riots");
         bool standing = true;
         foreach (var t in w.Temples)
@@ -1721,5 +1723,116 @@ public static partial class Program
             }
         Check(inherit, "new settlements carry knowledge from home");
         Check(TechWorld(81).StateHash() == w.StateHash(), "same seed, same technology");
+    }
+
+    static void Test_PolityMechanics()
+    {
+        var w = SmallWorld(73, 12, p => { p.JoinRate = 0; p.AnnexRate = 0; p.UniteRate = 0; p.PriestUniteRate = 0; p.CoupRate = 0; p.SecessionRate = 0; });
+        while (w.Season < 0) Simulator.Step(w);
+        Settlement a = null, b = null;
+        foreach (var s in w.Settlements) { foreach (var (o, _) in Links.Neighbours(w, s)) { a = s; b = o; break; } if (a != null) break; }
+        var p = w.Params;
+
+        // A colony and its independent parent form a council.
+        var founding = w.NewEvent(WorldEventType.Founding, b, 0);
+        PolitySystem.Colony(w, b, a, founding);
+        var pol = PolitySystem.Of(w, a);
+        Check(pol != null && PolitySystem.Of(w, b) == pol && pol.Capital == a.Id && pol.Government == Government.Council && pol.Members.Count == 2, "a colony and its parent form a council, the parent its capital");
+
+        // Taxes: members pay a share of goods, the capital half; part goes to the capital's court.
+        a.Goods = 1000; b.Goods = 1000; pol.Treasury = 0;
+        PolitySystem.Step(w);
+        Near(b.Goods, 1000 * (1 - p.TaxGoods), 1e-6, "a member pays the goods tax");
+        double paid = 1000 * p.TaxGoods * (1 + p.CapitalTaxShare);
+        Near(a.Goods, 1000 * (1 - p.TaxGoods * p.CapitalTaxShare) + p.CourtShare * paid, 1e-6, "the capital pays half and keeps the court's share");
+        Near(pol.Treasury, (1 - p.CourtShare) * paid, 1e-6, "the rest goes to the treasury");
+        Check(pol.Legitimacy >= 0 && pol.Legitimacy <= 1, "legitimacy stays in [0, 1] (" + pol.Legitimacy.ToString("F2") + ")");
+        Check(b.PolityBurden > 0 && b.PolityBurden > a.PolityBurden, "taxes weigh on members' grievance, less in the capital");
+
+        // Relief from the granary, order, suppression and aid.
+        pol.Granary = 1000; double stores = b.FoodStores; b.FoodStores = 0;
+        double given = PolitySystem.Relief(w, b, 100);
+        Near(given, 100 * p.PolityRelief, 1e-9, "the granary covers its share of a member's shortfall");
+        b.FoodStores = stores;
+        Near(PolitySystem.Order(w, b), p.PolityOrder * pol.Legitimacy, 1e-12, "order rises with legitimacy");
+        Check(PolitySystem.Suppression(w, b) > 1, "suppression is likelier in a polity");
+        a.SoldierLabor = 100; pol.Treasury = 1e9;
+        Near(PolitySystem.Aid(w, b, out _), p.PolityAid * 100, 1e-9, "other members send soldiers");
+        pol.Treasury = 0;
+        Near(PolitySystem.Aid(w, b, out _), 0, 1e-12, "but only when the treasury can pay");
+        var lone = w.Settlements.Find(s => s.PolityId == 0 && s.Alive);
+        Check(PolitySystem.Order(w, lone) == 0 && PolitySystem.Suppression(w, lone) == 1 && PolitySystem.Aid(w, lone, out _) == 0, "independent settlements are unaffected");
+
+        // Secession: an angry member leaves; a council left with one member ends.
+        p.SecessionRate = 100;
+        foreach (var c in b.AllCohorts) c.Grievance = 1;
+        int start = w.Chronicle.Count;
+        PolitySystem.Step(w);
+        Check(b.PolityId == 0, "an angry member secedes");
+        bool seceded = false, ended = false;
+        for (int i = start; i < w.Chronicle.Count; i++)
+        {
+            if (w.Chronicle[i].Type == WorldEventType.Secession && w.Chronicle[i].Settlement == b.Id) seceded = true;
+            if (w.Chronicle[i].Type == WorldEventType.PolityEnded && w.Chronicle[i].Polity == pol.Id) ended = true;
+        }
+        Check(seceded, "the secession enters the chronicle");
+        PolitySystem.Step(w);
+        for (int i = start; i < w.Chronicle.Count; i++) if (w.Chronicle[i].Type == WorldEventType.PolityEnded && w.Chronicle[i].Polity == pol.Id) ended = true;
+        Check(ended && pol.Ended && a.PolityId == 0, "a council down to one settlement dissolves");
+    }
+
+    /// <summary>When a character first came to rule (int.MaxValue if never).</summary>
+    static int CrownedSeason(World w, int id)
+    {
+        foreach (var e in w.Chronicle) if (e.Type == WorldEventType.Succession && e.CharacterId == id) return e.Season;
+        return int.MaxValue;
+    }
+
+    static World PolityWorld(ulong seed)
+    {
+        var w = SmallWorld(seed, 20, p => { p.UniteStanding = 0.3; p.UniteRate = 0.3; });
+        Simulator.Run(w, 4 * 200);
+        return w;
+    }
+
+    static void Test_LoopPolities()
+    {
+        var w = PolityWorld(91);
+        int founded = 0, chiefdoms = 0, heirs = 0, heirsOk = 0, joined = 0;
+        foreach (var e in w.Chronicle)
+        {
+            if (e.Type == WorldEventType.PolityFounded) { founded++; if (e.Detail == "a chiefdom") chiefdoms++; }
+            if (e.Type == WorldEventType.PolityJoined) joined++;
+            if (e.Type == WorldEventType.Succession && e.Detail == "heir of the house")
+            {
+                heirs++;
+                var ch = w.CharacterById(e.CharacterId);
+                var pol = w.Polities[e.Polity - 1];
+                if (ch.Role == CharacterRole.Ruler || !ch.Alive) if (ch.HouseId >= 0 && ch.HeirOf > 0) heirsOk++;
+            }
+        }
+        int standing = 0; foreach (var q in w.Polities) if (!q.Ended) standing++;
+        Console.WriteLine("  polities after 200 years: " + founded + " founded (" + chiefdoms + " chiefdoms), " + joined + " joinings, " + heirs + " heirs, " + standing + " standing, state hash " + w.StateHash().ToString("x16"));
+        Check(founded > 0 && chiefdoms > 0 && joined > 0, "polities form, chiefdoms among them, and others join");
+        Check(heirs == 0 || heirsOk == heirs, "heirs belong to the ruling house (" + heirsOk + "/" + heirs + ")");
+        bool consistent = true;
+        foreach (var s in w.Settlements)
+            if (s.PolityId > 0 && (!w.Polities[s.PolityId - 1].Members.Contains(s.Id) || w.Polities[s.PolityId - 1].Ended)) consistent = false;
+        foreach (var q in w.Polities)
+            foreach (var id in q.Members) if (w.Settlements[id - 1].PolityId != q.Id) consistent = false;
+        Check(consistent, "membership is consistent both ways");
+        bool rulers = true;
+        foreach (var q in w.Polities)
+        {
+            if (q.Ended || q.Government != Government.Chiefdom || q.Ruler <= 0) continue;
+            var r = w.CharacterById(q.Ruler);
+            bool recent = !r.Alive && w.Season - r.EndSeason <= 4;
+            if (!recent && !(r.Alive && r.Role == CharacterRole.Ruler && r.Settlement == q.Capital)) rulers = false;
+        }
+        Check(rulers, "every chiefdom's ruler lives in its capital (or died this year)");
+        bool rebelsOnly = true;
+        foreach (var e in w.Chronicle) if (e.Type == WorldEventType.Riot && e.CharacterId > 0 && e.Season >= CrownedSeason(w, e.CharacterId)) rebelsOnly = false;
+        Check(rebelsOnly, "rulers never lead riots");
+        Check(PolityWorld(91).StateHash() == w.StateHash(), "same seed, same polities");
     }
 }

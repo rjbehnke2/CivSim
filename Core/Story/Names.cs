@@ -117,6 +117,21 @@ namespace CivSim.Core.Story
         /// <summary>A house (named for its founding character's id), e.g. "the house of Taren".</summary>
         public static string House(World w, int houseId) { return "the house of " + Family(w.Seed, houseId); }
 
+        /// <summary>A polity by id, named for its first capital and its government now: "the chiefdom of Velmor" (a
+        /// kingdom from 4 members), "the Velmor league", "the holy realm of Velmor".</summary>
+        public static string Polity(World w, int polityId)
+        {
+            if (polityId < 1 || polityId > w.Polities.Count) return "a polity";
+            var pol = w.Polities[polityId - 1];
+            string at = Settlement(w, pol.Origin);
+            switch (pol.Government)
+            {
+                case Government.Council: return "the " + at + " league";
+                case Government.Theocracy: return "the holy realm of " + at;
+                default: return (pol.PeakMembers >= 4 ? "the kingdom of " : "the chiefdom of ") + at;
+            }
+        }
+
         /// <summary>A raider band by its chronicle party id, e.g. "the Red Jackals".</summary>
         public static string Raiders(World w, int party) { return "the " + Band(w.Seed, party - w.Params.RaiderPartyBase); }
 

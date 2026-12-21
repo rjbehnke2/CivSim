@@ -96,6 +96,13 @@ namespace CivSim.Core.Story
                     return t >= 0 && x.World.TechFirst[t] == e.Id ? 2.2 + 0.3 * Techs.All[t].Tier : 0.5;
                 }
                 case WorldEventType.TechLost: return 0.8;
+                case WorldEventType.PolityFounded: return 2.0;
+                case WorldEventType.Coup: return 2.2;
+                case WorldEventType.Secession: return 1.6;
+                case WorldEventType.PolityEnded: return 1.5;
+                case WorldEventType.PolityJoined: return 0.7;
+                case WorldEventType.Succession: return e.Detail != null && e.Detail.StartsWith("disputed") ? 1.2 : 0.6;
+                case WorldEventType.Law: return 0.6;
                 case WorldEventType.Rivalry: return 1.2;
                 case WorldEventType.Prophet: return 1.4;
                 case WorldEventType.HighPriest: return 0.2;
@@ -215,6 +222,9 @@ namespace CivSim.Core.Story
             (WorldEventType.Rivalry, "rivalry", "rivalries", false),
             (WorldEventType.TechInvented, "invention", "inventions", false),
             (WorldEventType.TechLost, "lost technique", "lost techniques", false),
+            (WorldEventType.PolityFounded, "new polity", "new polities", false),
+            (WorldEventType.Secession, "secession", "secessions", false),
+            (WorldEventType.Coup, "coup", "coups", false),
         };
 
         private static string Summary(Dictionary<(int, WorldEventType), (int n, long dead)> counts, int sec)

@@ -9,7 +9,9 @@ namespace CivSim.Viewer
     /// after every season; when a year completes it takes one sample: world population, live settlements, standing
     /// temples and the famines, riots and raids that began that year; the holders of every idea that has ever been
     /// among the most held (TrackedIdeas at a sample); and each settlement's population, food stores (in years of
-    /// need) and majority belief. Read-only over the world: no RNG, no state changes.
+    /// need) and majority belief. Technology (M8): the mean techniques known per live settlement, the median soil
+    /// quality of live settlements, the inventions and losses that year, and each settlement's techniques known and
+    /// soil quality. Read-only over the world: no RNG, no state changes.
     ///
     /// Memory is bounded: when Capacity samples are held, neighbouring pairs merge (levels keep the later value, counts
     /// add up) and each later sample covers twice as many years (Stride). So below Capacity years there is exactly one
@@ -32,12 +34,19 @@ namespace CivSim.Viewer
         public readonly List<float> Famines = new List<float>();
         public readonly List<float> Riots = new List<float>();
         public readonly List<float> Raids = new List<float>();
+        public readonly List<float> Inventions = new List<float>();
+        public readonly List<float> Losses = new List<float>();
+        /// <summary>Mean techniques known per live settlement, and the median soil quality of live settlements.</summary>
+        public readonly List<float> MeanTechs = new List<float>();
+        public readonly List<float> MedianSoil = new List<float>();
         /// <summary>Holders per tracked idea id, aligned with Years.</summary>
         public readonly Dictionary<int, List<float>> IdeaHolders = new Dictionary<int, List<float>>();
         /// <summary>Per settlement id, aligned with Years.</summary>
         public readonly Dictionary<int, List<float>> SettlementPopulation = new Dictionary<int, List<float>>();
         public readonly Dictionary<int, List<float>> SettlementFood = new Dictionary<int, List<float>>();
         public readonly Dictionary<int, List<float>> SettlementFaith = new Dictionary<int, List<float>>();
+        public readonly Dictionary<int, List<float>> SettlementTechs = new Dictionary<int, List<float>>();
+        public readonly Dictionary<int, List<float>> SettlementSoil = new Dictionary<int, List<float>>();
 
         public int Count { get { return Years.Count; } }
         /// <summary>Years per new sample (1 until the first merge).</summary>
@@ -51,7 +60,8 @@ namespace CivSim.Viewer
 
         World world;
         int lastYear, chronicleSeen;
-        float pendingFamines, pendingRiots, pendingRaids;
+        float pendingFamines, pendingRiots, pendingRaids, pendingInventions, pendingLosses;
+        const int EventKinds = 5;
         // Event counts by the year they began, for years not yet sampled.
         readonly Dictionary<int, float[]> eventsByYear = new Dictionary<int, float[]>();
 
@@ -60,12 +70,13 @@ namespace CivSim.Viewer
         {
             world = w;
             Years.Clear(); Spans.Clear(); Population.Clear(); Settlements.Clear(); Temples.Clear();
-            Famines.Clear(); Riots.Clear(); Raids.Clear();
+            Famines.Clear(); Riots.Clear(); Raids.Clear(); Inventions.Clear(); Losses.Clear(); MeanTechs.Clear(); MedianSoil.Clear();
             IdeaHolders.Clear(); SettlementPopulation.Clear(); SettlementFood.Clear(); SettlementFaith.Clear();
+            SettlementTechs.Clear(); SettlementSoil.Clear();
             eventsByYear.Clear();
             Stride = 1;
             PendingYears = 0;
-            pendingFamines = pendingRiots = pendingRaids = 0;
+            pendingFamines = pendingRiots = pendingRaids = pendingInventions = pendingLosses = 0;
             StartYear = lastYear = w != null ? w.Year : 0;
             chronicleSeen = w != null ? w.Chronicle.Count : 0;
             Version++;
@@ -79,10 +90,11 @@ namespace CivSim.Viewer
             for (int i = chronicleSeen; i < w.Chronicle.Count; i++)
             {
                 var e = w.Chronicle[i];
-                int k = e.Type == WorldEventType.Famine ? 0 : e.Type == WorldEventType.Riot ? 1 : e.Type == WorldEventType.Raid ? 2 : -1;
+                int k = e.Type == WorldEventType.Famine ? 0 : e.Type == WorldEventType.Riot ? 1 : e.Type == WorldEventType.Raid ? 2
+                    : e.Type == WorldEventType.TechInvented ? 3 : e.Type == WorldEventType.TechLost ? 4 : -1;
                 if (k < 0) continue;
                 int y = World.YearOf(e.Season);
-                if (!eventsByYear.TryGetValue(y, out var c)) eventsByYear[y] = c = new float[3];
+                if (!eventsByYear.TryGetValue(y, out var c)) eventsByYear[y] = c = new float[EventKinds];
                 c[k]++;
             }
             chronicleSeen = w.Chronicle.Count;
@@ -90,7 +102,7 @@ namespace CivSim.Viewer
             {
                 if (eventsByYear.TryGetValue(lastYear, out var c))
                 {
-                    pendingFamines += c[0]; pendingRiots += c[1]; pendingRaids += c[2];
+                    pendingFamines += c[0]; pendingRiots += c[1]; pendingRaids += c[2]; pendingInventions += c[3]; pendingLosses += c[4];
                     eventsByYear.Remove(lastYear);
                 }
                 lastYear++;
@@ -110,7 +122,10 @@ namespace CivSim.Viewer
             Settlements.Add(alive);
             Temples.Add(StandingTemples(w));
             Famines.Add(pendingFamines); Riots.Add(pendingRiots); Raids.Add(pendingRaids);
-            pendingFamines = pendingRiots = pendingRaids = 0;
+            Inventions.Add(pendingInventions); Losses.Add(pendingLosses);
+            pendingFamines = pendingRiots = pendingRaids = pendingInventions = pendingLosses = 0;
+            MeanTechs.Add((float)MeanTechsKnown(w));
+            MedianSoil.Add((float)MedianSoilQuality(w));
             PendingYears = 0;
 
             foreach (var idea in TopIdeas(w, TrackedIdeas))
@@ -129,11 +144,15 @@ namespace CivSim.Viewer
                     SettlementPopulation[s.Id] = pop = Padded(n);
                     SettlementFood[s.Id] = Padded(n);
                     SettlementFaith[s.Id] = Padded(n);
+                    SettlementTechs[s.Id] = Padded(n);
+                    SettlementSoil[s.Id] = Padded(n);
                 }
                 double need = s.Alive ? Simulator.AnnualConsumption(s, p) : 0;
                 pop.Add(s.Alive ? s.Population : 0);
                 SettlementFood[s.Id].Add(need > 0 ? (float)(s.FoodStores / need) : 0f);
                 SettlementFaith[s.Id].Add(s.Alive ? s.MajorityBelief : 0);
+                SettlementTechs[s.Id].Add(s.Alive ? TechSystem.KnownCount(s) : 0);
+                SettlementSoil[s.Id].Add(s.Alive ? (float)s.SoilQuality : float.NaN);
             }
             Version++;
             if (Count >= Capacity) Compact();
@@ -158,13 +177,18 @@ namespace CivSim.Viewer
                 Famines[i] = Famines[a] + Famines[b];
                 Riots[i] = Riots[a] + Riots[b];
                 Raids[i] = Raids[a] + Raids[b];
+                Inventions[i] = Inventions[a] + Inventions[b];
+                Losses[i] = Losses[a] + Losses[b];
+                MeanTechs[i] = MeanTechs[b];
+                MedianSoil[i] = MedianSoil[b];
                 Population[i] = Population[b];
                 Settlements[i] = Settlements[b];
                 Temples[i] = Temples[b];
             }
             Trim(Years, half); Trim(Spans, half); Trim(Famines, half); Trim(Riots, half); Trim(Raids, half);
             Trim(Population, half); Trim(Settlements, half); Trim(Temples, half);
-            foreach (var d in new[] { IdeaHolders, SettlementPopulation, SettlementFood, SettlementFaith })
+            Trim(Inventions, half); Trim(Losses, half); Trim(MeanTechs, half); Trim(MedianSoil, half);
+            foreach (var d in new[] { IdeaHolders, SettlementPopulation, SettlementFood, SettlementFaith, SettlementTechs, SettlementSoil })
                 foreach (var l in d.Values) { for (int i = 0; i < half; i++) l[i] = l[2 * i + 1]; Trim(l, half); }
             Stride *= 2;
             Version++;
@@ -179,6 +203,25 @@ namespace CivSim.Viewer
             int n = 0;
             foreach (var t in w.Temples) if (!t.Closed) n++;
             return n;
+        }
+
+        /// <summary>Mean TechSystem.KnownCount over live settlements (0 when none).</summary>
+        public static double MeanTechsKnown(World w)
+        {
+            int n = 0; long k = 0;
+            foreach (var s in w.Settlements) if (s.Alive) { n++; k += TechSystem.KnownCount(s); }
+            return n > 0 ? k / (double)n : 0;
+        }
+
+        /// <summary>Median SoilQuality over live settlements (the mean of the middle two for an even count; NaN when none).</summary>
+        public static double MedianSoilQuality(World w)
+        {
+            var q = new List<double>();
+            foreach (var s in w.Settlements) if (s.Alive) q.Add(s.SoilQuality);
+            if (q.Count == 0) return double.NaN;
+            q.Sort();
+            int m = q.Count / 2;
+            return q.Count % 2 == 1 ? q[m] : 0.5 * (q[m - 1] + q[m]);
         }
 
         /// <summary>Live ideas by holders, most first (ties: lower id).</summary>

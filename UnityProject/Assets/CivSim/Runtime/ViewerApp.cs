@@ -19,7 +19,9 @@ namespace CivSim.Viewer
     /// its high priest's biography, turns on the Faith map mode, opens the Faiths tab, scrolls the settlement panel to its
     /// temple and saves a screenshot; then saves the Timeline tab as &lt;file&gt;-timeline.png and the History tab (with a
     /// hover readout on the ideas chart) as &lt;file&gt;-history.png and its selected-settlement charts as
-    /// &lt;file&gt;-history-settlement.png, and quits.
+    /// &lt;file&gt;-history-settlement.png; then the Technology map and tab with a technique ringed and the settlement
+    /// panel's Technology section as &lt;file&gt;-tech.png, and the Soil map with the technology history as
+    /// &lt;file&gt;-soil.png, and quits.
     /// </summary>
     public sealed class ViewerApp : MonoBehaviour
     {
@@ -236,6 +238,48 @@ namespace CivSim.Viewer
                 ScreenCapture.CaptureScreenshot(fourth);
                 Debug.Log("[CivSim viewer] capture: settlement history, population readout '" + UI.SettlementPopulationChart.ReadoutText + "', faith now '"
                     + UI.SettlementFaithChart.ReadoutText + "', screenshot " + fourth);
+                for (int i = 0; i < 10; i++) yield return null;
+
+                // Technology: the settlement knowing most techniques, the Technology map and tab, the most widely known
+                // invented technique of the highest tier ringed on the map.
+                Settlement tech = null;
+                foreach (var s in World.Settlements)
+                    if (s.Alive && (tech == null || TechSystem.KnownCount(s) > TechSystem.KnownCount(tech)
+                        || (TechSystem.KnownCount(s) == TechSystem.KnownCount(tech) && s.Population > tech.Population))) tech = s;
+                Select(tech != null ? tech.Id : 0);
+                int ring = -1, ringKnowers = -1;
+                for (int t = 0; t < Techs.Count; t++)
+                {
+                    if (World.TechFirst[t] == 0) continue;
+                    int k = 0;
+                    foreach (var s in World.Settlements) if (s.Alive && TechSystem.Knows(s, t)) k++;
+                    if (ring < 0 || Techs.All[t].Tier > Techs.All[ring].Tier || (Techs.All[t].Tier == Techs.All[ring].Tier && k > ringKnowers)) { ring = t; ringKnowers = k; }
+                }
+                UI.SetMapMode(MapView.MapMode.Technology);
+                UI.SelectTab(ViewerUI.Tab.Technology);
+                UI.HighlightTech(ring);
+                UI.RefreshAll();
+                for (int i = 0; i < 20; i++) yield return null;
+                UI.ScrollToTechnology();
+                for (int i = 0; i < 20; i++) yield return null;
+                string fifth = System.IO.Path.ChangeExtension(path, null) + "-tech.png";
+                ScreenCapture.CaptureScreenshot(fifth);
+                Debug.Log("[CivSim viewer] capture: technology, selected " + SelectedSettlement + " knowing " + (tech != null ? TechSystem.KnownCount(tech) : 0) + " techniques, ringed '"
+                    + (ring >= 0 ? Techs.All[ring].Name : "-") + "' (" + ringKnowers + " knowers), legend '" + UI.LegendText + "', panel: " + UI.SettlementTechText.Replace("\n", " | ")
+                    + " | " + UI.SettlementSoilText.Replace("\n", " | ") + ", screenshot " + fifth);
+                for (int i = 0; i < 10; i++) yield return null;
+
+                UI.HighlightTech(-1);
+                UI.SetMapMode(MapView.MapMode.Soil);
+                UI.SelectTab(ViewerUI.Tab.History);
+                for (int i = 0; i < 20; i++) yield return null;
+                UI.ScrollHistoryToTechnology();
+                UI.TechEventsChart.SetHover(UI.TechEventsChart.SampleCount / 2);
+                for (int i = 0; i < 20; i++) yield return null;
+                string sixth = System.IO.Path.ChangeExtension(path, null) + "-soil.png";
+                ScreenCapture.CaptureScreenshot(sixth);
+                Debug.Log("[CivSim viewer] capture: soil map and technology history, '" + UI.TechsChart.ReadoutText + "', '" + UI.SoilChart.ReadoutText + "', '"
+                    + UI.TechEventsChart.ReadoutText + "', screenshot " + sixth);
                 for (int i = 0; i < 10; i++) yield return null;
             }
             Application.Quit();

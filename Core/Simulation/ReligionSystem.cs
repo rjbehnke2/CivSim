@@ -272,7 +272,7 @@ namespace CivSim.Core.Simulation
             long other = c.Ideas.BeliefTotal() - c.Ideas.Get(t.Faith);
             if (other <= 0) return 0;
             double zeal = Math.Max(0, w.IdeaById(t.Faith).Effects[DefaultDefs.Orthodoxy]);
-            return w.Params.Persecution * t.Authority * (0.5 + zeal) * other / c.Count;
+            return w.Params.Persecution * t.Authority * (0.5 + zeal) * other / c.Count * PolitySystem.PersecutionFactor(w, s, t.Faith);
         }
     }
 }

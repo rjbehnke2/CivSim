@@ -365,6 +365,53 @@ namespace CivSim.Core.Simulation
         /// 1. Quality never falls below SoilFloor.</summary>
         public double SoilSustainable = 0.88, SoilDegrade = 0.1, SoilRecovery = 0.1, SoilFloor = 0.5;
 
+        // ---- Polities (M9) ----
+        /// <summary>Polities off: no states form (for comparisons).</summary>
+        public bool PolitiesEnabled = true;
+        /// <summary>Formation: a rebel at standing >= UniteStanding (a high priest at temple authority >= PriestUniteAuthority)
+        /// in an independent settlement founds a polity with chance UniteRate (PriestUniteRate) x standing a year. An independent settlement joins a linked polity with chance
+        /// access x legitimacy x (JoinRate x (1 + JoinFaith x shared faith + JoinTrade x trade + JoinThreat x raid
+        /// memory) + AnnexRate x the ruler's standing).</summary>
+        public double UniteStanding = 0.45, UniteRate = 0.1, PriestUniteAuthority = 0.8, PriestUniteRate = 0.02, JoinRate = 0.01, JoinFaith = 1.0, JoinTrade = 1.0, JoinThreat = 1.0, AnnexRate = 0.04;
+        public double PolityInitialLegitimacy = 0.5;
+        /// <summary>Secession: a member whose adult grievance exceeds SecessionGrievance leaves with chance SecessionRate x
+        /// excess x (1 - legitimacy) a year (citing riots and famines of the last SecessionMemoryYears); the polity loses
+        /// SecessionLegitimacy. Coup: a strong rebel in the capital seizes power when legitimacy is below CoupLegitimacy,
+        /// with chance CoupRate x standing x shortfall; legitimacy starts again at CoupLegitimacyAfter.</summary>
+        public double SecessionGrievance = 0.3, SecessionRate = 0.3, SecessionLegitimacy = 0.05;
+        public int SecessionMemoryYears = 5;
+        public double CoupLegitimacy = 0.4, CoupRate = 0.3, CoupLegitimacyAfter = 0.3;
+        /// <summary>Succession in a chiefdom is disputed (a new house, legitimacy - DisputeLegitimacy) with chance
+        /// SuccessionDispute x (1 - legitimacy).</summary>
+        public double SuccessionDispute = 0.4, DisputeLegitimacy = 0.15;
+        /// <summary>Taxes each spring: TaxGoods of goods and TaxFood of food above a year's need (the capital pays
+        /// CapitalTaxShare as much; the state granary law doubles the food tax). CourtShare of the goods goes to the capital;
+        /// the rest to the treasury (TreasuryDecay a year). The granary holds up to GranaryYears of the polity's need
+        /// (GranarySpoilage a year). Taxes add TaxGrievance a season to members' grievance gain.</summary>
+        public double TaxGoods = 0.05, TaxFood = 0.05, CapitalTaxShare = 0.5, CourtShare = 0.3, TreasuryDecay = 0.1;
+        public double GranaryYears = 0.3, GranarySpoilage = 0.1, TaxGrievance = 0.003;
+        /// <summary>Powers: relief covers PolityRelief of a member's shortfall from the granary (GranaryLawRelief under the
+        /// law); riot threshold + PolityOrder x legitimacy; suppression x (1 + PolitySuppression x legitimacy), executions
+        /// cost ExecutionLegitimacy; other members send PolityAid of their soldiers' labor to a raid (scaled by the
+        /// treasury against AidTreasury goods per member).</summary>
+        public double PolityRelief = 0.3, GranaryLawRelief = 0.5, PolityOrder = 0.03, PolitySuppression = 0.5, ExecutionLegitimacy = 0.02;
+        public double PolityAid = 0.1, AidTreasury = 1000;
+        /// <summary>Laws: the state granary once members' mean famine memory exceeds GranaryLawFamine; conscription (defense
+        /// + ConscriptionDefense, grievance + ConscriptionGrievance a season) above ConscriptionRaids of mean raid memory,
+        /// repealed below ConscriptionRepeal; an official faith (spreads from the capital at OfficialFaithExposure;
+        /// its temples persecute 1 + OfficialPersecution times as hard).</summary>
+        public double GranaryLawFamine = 0.6, ConscriptionRaids = 0.6, ConscriptionRepeal = 0.1, ConscriptionDefense = 0.05, ConscriptionGrievance = 0.003;
+        public double OfficialFaithExposure = 0.02, OfficialPersecution = 0.5;
+        public int LawYears = 20;
+        /// <summary>Legitimacy moves LegitAdjust of the way to a target each year: LegitBase + performance (LegitPerformance x
+        /// (prosperity - LegitProsperity) / 0.3 clipped to +-1, - LegitFamine x share in famine - LegitRaid x raid memory)
+        /// + faith (LegitFaith x (2 x share holding the polity's faith - 1) + LegitTemple x the capital temple's authority)
+        /// + lineage (LegitAge x age / LegitAgeYears + LegitDynasty x the house's years / LegitDynastyYears, each capped at 1)
+        /// + fairness (- LegitTax - LegitGrievance x members' grievance - LegitConscription under conscription).</summary>
+        public double LegitAdjust = 0.2, LegitBase = 0.45, LegitPerformance = 0.15, LegitProsperity = 1.1, LegitFamine = 0.3, LegitRaid = 0.1;
+        public double LegitFaith = 0.1, LegitTemple = 0.05, LegitAge = 0.1, LegitAgeYears = 100, LegitDynasty = 0.1, LegitDynastyYears = 50;
+        public double LegitTax = 0.05, LegitGrievance = 0.4, LegitConscription = 0.05;
+
         /// <summary>History buffer shared by a settlement's cohorts. Must cover the formative windows of everyone alive.</summary>
         public int HistoryCapacity = 256;
 

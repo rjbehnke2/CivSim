@@ -13,6 +13,9 @@ namespace CivSim.Viewer
     /// (a diamond in its faith's colour, "Temples"), a holy-site marker (a gold star, "HolySites") and a red rivalry
     /// line over a link whose two settlements have temples of different faiths, thicker with the rivalry's strength
     /// ("Rivalries").
+    /// Technology (M8): the Technology mode colours discs by known techniques (TechColor, a sequential scale) and the
+    /// Soil mode by soil quality (SoilColor, 0.5 to 1). Selecting a technique (HighlightTech) rings every settlement
+    /// that knows it ("TechRings", one per site) and marks its first inventor with a larger gold ring.
     /// </summary>
     public sealed class MapView : MonoBehaviour
     {
@@ -33,9 +36,16 @@ namespace CivSim.Viewer
         public static readonly Color RivalryColor = new Color(0.95f, 0.22f, 0.2f, 0.85f);
         static readonly Color MarkerOutline = new Color(0.06f, 0.07f, 0.09f, 0.95f);
 
-        public enum MapMode { State, Faith }
-        /// <summary>What the disc colours show: settlement state (default) or majority belief.</summary>
+        public enum MapMode { State, Faith, Technology, Soil }
+        /// <summary>What the disc colours show: settlement state (default), majority belief, known techniques or soil quality.</summary>
         public MapMode Mode = MapMode.State;
+
+        /// <summary>The technique whose knowers are ringed (Techs.All index), or -1 for none.</summary>
+        public int HighlightTech = -1;
+        public static readonly Color KnowerRingColor = new Color(0.45f, 0.9f, 1f);
+        public static readonly Color FirstInventorRingColor = new Color(1f, 0.75f, 0.2f);
+        /// <summary>Soil mode's scale: SoilColor(SoilScaleMin) is the poorest colour (Core's SoilFloor default is 0.5).</summary>
+        public const double SoilScaleMin = 0.5;
 
         /// <summary>A riot within this many seasons counts as recent.</summary>
         public const int RecentRiotSeasons = 4;
@@ -44,7 +54,8 @@ namespace CivSim.Viewer
         /// <summary>Rivalry line width in map units: at least the minimum, plus the scale times the strength.</summary>
         public const float RivalryMinWidth = 0.035f, RivalryWidthScale = 0.12f;
 
-        Transform sitesRoot, edgesRoot, templesRoot, holyRoot, rivalryRoot;
+        Transform sitesRoot, edgesRoot, templesRoot, holyRoot, rivalryRoot, techRoot;
+        SpriteRenderer[] techRings = Array.Empty<SpriteRenderer>();
         SpriteRenderer[] discs = Array.Empty<SpriteRenderer>();
         SpriteRenderer[] templeMarks = Array.Empty<SpriteRenderer>();
         Transform[] templeOutlines = Array.Empty<Transform>();
@@ -61,6 +72,12 @@ namespace CivSim.Viewer
         public Transform TemplesRoot { get { return templesRoot; } }
         public Transform HolySitesRoot { get { return holyRoot; } }
         public Transform RivalriesRoot { get { return rivalryRoot; } }
+        public Transform TechRingsRoot { get { return techRoot; } }
+
+        /// <summary>Site indices (0-based) with a visible technique ring, its colour and its diameter.</summary>
+        public bool TechRingShown(int site) { return site >= 0 && site < techRings.Length && techRings[site].gameObject.activeSelf; }
+        public Color TechRingColor(int site) { return techRings[site].color; }
+        public float TechRingSize(int site) { return techRings[site].transform.localScale.x; }
 
         /// <summary>Site indices (0-based) with a visible temple marker, and its colour.</summary>
         public bool TempleMarkerShown(int site) { return site >= 0 && site < templeOutlines.Length && templeOutlines[site].gameObject.activeSelf; }
@@ -75,9 +92,10 @@ namespace CivSim.Viewer
         public void Build(World w)
         {
             DestroyChild(sitesRoot); DestroyChild(edgesRoot); DestroyChild(selection);
-            DestroyChild(templesRoot); DestroyChild(holyRoot); DestroyChild(rivalryRoot);
+            DestroyChild(templesRoot); DestroyChild(holyRoot); DestroyChild(rivalryRoot); DestroyChild(techRoot);
             EnsureSprites();
 
+            HighlightTech = -1;
             side = 1f;
             foreach (var s in w.Sites) side = Mathf.Max(side, (float)s.X, (float)s.Y);
 
@@ -143,6 +161,16 @@ namespace CivSim.Viewer
                 holyMarks[i] = holy;
             }
 
+            techRoot = NewChild("TechRings", transform).transform;
+            techRings = new SpriteRenderer[w.Sites.Count];
+            for (int i = 0; i < w.Sites.Count; i++)
+            {
+                var ring = NewSprite("Tech ring " + w.Sites[i].Id, techRoot, ringSprite, 3);
+                ring.transform.localPosition = new Vector2((float)w.Sites[i].X, (float)w.Sites[i].Y);
+                ring.gameObject.SetActive(false);
+                techRings[i] = ring;
+            }
+
             var sel = NewSprite("Selection", transform, ringSprite, 3);
             sel.color = SelectionColor;
             selection = sel.transform;
@@ -171,6 +199,7 @@ namespace CivSim.Viewer
                 discs[i].color = c;
             }
             RefreshReligion(w);
+            RefreshTechRings(w);
 
             var sel = selectedSettlement > 0 && selectedSettlement <= w.Settlements.Count ? w.Settlements[selectedSettlement - 1] : null;
             selection.gameObject.SetActive(sel != null);
@@ -221,6 +250,49 @@ namespace CivSim.Viewer
                 line.gameObject.SetActive(k >= 0);
                 if (k >= 0) line.transform.localScale = new Vector3(line.transform.localScale.x, RivalryWidth(k), 1);
             }
+        }
+
+        /// <summary>Rings on the settlements that know the highlighted technique; the first inventor's is gold and larger.</summary>
+        void RefreshTechRings(World w)
+        {
+            if (techRings.Length != w.Sites.Count) return;
+            int t = HighlightTech >= 0 && HighlightTech < Techs.Count ? HighlightTech : -1;
+            int first = t >= 0 ? FirstInventor(w, t) : 0;
+            for (int i = 0; i < techRings.Length; i++)
+            {
+                var s = SettlementAt(w, w.Sites[i]);
+                bool knows = s != null && t >= 0 && TechSystem.Knows(s, t);
+                bool isFirst = s != null && t >= 0 && s.Id == first;
+                var ring = techRings[i];
+                ring.gameObject.SetActive(knows || isFirst);
+                if (!knows && !isFirst) continue;
+                float r = Mathf.Max(discs[i].transform.localScale.x, MinDiameter) + (isFirst ? 0.2f : 0.08f);
+                ring.color = isFirst ? FirstInventorRingColor : KnowerRingColor;
+                ring.transform.localScale = new Vector3(r, r, 1);
+            }
+        }
+
+        /// <summary>The settlement where a technique was first invented (the settlement of World.TechFirst's event), or 0.</summary>
+        public static int FirstInventor(World w, int tech)
+        {
+            ulong id = w.TechFirst[tech];
+            if (id == 0) return 0;
+            var e = EventById(w, id);
+            return e != null ? e.Settlement : 0;
+        }
+
+        /// <summary>A chronicle event by id (the chronicle is in id order), or null.</summary>
+        public static WorldEvent EventById(World w, ulong id)
+        {
+            var c = w.Chronicle;
+            int lo = 0, hi = c.Count - 1;
+            while (lo <= hi)
+            {
+                int mid = (lo + hi) >> 1;
+                if (c[mid].Id == id) return c[mid];
+                if (c[mid].Id < id) lo = mid + 1; else hi = mid - 1;
+            }
+            return null;
         }
 
         /// <summary>The width a rivalry of strength k (0..1) is drawn at.</summary>
@@ -285,7 +357,29 @@ namespace CivSim.Viewer
         /// <summary>A disc's colour in a map mode.</summary>
         public static Color ColorFor(World w, Settlement s, MapMode mode)
         {
-            return mode == MapMode.Faith ? FaithColor(s.MajorityBelief) : StateColor(w, s);
+            switch (mode)
+            {
+                case MapMode.Faith: return FaithColor(s.MajorityBelief);
+                case MapMode.Technology: return TechColor(TechSystem.KnownCount(s));
+                case MapMode.Soil: return SoilColor(s.SoilQuality);
+                default: return StateColor(w, s);
+            }
+        }
+
+        static readonly Color[] TechStops = { new Color(0.22f, 0.25f, 0.42f), new Color(0.2f, 0.55f, 0.66f), new Color(0.55f, 0.82f, 0.5f), new Color(0.98f, 0.92f, 0.45f) };
+        static readonly Color[] SoilStops = { new Color(0.62f, 0.33f, 0.18f), new Color(0.8f, 0.66f, 0.3f), new Color(0.36f, 0.72f, 0.34f) };
+
+        /// <summary>Technology mode: a sequential scale from none known (dark blue) to all Techs.Count (pale yellow).</summary>
+        public static Color TechColor(int known) { return Ramp(TechStops, Mathf.Clamp01(known / (float)Math.Max(1, Techs.Count))); }
+
+        /// <summary>Soil mode: worn (SoilScaleMin or below, brown) through ochre to full quality (1, green).</summary>
+        public static Color SoilColor(double quality) { return Ramp(SoilStops, Mathf.Clamp01((float)((quality - SoilScaleMin) / (1 - SoilScaleMin)))); }
+
+        static Color Ramp(Color[] stops, float t)
+        {
+            float x = t * (stops.Length - 1);
+            int i = Mathf.Min(stops.Length - 2, (int)x);
+            return Color.Lerp(stops[i], stops[i + 1], x - i);
         }
 
         /// <summary>A stable colour per idea id (golden-ratio hue steps, so neighbouring ids differ), grey for 0.</summary>
