@@ -1,0 +1,436 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using CivSim.Core.Simulation;
+
+namespace CivSim.Core.Story
+{
+    /// <summary>
+    /// Plain-language text for chronicle entries, shared by explanations, biographies and timelines. Two forms:
+    /// a noun phrase to cite an event inside a sentence ("the famine in Velmor (years 110-111; food 40% short at its
+    /// worst; 2,300 dead)") and a sentence for lists ("Famine in Velmor lasting 3 seasons: food 40% short at its
+    /// worst, 2,300 dead."). Built from the event's structured fields; Detail is parsed only for counts the event
+    /// carries nowhere else.
+    /// </summary>
+    public static class EventText
+    {
+        /// <summary>The event as a noun phrase with its date and facts in parentheses.</summary>
+        public static string Noun(StoryIndex x, WorldEvent e, int context = -1)
+        {
+            Parts(x, e, context, out var noun, out _, out var facts);
+            return noun + " (" + When(e) + (facts.Count > 0 ? "; " + string.Join("; ", facts) : "") + ")";
+        }
+
+        /// <summary>The event as a short noun phrase, no date or facts ("the riot in Velmor led by Asha").</summary>
+        public static string Short(StoryIndex x, WorldEvent e, int context = -1)
+        {
+            Parts(x, e, context, out var noun, out _, out _);
+            return noun;
+        }
+
+        /// <summary>The event as a sentence with its facts, no date ("The Red Jackals raided Velmor: 181 dead.").</summary>
+        public static string Sentence(StoryIndex x, WorldEvent e, int context = -1)
+        {
+            Parts(x, e, context, out _, out var sentence, out var facts);
+            return Text.Cap(sentence) + (facts.Count > 0 ? ": " + string.Join(", ", facts) : "") + ".";
+        }
+
+        /// <summary>"year 112", "years 110-111" for a famine across a new year, "from year 110" while still going.</summary>
+        public static string When(WorldEvent e)
+        {
+            if (e.Type == WorldEventType.Famine)
+            {
+                if (e.IsOpen) return "from " + Names.Year(e.Season) + ", still going";
+                int a = World.YearOf(e.Season), b = World.YearOf(e.EndSeason);
+                if (b > a) return "years " + a + "-" + b;
+            }
+            return Names.Year(e.Season);
+        }
+
+        /// <summary>True for settlements on sites in the top third of climate volatility.</summary>
+        public static bool HarshClimate(World w, int settlement)
+        {
+            if (settlement < 1 || settlement > w.Settlements.Count) return false;
+            int site = w.Settlements[settlement - 1].SiteId;
+            if (site < 1 || site > w.Sites.Count) return false;
+            var p = w.Params;
+            return w.Sites[site - 1].ClimateVolatility > p.ClimateVolatilityMin + 2.0 / 3 * (p.ClimateVolatilityMax - p.ClimateVolatilityMin);
+        }
+
+        /// <summary>", founder of Orithism," or ", leader of 3 riots," or "": who a person was, for news of their end.</summary>
+        private static string Epithet(StoryIndex x, int characterId)
+        {
+            var c = Names.Find(x.World, characterId);
+            if (c == null) return "";
+            if (c.FoundedIdea >= 0 && x.Idea(c.FoundedIdea) is Idea i) return ", founder of " + i.Name + ",";
+            if (c.HeirOf >= 0 && c.HouseId >= 0) return ", heir to " + Names.House(x.World, c.HouseId) + ",";
+            if (c.RiotsLed >= 2) return ", leader of " + c.RiotsLed + " riots,";
+            return "";
+        }
+
+        private static void Parts(StoryIndex x, WorldEvent e, int ctx, out string noun, out string sentence, out List<string> facts)
+        {
+            var w = x.World;
+            facts = new List<string>();
+            string place = Names.Settlement(w, e.Settlement);
+            string who = e.CharacterId >= 0 ? Names.CharacterIn(w, e.CharacterId, ctx >= 0 ? ctx : e.Settlement) : null;
+            string other = e.OtherParty > 0 && e.OtherParty <= w.Settlements.Count ? Names.Settlement(w, e.OtherParty) : null;
+            string agent = who ?? "someone";
+            var idea = x.IdeaOf(e);
+            string ideaName = idea != null ? idea.Name : null;
+            switch (e.Type)
+            {
+                case WorldEventType.Famine:
+                {
+                    noun = "the famine in " + place;
+                    int seasons = e.EndSeason - e.Season + 1;
+                    sentence = "famine in " + place + (!e.IsOpen && seasons >= 2 ? " lasting " + seasons + " seasons" : "");
+                    facts.Add(e.Severity >= 0.95 ? "the granaries ran empty" : "food " + Text.Pct(e.Severity) + " short at its worst");
+                    if (HarshClimate(w, e.Settlement)) facts.Add("in a harsh climate");
+                    if (e.IsOpen) facts.Add("still going");
+                    break;
+                }
+                case WorldEventType.Plague:
+                {
+                    var cause = e.Causes.Count > 0 ? x.Event(e.Causes[0]) : null;
+                    bool pandemic = cause != null && cause.Type == WorldEventType.Pandemic;
+                    noun = pandemic ? "the pandemic's arrival in " + place : "the plague in " + place;
+                    sentence = pandemic ? "the pandemic reached " + place : "plague struck " + place;
+                    if (e.Severity >= 0.5) facts.Add("a severe outbreak");
+                    break;
+                }
+                case WorldEventType.Pandemic:
+                {
+                    noun = "the pandemic of " + Names.Year(e.Season);
+                    sentence = "a pandemic swept the world";
+                    int reached = 0; long dead = 0;
+                    foreach (var o in x.Effects(e.Id)) if (o.Type == WorldEventType.Plague) { reached++; dead += o.Deaths; }
+                    if (reached > 0) facts.Add("reached " + reached + " settlement" + (reached == 1 ? "" : "s"));
+                    if (dead > 0) facts.Add(Text.Num(dead) + " dead in all");
+                    break;
+                }
+                case WorldEventType.Raid:
+                {
+                    string band = e.OtherParty >= 0 ? Names.Raiders(w, e.OtherParty) : "raiders";
+                    noun = "the raid on " + place + " by " + band;
+                    sentence = band + " raided " + place;
+                    if (e.Severity >= 0.6) facts.Add("a heavy raid");
+                    break;
+                }
+                case WorldEventType.Riot:
+                    noun = "the riot in " + place + (who != null ? " led by " + who : "");
+                    sentence = who != null ? who + " led a riot in " + place : "riot in " + place;
+                    facts.Add("unrest at " + Text.Pct(e.Severity));
+                    break;
+                case WorldEventType.Promotion:
+                {
+                    noun = "the rise of " + agent;
+                    var ch = Names.Find(w, e.CharacterId);
+                    bool heir = ch != null && ch.HeirOf >= 0 && ch.HouseId >= 0;
+                    sentence = agent + (heir ? ", heir to " + Names.House(w, ch.HouseId) + "," : "") + " rose to lead the discontented of " + place;
+                    int took = Text.IntAfter(e.Detail, "movement of character ");
+                    if (took > 0) facts.Add("taking over the movement of " + Names.Character(w, took));
+                    break;
+                }
+                case WorldEventType.Suppression:
+                {
+                    string whoFull = agent + Epithet(x, e.CharacterId);
+                    if (e.Detail == "executed") { noun = "the execution of " + agent; sentence = whoFull + " was executed in " + place; }
+                    else
+                    {
+                        int years = Text.FirstInt(e.Detail);
+                        noun = "the imprisonment of " + agent;
+                        sentence = whoFull + " was imprisoned in " + place + (years > 0 ? " for " + years + " years" : "");
+                    }
+                    break;
+                }
+                case WorldEventType.Death:
+                {
+                    string how = Text.AgedAt(e.Detail ?? "died");
+                    noun = "the death of " + agent;
+                    sentence = agent + Epithet(x, e.CharacterId) + (how.StartsWith("executed", StringComparison.Ordinal) || how.StartsWith("killed", StringComparison.Ordinal) ? " was " : " ") + how;
+                    break;
+                }
+                case WorldEventType.Return:
+                    noun = agent + "'s return to private life";
+                    sentence = agent + Epithet(x, e.CharacterId) + " " + Text.AgedAt(e.Detail ?? "faded back into the population");
+                    break;
+                case WorldEventType.Faction:
+                {
+                    var g = x.GroupOf(e);
+                    int n = Text.FirstInt(e.Detail);
+                    bool branch = (g != null && g.ParentGroup >= 0) || (e.Detail != null && e.Detail.StartsWith("branch", StringComparison.Ordinal));
+                    if (branch)
+                    {
+                        string from = g != null && w.Groups.TryGetValue(g.ParentGroup, out var parent) ? Names.Settlement(w, parent.Settlement) : null;
+                        noun = "the spread of " + agent + "'s movement to " + place;
+                        sentence = agent + "'s movement spread " + (from != null ? "from " + from + " " : "") + "to " + place;
+                    }
+                    else
+                    {
+                        noun = "the movement " + agent + " founded in " + place;
+                        sentence = agent + " founded a movement in " + place;
+                    }
+                    if (n > 0) facts.Add(Text.Num(n) + " followers");
+                    break;
+                }
+                case WorldEventType.FactionEnd:
+                {
+                    var g = x.GroupOf(e);
+                    int founder = g != null ? g.FounderId : Text.IntAfter(e.Detail, "character ");
+                    string whose = founder > 0 ? Names.CharacterIn(w, founder, e.Settlement) + "'s movement" : "a movement";
+                    noun = "the end of " + whose + " in " + place;
+                    sentence = whose + " in " + place + " dissolved" + (g != null ? " after " + Text.Plural((g.DissolvedSeason - g.FormedSeason) / 4, "year") : "");
+                    if (g != null) facts.Add("at its peak " + Text.Num(g.PeakSize) + " followers");
+                    break;
+                }
+                case WorldEventType.Split:
+                {
+                    string axis = Text.WordAfter(e.Detail, "split on ");
+                    noun = "a rift among the people of " + place;
+                    sentence = "the people of " + place + " split" + (axis != null ? " over " + Text.AxisTopic(axis) : "");
+                    break;
+                }
+                case WorldEventType.Merge:
+                    noun = "a splinter group rejoining the rest of " + place;
+                    sentence = "a splinter group in " + place + " merged back";
+                    break;
+                case WorldEventType.Migration:
+                {
+                    int n = Text.FirstInt(e.Detail);
+                    string people = n > 0 ? Text.Num(n) + " people" : "people";
+                    noun = "the departure of " + people + " from " + place + (other != null ? " for " + other : "");
+                    sentence = people + " left " + place + (other != null ? " for " + other : "");
+                    if (e.Severity > 0) facts.Add(Text.Pct(e.Severity) + " of the town");
+                    break;
+                }
+                case WorldEventType.Founding:
+                {
+                    int n = Text.FirstInt(e.Detail);
+                    noun = "the founding of " + place;
+                    sentence = (other != null ? "settlers from " + other : "settlers") + " founded " + place;
+                    if (n > 0) facts.Add(Text.Num(n) + " settlers");
+                    break;
+                }
+                case WorldEventType.Abandonment:
+                {
+                    int n = Text.IntAfter(e.Detail, "with ");
+                    noun = "the abandonment of " + place;
+                    sentence = place + " was abandoned" + (other != null ? " and its people moved to " + other : "");
+                    if (n >= 0) facts.Add(Text.Num(n) + " people left");
+                    break;
+                }
+                case WorldEventType.IdeaFounded:
+                {
+                    string kind = idea != null ? (idea.IsBelief ? "belief" : "custom") : null;
+                    string name = ideaName ?? "a new idea";
+                    noun = "the founding of " + name + (who != null ? " by " + who : "");
+                    sentence = (who ?? "someone") + " founded " + name + (kind == "belief" ? ", a new belief," : "") + " in " + place;
+                    break;
+                }
+                case WorldEventType.Schism:
+                {
+                    var parent = idea != null && idea.Parents.Count > 0 ? x.Idea(idea.Parents[0]) : null;
+                    string name = ideaName ?? "a new idea", from = parent != null ? parent.Name : "the old faith";
+                    if (who != null)
+                    {
+                        noun = who + "'s break from " + from + " to found " + name;
+                        sentence = who + " broke from " + from + " and founded " + name + " in " + place;
+                    }
+                    else
+                    {
+                        noun = "the rise of " + name + ", a variant of " + from;
+                        sentence = name + " arose in " + place + " as a local variant of " + from;
+                    }
+                    break;
+                }
+                case WorldEventType.Syncretism:
+                {
+                    var a = idea != null && idea.Parents.Count > 0 ? x.Idea(idea.Parents[0]) : null;
+                    var b = idea != null && idea.Parents.Count > 1 ? x.Idea(idea.Parents[1]) : null;
+                    string name = ideaName ?? "a new belief";
+                    string both = a != null && b != null ? a.Name + " and " + b.Name : "two faiths";
+                    noun = "the blending of " + both + " into " + name;
+                    sentence = name + " arose in " + place + ", blending " + both;
+                    break;
+                }
+                case WorldEventType.Conversion:
+                {
+                    string name = ideaName ?? Text.After(e.Detail, "hold ") ?? "a new faith";
+                    noun = "the conversion of " + place + " to " + name;
+                    sentence = "most people in " + place + " came to hold " + name;
+                    if (e.Severity > 0) facts.Add(Text.Pct(e.Severity) + " of the people");
+                    break;
+                }
+                case WorldEventType.IdeaExtinct:
+                {
+                    string name = ideaName ?? "an idea";
+                    noun = "the end of " + name;
+                    sentence = name + " died out";
+                    if (idea != null) facts.Add("at its height " + Text.Num(idea.PeakHolders) + " followers in " + Text.Plural(idea.PeakSettlements, "settlement"));
+                    break;
+                }
+                case WorldEventType.TempleFounded:
+                {
+                    // Detail: "a temple of X[, its first: X becomes a religion]"
+                    string name = Text.Between(e.Detail, "a temple of ", ",") ?? Text.After(e.Detail, "a temple of ") ?? "a faith";
+                    bool first = e.Detail != null && e.Detail.Contains("becomes a religion");
+                    noun = "the temple of " + name + " in " + place;
+                    sentence = "a temple of " + name + " was founded in " + place;
+                    if (first) facts.Add("its first: " + name + " became a religion");
+                    if (e.Severity > 0) facts.Add(Text.Pct(e.Severity) + " of the people held the faith");
+                    break;
+                }
+                case WorldEventType.TempleClosed:
+                {
+                    // Detail: "the temple of X closed: why[ (most now hold Y)]"
+                    string name = Text.Between(e.Detail, "the temple of ", " closed") ?? "a faith";
+                    noun = "the closing of the temple of " + name + " in " + place;
+                    sentence = "the temple of " + name + " in " + place + " closed";
+                    string why = Text.After(e.Detail, "closed: ");
+                    if (why != null) facts.Add(why);
+                    break;
+                }
+                case WorldEventType.Rivalry:
+                {
+                    // Detail: "X against Y in settlement N"
+                    string a = e.Detail != null && e.Detail.Contains(" against ") ? e.Detail.Substring(0, e.Detail.IndexOf(" against ")) : "one faith";
+                    string b = Text.Between(e.Detail, " against ", " in settlement") ?? "another";
+                    noun = "the rivalry of " + place + " and " + (other ?? "a neighbour");
+                    sentence = place + " (" + a + ") and " + (other ?? "a neighbour") + " (" + b + ") became rivals in faith";
+                    break;
+                }
+                case WorldEventType.HighPriest:
+                {
+                    string name = Text.After(e.Detail, "high priest of ") ?? "the faith";
+                    noun = "the ordination of " + agent;
+                    sentence = agent + " became high priest of " + name + " in " + place;
+                    break;
+                }
+                case WorldEventType.Prophet:
+                {
+                    noun = "the rise of the prophet " + agent;
+                    sentence = agent + " rose as a prophet in " + place;
+                    string after = Text.After(e.Detail, "after the ");
+                    if (after != null) facts.Add("after the " + after);
+                    break;
+                }
+                default:
+                    noun = "the " + Text.Words(e.Type.ToString()) + (e.Settlement > 0 ? " in " + place : "");
+                    sentence = Text.Words(e.Type.ToString()) + (e.Settlement > 0 ? " in " + place : "");
+                    if (who != null) facts.Add(who);
+                    if (e.Detail != null) facts.Add(e.Detail);
+                    break;
+            }
+            // Hindsight for ideas that caught on: how far the new idea went.
+            if (idea != null && (e.Type == WorldEventType.IdeaFounded || e.Type == WorldEventType.Schism || e.Type == WorldEventType.Syncretism) && idea.PeakSettlements >= 3)
+                facts.Add("in time it reached " + Text.Plural(idea.PeakSettlements, "settlement"));
+            if (e.Deaths > 0 && e.Type != WorldEventType.Pandemic && e.Type != WorldEventType.Death && e.Type != WorldEventType.Suppression)
+                facts.Add(Text.Num(e.Deaths) + " dead");
+        }
+    }
+
+    /// <summary>Small text helpers (invariant culture throughout).</summary>
+    internal static class Text
+    {
+        public static string Num(long n) { return n.ToString("N0", CultureInfo.InvariantCulture); }
+        public static string Pct(double share) { return share > 0 && share < 0.005 ? "under 1%" : Math.Round(100 * share).ToString("0", CultureInfo.InvariantCulture) + "%"; }
+        public static string Plural(long n, string word) { return Num(n) + " " + word + (n == 1 ? "" : "s"); }
+        public static string Cap(string s) { return string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1); }
+
+        /// <summary>"a", "a and b", "a, b and c".</summary>
+        public static string Join(IList<string> items)
+        {
+            if (items.Count == 0) return "";
+            if (items.Count == 1) return items[0];
+            var head = new string[items.Count - 1];
+            for (int i = 0; i < head.Length; i++) head[i] = items[i];
+            return string.Join(", ", head) + " and " + items[items.Count - 1];
+        }
+
+        /// <summary>"IdeaFounded" -> "idea founded".</summary>
+        public static string Words(string camel)
+        {
+            var sb = new StringBuilder();
+            for (int i = 0; i < camel.Length; i++)
+            {
+                char c = camel[i];
+                if (char.IsUpper(c) && i > 0) sb.Append(' ');
+                sb.Append(char.ToLowerInvariant(c));
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>The first whole number in s, or -1.</summary>
+        public static int FirstInt(string s)
+        {
+            if (s == null) return -1;
+            for (int i = 0; i < s.Length; i++)
+                if (char.IsDigit(s[i]))
+                {
+                    int j = i; long v = 0;
+                    while (j < s.Length && char.IsDigit(s[j]) && v < int.MaxValue) v = v * 10 + (s[j++] - '0');
+                    return (int)Math.Min(v, int.MaxValue);
+                }
+            return -1;
+        }
+
+        /// <summary>The whole number right after a marker in s, or -1.</summary>
+        public static int IntAfter(string s, string marker)
+        {
+            if (s == null) return -1;
+            int i = s.IndexOf(marker, StringComparison.Ordinal);
+            return i < 0 ? -1 : FirstInt(s.Substring(i + marker.Length));
+        }
+
+        /// <summary>The rest of s after a marker, or null.</summary>
+        public static string After(string s, string marker)
+        {
+            if (s == null) return null;
+            int i = s.IndexOf(marker, StringComparison.Ordinal);
+            return i < 0 ? null : s.Substring(i + marker.Length);
+        }
+
+        /// <summary>The text between two markers in s (the first after the start marker), or null.</summary>
+        public static string Between(string s, string start, string end)
+        {
+            var rest = After(s, start);
+            if (rest == null) return null;
+            int j = rest.IndexOf(end, StringComparison.Ordinal);
+            return j < 0 ? null : rest.Substring(0, j);
+        }
+
+        /// <summary>The word right after a marker in s, or null.</summary>
+        public static string WordAfter(string s, string marker)
+        {
+            var rest = After(s, marker);
+            if (rest == null) return null;
+            int j = 0;
+            while (j < rest.Length && char.IsLetter(rest[j])) j++;
+            return j > 0 ? rest.Substring(0, j) : null;
+        }
+
+        /// <summary>"died of plague aged 61" -> "died of plague at 61".</summary>
+        public static string AgedAt(string s)
+        {
+            int i = s.IndexOf(" aged ", StringComparison.Ordinal);
+            return i < 0 ? s : s.Substring(0, i) + " at " + s.Substring(i + 6);
+        }
+
+        /// <summary>What a split along a personality axis was about.</summary>
+        public static string AxisTopic(string axis)
+        {
+            switch (axis.ToLowerInvariant())
+            {
+                case "ambition": return "ambition";
+                case "empathy": return "how far to care for others";
+                case "orthodoxy": return "tradition and faith";
+                case "curiosity": return "new ways";
+                case "aggression": return "whether to fight";
+                case "patience": return "how long to wait";
+                default: return axis.ToLowerInvariant();
+            }
+        }
+    }
+}

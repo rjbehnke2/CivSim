@@ -34,7 +34,7 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | Economy / resources / settlements | **Implemented and tested (first pass)** | M5: a map of sites and links (abstract graph), farmers, artisans and soldiers, goods as tools and wealth, trade, migration, founding and abandonment, spreading unrest. Sections 4.7, 4.9 |
 | Ideas system (religion, tech, culture) | **Implemented and tested (first pass)** | M7 adds religion: temples, priests, prophets, holy sites, rivalry (section 6.17). M6: beliefs and customs held as shares per cohort; founded by notables, spread by contact, trade, migration and movements; schisms, local variants and blends. Section 6.14. Religion and technology build on it |
 | Polities and conflict | Sketched only | |
-| Chronicle (causal event log) | Sketched only | `Event.causes` field is the key |
+| Chronicle (causal event log) | **Implemented; storytelling first pass** | Every event cites its causes; `Core/Story` names people and places and tells why-chains, biographies and timelines (section 6.18) |
 | Player levers (environment variables) | Not designed | Needs a design pass |
 | Unity project | **Created; Core compiles and runs in Unity** | M1.5. Unity 6000.7.1f1, URP 3D template, editor smoke test only |
 | Unity viewer / UI | **First pass** | Viewer scene: map, time controls, settlement, character and chronicle panels (UI Toolkit). Section 6.16 |
@@ -689,6 +689,22 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
   - High-priest turnover gives about 325 priests per world in 300 years.
   - Story text for the new event types is generic until the storytelling layer learns them.
 - Reference hashes: 6.7 setup `2762fd59fcfd1515`, groups reference world `983465ef58f1592a`; both identical under Mono and .NET.
+
+### 6.18 Storytelling layer (first pass)
+
+- Built by a parallel agent in its own worktree, then merged after M7. `Core/Story` is read-only over a `World`: no RNG draws, no state changes, no effect on `StateHash` (tested).
+- **What exists:**
+  - `Names`: people, places, houses and raider bands, as a pure function of the seed and the id. Places, houses and bands come from a keyed permutation, so they are distinct within their name space. `Character.Name` stays unset.
+  - `StoryIndex`: one-pass lookups over the chronicle.
+  - `EventText`: a noun form and a sentence form for every event type, including M7's temples, rivalries, high priests and prophets. Some counts are parsed from `Detail` strings, so changing those strings drops facts quietly.
+  - `Explain`: a bounded, de-duplicated walk back through the causes. It is oldest first, keeps every direct cause and is safe on cycles. Output covers why, who, how it came about and what followed.
+  - `Biography`: a life story from structured data (birth, early life, rise, riots, movements, ideas, priesthood or prophecy, house, fate, legacy).
+  - `Timeline`: notable events by a significance score, in decades or centuries, with a summary per section (temples, prophets and rivalries included). A 300-year world gives a 60-entry page.
+- **CLI:** `civsim why <eventId>`, `civsim bio [id]` and `civsim timeline [--settlement N|name] [--by decade|century]`.
+- **Tests:** `Core.Tests/StoryTests.cs`, 41 checks, also linked into the NUnit project. They cover names, explanations on synthetic deep, wide and cyclic graphs, timeline bounds and order, a biography for every character (priests and prophets included) and read-only behaviour. 484 checks in all.
+- **Known gaps:**
+  - Populations aren't recorded over time, so significance measures deaths against the starting settlement size.
+  - The text is English templates only (Q12).
 ---
 
 ## 7. Roadmap
@@ -711,9 +727,9 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - [ ] Character AI: needs/mood, ambitions, utility-based actions, lazy relationships
 
 ### Phase 3: Storytelling layer (build early, not last)
-- [ ] Chronicle with causal links (`Event.causes`)
-- [ ] Timeline and "why did this happen" explanations
-- [ ] Character biographies, inspect any person's history
+- [x] Chronicle with causal links (`Event.causes`)
+- [x] Timeline and "why did this happen" explanations (first pass, 6.18)
+- [x] Character biographies, inspect any person's history (first pass, 6.18)
 - [ ] Notable-character budget and promotion-storm caps
 
 ### Phase 4: Player agency
@@ -818,3 +834,4 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-20 | Speed pass and NUnit port (6.15): `analyze` about 2.2x faster with byte-identical output; `Core.Tests.NUnit` |
 | 2026-12-20 | Unity viewer, first pass (6.16): map, time controls, settlement, character and chronicle panels; viewer check |
 | 2026-12-21 | M7 (6.17): religion; temples with tithe, relief, order and persecution; high priests and crisis prophets; holy sites and pilgrims; rivalry; crises of faith (D52-D55); loop hash `2762fd59fcfd1515`, groups hash `983465ef58f1592a` (match Mono) |
+| 2026-12-21 | Storytelling layer (6.18): names, why-explanations, biographies and timelines (`civsim why`, `bio`, `timeline`), with text for M7's events |

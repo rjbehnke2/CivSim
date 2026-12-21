@@ -15,6 +15,7 @@ using CivSim.Core.Simulation;
 //   civsim batch  [--seeds N] [--first-seed N] [--years Y] [--settlements S] [--csv file]
 //   civsim people [--seed N] [--years Y] [--settlements S] [--count K]
 //   civsim analyze [--seeds N] [--first-seed N] [--years Y] [--settlements S]
+//   civsim why <eventId> | bio [characterId] | timeline [--settlement N] [--by decade|century] [--entries K]  (StoryCommands.cs)
 public static class Program
 {
     public static int Main(string[] args)
@@ -23,7 +24,8 @@ public static class Program
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         if (args.Length == 0 || args[0] == "-h" || args[0] == "--help") { Usage(); return 0; }
         Dictionary<string, string> opt;
-        try { opt = ParseOptions(args, 1); }
+        int optStart = StoryCommands.TakesId(args) ? 2 : 1;
+        try { opt = ParseOptions(args, optStart); }
         catch (ArgumentException e) { Console.Error.WriteLine(e.Message); Usage(); return 2; }
         try
         {
@@ -32,6 +34,7 @@ public static class Program
                 case "run": return RunOne(opt);
                 case "batch": return Batch(opt);
                 case "people": return People(opt);
+                case "why": case "bio": case "timeline": return StoryCommands.Run(args[0], optStart == 2 ? args[1] : null, opt);
                 case "analyze": return Analyze.Run(Int(opt, "seeds", 30), Int(opt, "first-seed", 1), Int(opt, "years", 300), Int(opt, "settlements", 50));
                 default: Console.Error.WriteLine("Unknown command: " + args[0]); Usage(); return 2;
             }
@@ -45,6 +48,7 @@ public static class Program
         Console.WriteLine("civsim batch  [--seeds N] [--first-seed N] [--years Y] [--settlements S] [--csv file]");
         Console.WriteLine("civsim people [--seed N] [--years Y] [--settlements S] [--count K]");
         Console.WriteLine("civsim analyze [--seeds N] [--first-seed N] [--years Y] [--settlements S]");
+        StoryCommands.Usage();
         Console.WriteLine("Defaults: seed 1, years 300, settlements 50, seeds 100 (analyze: 30), chronicle 0, count 5.");
     }
 

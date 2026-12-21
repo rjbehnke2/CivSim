@@ -1,0 +1,273 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using CivSim.Core.Simulation;
+
+namespace CivSim.Core.Story
+{
+    /// <summary>What a timeline covers and how long it may be.</summary>
+    public sealed class TimelineOptions
+    {
+        /// <summary>0 for the whole world, else one settlement's id.</summary>
+        public int Settlement;
+        public int FromYear = 0;
+        /// <summary>Last year included; default: the last year simulated.</summary>
+        public int ToYear = int.MaxValue;
+        /// <summary>Years per section (10 or 100 are natural); 0 picks decades for spans up to 150 years, else centuries.</summary>
+        public int BucketYears;
+        /// <summary>Most entries in the whole timeline (section summaries not counted).</summary>
+        public int MaxEntries = 60;
+    }
+
+    public sealed class TimelineEntry
+    {
+        public WorldEvent Event;
+        public double Score;
+        public string Text;
+    }
+
+    public sealed class TimelineSection
+    {
+        public int FromYear, ToYear;
+        /// <summary>Counts of everything that happened in scope in these years ("4 famines (2,100 dead), 12 raids").</summary>
+        public string Summary;
+        public int EventCount;
+        /// <summary>The notable events, oldest first.</summary>
+        public readonly List<TimelineEntry> Entries = new List<TimelineEntry>();
+    }
+
+    /// <summary>
+    /// A world or settlement timeline grouped by decade or century. Each event gets a significance score (deaths
+    /// relative to a settlement's size, foundings, conversions, schisms, movements, leaders); the timeline keeps the
+    /// highest-scoring ones, at least one per section, with diminishing returns for more of the same kind in a section,
+    /// so a 300-year world fits on a page. Read-only over the world.
+    /// </summary>
+    public static class Timeline
+    {
+        /// <summary>How notable an event is, roughly 0 (routine) to 6 (world-changing).</summary>
+        public static double Significance(StoryIndex x, WorldEvent e)
+        {
+            var w = x.World;
+            double refPop = Math.Max(1000, w.Params.PopulationPerSettlement);
+            double dead = 10.0 * e.Deaths / refPop;
+            var ch = e.CharacterId >= 0 ? Names.Find(w, e.CharacterId) : null;
+            double fame = ch != null ? 0.5 * ch.PeakStanding + (ch.FoundedIdea >= 0 ? 0.5 : 0) : 0;
+            var idea = x.IdeaOf(e);
+            double success = idea != null ? 2 * Math.Min(1.0, idea.PeakSettlements / 10.0) + (idea.IsBelief ? 0.5 : 0) : 0;
+            switch (e.Type)
+            {
+                case WorldEventType.Famine: return 0.5 + 2 * e.Severity + dead;
+                case WorldEventType.Plague:
+                {
+                    var cause = e.Causes.Count > 0 ? x.Event(e.Causes[0]) : null;
+                    return (cause != null && cause.Type == WorldEventType.Pandemic ? 0.1 : 0.3) + dead;
+                }
+                case WorldEventType.Pandemic: return 4 + 2 * e.Severity;
+                case WorldEventType.Raid: return 0.1 + dead;
+                case WorldEventType.Riot: return 1.2 + fame + (ch != null && ch.RiotsLed > 1 ? 0.3 : 0);
+                case WorldEventType.Promotion: return ch != null && ch.HeirOf >= 0 ? 0.8 : 0.2;
+                case WorldEventType.Suppression: return (e.Detail == "executed" ? 1.5 : 0.7) + 0.5 * fame;
+                case WorldEventType.Death:
+                    if (e.Detail != null && e.Detail.StartsWith("executed", StringComparison.Ordinal)) return 0; // the suppression covers it
+                    return 0.3 + 2 * fame;
+                case WorldEventType.Return: return 0.2 + fame;
+                case WorldEventType.Faction:
+                {
+                    var g = x.GroupOf(e);
+                    bool branch = g != null ? g.ParentGroup >= 0 : e.Detail != null && e.Detail.StartsWith("branch", StringComparison.Ordinal);
+                    return branch ? 0.8 : 1.8 + (g != null ? 0.5 * Math.Log10(Math.Max(1, g.PeakSize)) : 0) + fame;
+                }
+                case WorldEventType.FactionEnd: return 0.6;
+                case WorldEventType.Split: return 0.5;
+                case WorldEventType.Merge: return 0.1;
+                case WorldEventType.Migration: return 0.4 + 5 * e.Severity;
+                case WorldEventType.Founding: return 2.5;
+                case WorldEventType.Abandonment: return 3;
+                case WorldEventType.IdeaFounded: return 1.5 + success;
+                case WorldEventType.Schism: return (e.CharacterId >= 0 ? 2 : 0.8) + success;
+                case WorldEventType.Syncretism: return 1.5 + success;
+                case WorldEventType.Conversion: return 1.5 + 0.5 * success;
+                case WorldEventType.IdeaExtinct: return 2;
+                case WorldEventType.TempleFounded: return e.Detail != null && e.Detail.Contains("becomes a religion") ? 2.5 : 0.6;
+                case WorldEventType.TempleClosed: return 1.0;
+                case WorldEventType.Rivalry: return 1.2;
+                case WorldEventType.Prophet: return 1.4;
+                case WorldEventType.HighPriest: return 0.2;
+                default: return 1 + dead;
+            }
+        }
+
+        /// <summary>Whether an event belongs to a settlement's story: it happened there, or people came from or went
+        /// there (migration, founding, abandonment).</summary>
+        public static bool InScope(WorldEvent e, int settlement)
+        {
+            if (settlement <= 0) return true;
+            if (e.Settlement == settlement) return true;
+            return e.OtherParty == settlement && (e.Type == WorldEventType.Migration || e.Type == WorldEventType.Founding || e.Type == WorldEventType.Abandonment);
+        }
+
+        public static List<TimelineSection> Build(World w, TimelineOptions o) { return Build(new StoryIndex(w), o); }
+
+        public static List<TimelineSection> Build(StoryIndex x, TimelineOptions o)
+        {
+            var w = x.World;
+            int from = o.FromYear, to = Math.Min(o.ToYear, w.Year - 1);
+            var sections = new List<TimelineSection>();
+            if (to < from) return sections;
+            int span = to - from + 1;
+            int width = o.BucketYears > 0 ? o.BucketYears : span <= 150 ? 10 : 100;
+            for (int y = from; y <= to; y += width) sections.Add(new TimelineSection { FromYear = y, ToYear = Math.Min(to, y + width - 1) });
+
+            // Candidates by section; counts for the summaries.
+            var cand = new List<(WorldEvent e, double score, int sec)>();
+            var counts = new Dictionary<(int, WorldEventType), (int n, long dead)>();
+            foreach (var e in w.Chronicle)
+            {
+                int year = World.YearOf(e.Season);
+                if (year < from || year > to || !InScope(e, o.Settlement)) continue;
+                if (o.Settlement > 0 && e.Type == WorldEventType.Pandemic) continue;
+                int sec = (year - from) / width;
+                sections[sec].EventCount++;
+                counts.TryGetValue((sec, e.Type), out var c);
+                counts[(sec, e.Type)] = (c.n + 1, c.dead + e.Deaths);
+                double s = Significance(x, e);
+                if (s > 0) cand.Add((e, s, sec));
+            }
+
+            // Pick: the best event of every section first, then greedily the best remaining with diminishing returns
+            // for repeats of a type within a section and a per-section cap, until the budget is spent.
+            int budget = Math.Max(1, o.MaxEntries);
+            int cap = Math.Max(3, (int)Math.Ceiling(2.0 * budget / sections.Count));
+            var taken = new bool[cand.Count];
+            var perSection = new int[sections.Count];
+            var sameKind = new Dictionary<(int, WorldEventType), int>();
+            int picked = 0;
+            for (int sec = 0; sec < sections.Count && picked < budget; sec++)
+            {
+                int best = -1;
+                for (int i = 0; i < cand.Count; i++)
+                    if (cand[i].sec == sec && (best < 0 || Better(cand[i], cand[best]))) best = i;
+                if (best >= 0) Take(best);
+            }
+            while (picked < budget)
+            {
+                int best = -1; double bestScore = 0;
+                for (int i = 0; i < cand.Count; i++)
+                {
+                    if (taken[i] || perSection[cand[i].sec] >= cap) continue;
+                    sameKind.TryGetValue((cand[i].sec, cand[i].e.Type), out int k);
+                    double s = cand[i].score * Math.Pow(0.6, k);
+                    if (best < 0 || s > bestScore || (s == bestScore && cand[i].e.Id < cand[best].e.Id)) { best = i; bestScore = s; }
+                }
+                if (best < 0) break;
+                Take(best);
+            }
+
+            for (int i = 0; i < cand.Count; i++)
+            {
+                if (!taken[i]) continue;
+                var c = cand[i];
+                sections[c.sec].Entries.Add(new TimelineEntry { Event = c.e, Score = c.score, Text = EventText.Sentence(x, c.e, o.Settlement > 0 ? o.Settlement : -1) });
+            }
+            for (int sec = 0; sec < sections.Count; sec++)
+            {
+                sections[sec].Entries.Sort((a, b) => a.Event.Season != b.Event.Season ? a.Event.Season.CompareTo(b.Event.Season) : a.Event.Id.CompareTo(b.Event.Id));
+                sections[sec].Summary = Summary(counts, sec);
+            }
+            return sections;
+
+            void Take(int i)
+            {
+                taken[i] = true; picked++;
+                perSection[cand[i].sec]++;
+                var key = (cand[i].sec, cand[i].e.Type);
+                sameKind.TryGetValue(key, out int k);
+                sameKind[key] = k + 1;
+            }
+        }
+
+        private static bool Better((WorldEvent e, double score, int sec) a, (WorldEvent e, double score, int sec) b)
+        {
+            return a.score > b.score || (a.score == b.score && a.e.Id < b.e.Id);
+        }
+
+        private static readonly (WorldEventType type, string one, string many, bool dead)[] SummaryKinds =
+        {
+            (WorldEventType.Famine, "famine", "famines", true),
+            (WorldEventType.Plague, "plague", "plagues", true),
+            (WorldEventType.Raid, "raid", "raids", true),
+            (WorldEventType.Riot, "riot", "riots", false),
+            (WorldEventType.Faction, "movement or branch", "movements and branches", false),
+            (WorldEventType.Migration, "large migration", "large migrations", false),
+            (WorldEventType.Founding, "new settlement", "new settlements", false),
+            (WorldEventType.Abandonment, "abandonment", "abandonments", false),
+            (WorldEventType.IdeaFounded, "new idea", "new ideas", false),
+            (WorldEventType.Schism, "schism", "schisms", false),
+            (WorldEventType.Conversion, "conversion", "conversions", false),
+            (WorldEventType.TempleFounded, "new temple", "new temples", false),
+            (WorldEventType.Prophet, "prophet", "prophets", false),
+            (WorldEventType.Rivalry, "rivalry", "rivalries", false),
+        };
+
+        private static string Summary(Dictionary<(int, WorldEventType), (int n, long dead)> counts, int sec)
+        {
+            var parts = new List<string>();
+            foreach (var k in SummaryKinds)
+            {
+                if (!counts.TryGetValue((sec, k.type), out var c) || c.n == 0) continue;
+                parts.Add(Text.Num(c.n) + " " + (c.n == 1 ? k.one : k.many) + (k.dead && c.dead > 0 ? " (" + Text.Num(c.dead) + " dead)" : ""));
+            }
+            return parts.Count == 0 ? "a quiet time" : string.Join(", ", parts);
+        }
+
+        /// <summary>The timeline as text: a header, then each section's summary and notable events with their ids.</summary>
+        public static string Render(World w, TimelineOptions o) { return Render(new StoryIndex(w), o); }
+
+        public static string Render(StoryIndex x, TimelineOptions o)
+        {
+            var w = x.World;
+            var sections = Build(x, o);
+            var sb = new StringBuilder();
+            int entries = 0, events = 0;
+            foreach (var s in sections) { entries += s.Entries.Count; events += s.EventCount; }
+            if (sections.Count == 0) return "Nothing to tell: no full year in that range.\n";
+            int from = sections[0].FromYear, to = sections[sections.Count - 1].ToYear;
+            if (o.Settlement > 0)
+            {
+                sb.AppendLine("A history of " + Names.Settlement(w, o.Settlement) + ", years " + from + "-" + to);
+                sb.AppendLine(SettlementNote(x, o.Settlement));
+            }
+            else sb.AppendLine("A history of the world, years " + from + "-" + to);
+            sb.AppendLine("The " + Text.Plural(entries, "notable event") + " of " + Text.Num(events) + " recorded. Ask why with: civsim why <#>.");
+            foreach (var s in sections)
+            {
+                sb.AppendLine();
+                sb.AppendLine((s.FromYear == s.ToYear ? "Year " + s.FromYear : "Years " + s.FromYear + "-" + s.ToYear) + ": " + s.Summary + ".");
+                foreach (var e in s.Entries)
+                    sb.AppendLine("  " + World.YearOf(e.Event.Season).ToString().PadLeft(4) + "  " + e.Text + "  #" + e.Event.Id);
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>One line about a settlement now: origin, fate, size and faith.</summary>
+        public static string SettlementNote(StoryIndex x, int id)
+        {
+            var w = x.World;
+            if (id < 1 || id > w.Settlements.Count) return "No such settlement.";
+            var s = w.Settlements[id - 1];
+            var parts = new List<string>();
+            parts.Add(s.FoundedSeason > 0 || (s.FoundedSeason > int.MinValue && s.FoundedFrom > 0)
+                ? "founded in " + Names.Year(s.FoundedSeason) + (s.FoundedFrom > 0 ? " by settlers from " + Names.Settlement(w, s.FoundedFrom) : "")
+                : "one of the first settlements");
+            if (s.Abandoned) parts.Add("abandoned in " + Names.Year(s.AbandonedSeason));
+            else
+            {
+                parts.Add(Text.Num(s.Population) + " people in " + Names.Year(w.Season));
+                var faith = s.MajorityBelief > 0 ? x.Idea(s.MajorityBelief) : null;
+                if (faith != null) parts.Add("most hold " + faith.Name);
+            }
+            if (EventText.HarshClimate(w, id)) parts.Add("its climate is harsh");
+            return Text.Cap(Names.Settlement(w, id)) + ": " + string.Join("; ", parts) + ".";
+        }
+    }
+}

@@ -82,6 +82,7 @@ public static partial class Program
         Run("Ideas: founding and spread over 150 years", Test_LoopIdeas);
         Run("Religion: temples, tithe, relief, order and persecution", Test_Temples);
         Run("Religion: prophets, priests, holy sites and rivalry over 200 years", Test_LoopReligion);
+        StoryTests();
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
         return _failures == 0 ? 0 : 1;

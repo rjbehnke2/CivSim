@@ -13,6 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Core.Tests/Program.cs" Link="Program.cs" />
+    <Compile Include="../Core.Tests/StoryTests.cs" Link="StoryTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
