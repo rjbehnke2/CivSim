@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using CivSim.Core.Characters;
+using CivSim.Core.Player;
 using CivSim.Core.Simulation;
+using CivSim.Core.Story;
 
 namespace CivSim.Viewer
 {
@@ -20,8 +22,11 @@ namespace CivSim.Viewer
     /// supply of salt and of metals where wanted, banditry events that year, and per settlement whether it is a market
     /// town. Character AI (M12): decisions taken that year by category (Decision events, the category of their
     /// ActionKind), assassinations (Assassination events), ambitions achieved and failed (Ambition events with Detail
-    /// "achieved", or "failed" / "gave up"), and the mean mood of active notables at the sample. Read-only over the
-    /// world: no RNG, no state changes.
+    /// "achieved", or "failed" / "gave up"), and the mean mood of active notables at the sample. Player agency (M13):
+    /// the player's influence and the storyteller's pool at the sample, interventions made that year by lever group
+    /// (Intervention events, the category of the LeverKind named in Action), the deaths in events traced back to the
+    /// player's interventions (Consequences.Hand: each event counted once) at the sample, and the scenario's score and
+    /// progress (NaN with none). Read-only over the world: no RNG, no state changes.
     ///
     /// Memory is bounded: when Capacity samples are held, neighbouring pairs merge (levels keep the later value, counts
     /// add up) and each later sample covers twice as many years (Stride). So below Capacity years there is exactly one
@@ -74,6 +79,16 @@ namespace CivSim.Viewer
         public readonly List<float> AmbitionsAchieved = new List<float>();
         public readonly List<float> AmbitionsFailed = new List<float>();
         public readonly List<float> MeanMood = new List<float>();
+        /// <summary>Player agency (M13): influence and the storyteller's pool at the sample; Intervention events per
+        /// LeverCategory (Climate, Disease, Land, People order) in the years covered, by the player and the storyteller
+        /// together; deaths in events traced back to the player's interventions (Consequences.Hand) at the sample; the
+        /// scenario's score and progress (NaN: none).</summary>
+        public readonly List<float> Influence = new List<float>();
+        public readonly List<float> StorytellerPool = new List<float>();
+        public readonly List<float>[] Interventions = { new List<float>(), new List<float>(), new List<float>(), new List<float>() };
+        public readonly List<float> InterventionDeaths = new List<float>();
+        public readonly List<float> ScenarioScore = new List<float>();
+        public readonly List<float> ScenarioProgress = new List<float>();
         /// <summary>Holders per tracked idea id, aligned with Years.</summary>
         public readonly Dictionary<int, List<float>> IdeaHolders = new Dictionary<int, List<float>>();
         /// <summary>Per settlement id, aligned with Years.</summary>
@@ -105,9 +120,11 @@ namespace CivSim.Viewer
         int lastYear, chronicleSeen;
         float pendingFamines, pendingRiots, pendingRaids, pendingInventions, pendingLosses, pendingBattles, pendingConquests, pendingBattleDeaths, pendingBanditry;
         // Famine, riot, raid, invention, loss, battle, conquest counts, then battle deaths, then banditry; then (M12)
-        // decisions by category (4), assassinations, ambitions achieved, ambitions failed.
-        const int EventKinds = 16;
+        // decisions by category (4), assassinations, ambitions achieved, ambitions failed; then (M13) interventions by
+        // lever category (4).
+        const int EventKinds = 20;
         readonly float[] pendingMind = new float[7];
+        readonly float[] pendingPlayer = new float[4];
         // Conquests per settlement by the year they happened, for years not yet sampled, and those pending a sample.
         readonly Dictionary<int, Dictionary<int, int>> conquestsByYear = new Dictionary<int, Dictionary<int, int>>();
         readonly Dictionary<int, int> pendingSettlementConquests = new Dictionary<int, int>();
@@ -127,6 +144,9 @@ namespace CivSim.Viewer
             foreach (var l in Decisions) l.Clear();
             Assassinations.Clear(); AmbitionsAchieved.Clear(); AmbitionsFailed.Clear(); MeanMood.Clear();
             Array.Clear(pendingMind, 0, pendingMind.Length);
+            Influence.Clear(); StorytellerPool.Clear(); InterventionDeaths.Clear(); ScenarioScore.Clear(); ScenarioProgress.Clear();
+            foreach (var l in Interventions) l.Clear();
+            Array.Clear(pendingPlayer, 0, pendingPlayer.Length);
             IdeaHolders.Clear(); SettlementPopulation.Clear(); SettlementFood.Clear(); SettlementFaith.Clear();
             SettlementTechs.Clear(); SettlementSoil.Clear();
             eventsByYear.Clear();
@@ -148,7 +168,8 @@ namespace CivSim.Viewer
                 var e = w.Chronicle[i];
                 int k = e.Type == WorldEventType.Famine ? 0 : e.Type == WorldEventType.Riot ? 1 : e.Type == WorldEventType.Raid ? 2
                     : e.Type == WorldEventType.TechInvented ? 3 : e.Type == WorldEventType.TechLost ? 4
-                    : e.Type == WorldEventType.Battle ? 5 : e.Type == WorldEventType.Conquest ? 6 : e.Type == WorldEventType.Banditry ? 8 : MindKind(e);
+                    : e.Type == WorldEventType.Battle ? 5 : e.Type == WorldEventType.Conquest ? 6 : e.Type == WorldEventType.Banditry ? 8
+                    : e.Type == WorldEventType.Intervention ? (LeverCategoryOf(e) is LeverCategory lc ? 16 + (int)lc : -1) : MindKind(e);
                 if (k < 0) continue;
                 int y = World.YearOf(e.Season);
                 if (!eventsByYear.TryGetValue(y, out var c)) eventsByYear[y] = c = new float[EventKinds];
@@ -169,6 +190,7 @@ namespace CivSim.Viewer
                     pendingFamines += c[0]; pendingRiots += c[1]; pendingRaids += c[2]; pendingInventions += c[3]; pendingLosses += c[4];
                     pendingBattles += c[5]; pendingConquests += c[6]; pendingBattleDeaths += c[7]; pendingBanditry += c[8];
                     for (int j = 0; j < pendingMind.Length; j++) pendingMind[j] += c[9 + j];
+                    for (int j = 0; j < pendingPlayer.Length; j++) pendingPlayer[j] += c[16 + j];
                     eventsByYear.Remove(lastYear);
                 }
                 if (conquestsByYear.TryGetValue(lastYear, out var at))
@@ -200,6 +222,13 @@ namespace CivSim.Viewer
             Assassinations.Add(pendingMind[4]); AmbitionsAchieved.Add(pendingMind[5]); AmbitionsFailed.Add(pendingMind[6]);
             Array.Clear(pendingMind, 0, pendingMind.Length);
             MeanMood.Add((float)MeanNotableMood(w));
+            for (int j = 0; j < 4; j++) Interventions[j].Add(pendingPlayer[j]);
+            Array.Clear(pendingPlayer, 0, pendingPlayer.Length);
+            Influence.Add((float)w.Player.Influence);
+            StorytellerPool.Add((float)w.Player.StorytellerInfluence);
+            InterventionDeaths.Add(ReportedDeaths(w));
+            ScenarioScore.Add(w.Player.Scenario != null ? (float)w.Player.Scenario.Score : float.NaN);
+            ScenarioProgress.Add(w.Player.Scenario != null ? (float)w.Player.Scenario.Progress : float.NaN);
             TradeValue.Add((float)TotalTradeValue(w));
             Roads.Add(RoadCount(w));
             MarketTowns.Add(MarketTownCount(w));
@@ -290,6 +319,12 @@ namespace CivSim.Viewer
                 AmbitionsAchieved[i] = AmbitionsAchieved[a] + AmbitionsAchieved[b];
                 AmbitionsFailed[i] = AmbitionsFailed[a] + AmbitionsFailed[b];
                 MeanMood[i] = MeanMood[b];
+                foreach (var l in Interventions) l[i] = l[a] + l[b];
+                Influence[i] = Influence[b];
+                StorytellerPool[i] = StorytellerPool[b];
+                InterventionDeaths[i] = InterventionDeaths[b];
+                ScenarioScore[i] = ScenarioScore[b];
+                ScenarioProgress[i] = ScenarioProgress[b];
                 TradeValue[i] = TradeValue[b];
                 Roads[i] = Roads[b];
                 MarketTowns[i] = MarketTowns[b];
@@ -305,6 +340,8 @@ namespace CivSim.Viewer
             Trim(PolitiesStanding, half); Trim(InPolityShare, half); Trim(MeanLegitimacy, half);
             Trim(WarsActive, half); Trim(Battles, half); Trim(Conquests, half); Trim(BattleDeaths, half);
             foreach (var l in Decisions) Trim(l, half);
+            foreach (var l in Interventions) Trim(l, half);
+            Trim(Influence, half); Trim(StorytellerPool, half); Trim(InterventionDeaths, half); Trim(ScenarioScore, half); Trim(ScenarioProgress, half);
             Trim(Assassinations, half); Trim(AmbitionsAchieved, half); Trim(AmbitionsFailed, half); Trim(MeanMood, half);
             Trim(Banditry, half); Trim(TradeValue, half); Trim(Roads, half); Trim(MarketTowns, half); Trim(SaltSupply, half); Trim(MetalSupply, half);
             foreach (var d in new[] { IdeaHolders, SettlementPopulation, SettlementFood, SettlementFaith, SettlementTechs, SettlementSoil, SettlementPolity, SettlementWar, SettlementMarket })
@@ -326,6 +363,22 @@ namespace CivSim.Viewer
         static void Trim<T>(List<T> l, int n) { if (l.Count > n) l.RemoveRange(n, l.Count - n); }
 
         // ---------- shared definitions (the check uses these too) ----------
+
+        /// <summary>An Intervention event's lever group (the LeverKind named in Action), or null if it names none.</summary>
+        public static LeverCategory? LeverCategoryOf(WorldEvent e)
+        {
+            if (e.Type != WorldEventType.Intervention || e.Action == null) return null;
+            if (!Enum.TryParse(e.Action, false, out LeverKind k) || !Enum.IsDefined(typeof(LeverKind), k) || e.Action != k.ToString()) return null;
+            return PlayerSystem.Def(k).Category;
+        }
+
+        /// <summary>Deaths in events traced back to the player's interventions (Consequences.Hand: each event counted
+        /// once however many interventions reach it; the storyteller's apart and not counted); 0 with none.</summary>
+        public static float ReportedDeaths(World w)
+        {
+            if (w.Player.Interventions.Count == 0) return 0f;
+            return Consequences.Hand(new StoryIndex(w)).Deaths;
+        }
 
         /// <summary>The M12 slot of an event in the yearly counts (9-12 decisions by category, 13 assassination, 14
         /// ambition achieved, 15 ambition failed or given up), or -1.</summary>

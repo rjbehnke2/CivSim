@@ -322,28 +322,42 @@ namespace CivSim.Core.Simulation
             if (tot <= 0) return;
             double x = uPick * tot; int pick = 6;
             for (int k = 1; k < 7; k++) { if (x < weights[k]) { pick = k; break; } x -= weights[k]; }
-            var kind = (AmbitionKind)pick;
+            StartAmbition(w, ch, (AmbitionKind)pick, grudge, 0);
+        }
+
+        /// <summary>A character takes up an ambition now (a pursued one is given up first, citing the cause), with its
+        /// target set by kind (Revenge needs the grudge to aim at; Faith their belief), an Ambition event "took up"
+        /// citing the grudge's cause (Revenge, Protect) or the given cause (e.g. a player's vision), and a biography line.
+        /// Returns the event. Used by TakeUp and by the player's Vision lever.</summary>
+        public static WorldEvent StartAmbition(World w, Character ch, AmbitionKind kind, Grudge grudge, ulong cause)
+        {
+            var p = w.Params;
+            var s = w.Settlements[ch.Settlement - 1];
+            var pol = PolitySystem.Of(w, s);
+            if (ch.Ambition != AmbitionKind.None && ch.AmbitionOutcome == 0) End(w, ch, -1, "gave up", cause);
             ch.Ambition = kind; ch.AmbitionSince = w.Season; ch.AmbitionOutcome = 0; ch.AmbitionProgress = 0;
             ch.AmbitionTarget = 0; ch.AmbitionTargetKind = GrudgeTarget.Polity;
             var ev = w.NewEvent(WorldEventType.Ambition, s, 0);
             ev.CharacterId = ch.Id; ev.Reason = Name(kind); ev.Detail = "took up";
+            if (cause != 0) ev.Causes.Add(cause);
             switch (kind)
             {
                 case AmbitionKind.Power: ch.AmbitionTarget = pol != null ? pol.Id : 0; if (pol != null) ev.Polity = pol.Id; break;
-                case AmbitionKind.Faith: ch.AmbitionTarget = faith; ch.AmbitionBase = FaithTowns(w, faith); break;
+                case AmbitionKind.Faith: { int faith = FaithOf(w, ch); ch.AmbitionTarget = faith; ch.AmbitionBase = FaithTowns(w, faith); break; }
                 case AmbitionKind.Wealth: ch.AmbitionBase = Math.Max(p.WealthGoal, p.WealthGoalGrowth * ch.Wealth); break;
                 case AmbitionKind.Revenge:
                     ch.AmbitionTarget = grudge.Target; ch.AmbitionTargetKind = grudge.Kind;
                     if (grudge.Kind == GrudgeTarget.Polity) ev.Polity = grudge.Target; else ev.OtherCharacter = grudge.Target;
-                    if (grudge.Cause != 0) ev.Causes.Add(grudge.Cause);
+                    if (grudge.Cause != 0 && !ev.Causes.Contains(grudge.Cause)) ev.Causes.Add(grudge.Cause);
                     break;
                 case AmbitionKind.Protect:
                     ch.AmbitionTarget = s.Id; ev.OtherParty = s.Id;
-                    if (grudge != null && grudge.Cause != 0) ev.Causes.Add(grudge.Cause);
+                    if (grudge != null && grudge.Cause != 0 && !ev.Causes.Contains(grudge.Cause)) ev.Causes.Add(grudge.Cause);
                     break;
             }
             ch.AmbitionEvent = ev.Id;
             ch.Biography.Add("Season " + w.Season + ": set out " + Goal(w, ch) + " (event " + ev.Id + ").");
+            return ev;
         }
 
         /// <summary>The belief a character would spread: the one they founded, else the town's faith if they hold it, else their first belief.</summary>

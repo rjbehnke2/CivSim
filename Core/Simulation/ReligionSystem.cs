@@ -126,7 +126,7 @@ namespace CivSim.Core.Simulation
                 if (hp.Status == CharacterStatus.Active && hp.Settlement == s.Id) return;
                 t.HighPriest = -1;
             }
-            if (w.LivingNotables >= p.NotableBudget) return;
+            if (!NotableBudget.Allow(w, s, CharacterRole.Priest)) return;
             var from = Faithful(s, t.Faith, p);
             if (from == null) return;
             var ch = Promote(w, s, from, Profiles.Priest(w.Defs), t.FoundedEvent, CharacterRole.Priest, p.PriestTemperature, rng);
@@ -171,6 +171,7 @@ namespace CivSim.Core.Simulation
             w.Characters.Add(ch);
             s.Notables.Add(ch);
             w.LivingNotables++;
+            NotableBudget.Admitted(w, ch);
             return ch;
         }
 
@@ -181,7 +182,7 @@ namespace CivSim.Core.Simulation
             var p = w.Params;
             var crisis = s.LastCrisis;
             if (crisis == null || w.Season - s.LastCrisisSeason > 4 || crisis.Severity < p.ProphetSeverity) return;
-            if (u >= p.ProphetRate * crisis.Severity || w.LivingNotables >= p.NotableBudget) return;
+            if (u >= p.ProphetRate * crisis.Severity || !NotableBudget.Allow(w, s, CharacterRole.Prophet)) return;
             Cohort from = null; double best = -1;
             for (int b = p.AdultBandMin; b <= p.AdultBandMax; b++)
                 foreach (var c in s.Bands[b]) if (c.Count > 1 && c.Count * (0.5 + c.Grievance) > best) { best = c.Count * (0.5 + c.Grievance); from = c; }

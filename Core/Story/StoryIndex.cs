@@ -1,11 +1,12 @@
 using System.Collections.Generic;
+using CivSim.Core.Player;
 using CivSim.Core.Simulation;
 
 namespace CivSim.Core.Story
 {
     /// <summary>
     /// Read-only lookups over a world's chronicle for the story code: events by id, the events each event led to,
-    /// each character's events, and the idea or movement an event is about. Build one per question (or one for many
+    /// each character's events, the idea or movement an event is about, and the intervention behind an Intervention event. Build one per question (or one for many
     /// questions about the same moment); it copies references only and never changes the world.
     /// </summary>
     public sealed class StoryIndex
@@ -13,12 +14,15 @@ namespace CivSim.Core.Story
         private static readonly List<WorldEvent> None = new List<WorldEvent>();
 
         public readonly World World;
+        /// <summary>How many Intervention events (M13) the chronicle holds.</summary>
+        public readonly int InterventionEvents;
         private readonly Dictionary<ulong, WorldEvent> _byId = new Dictionary<ulong, WorldEvent>();
         private readonly Dictionary<ulong, List<WorldEvent>> _effects = new Dictionary<ulong, List<WorldEvent>>();
         private readonly Dictionary<int, List<WorldEvent>> _byCharacter = new Dictionary<int, List<WorldEvent>>();
         private readonly Dictionary<int, List<WorldEvent>> _byOther = new Dictionary<int, List<WorldEvent>>();
         private readonly Dictionary<ulong, Idea> _ideaByEvent = new Dictionary<ulong, Idea>();
         private readonly Dictionary<ulong, CohortGroup> _groupByEvent = new Dictionary<ulong, CohortGroup>();
+        private readonly Dictionary<ulong, Intervention> _interventionByEvent = new Dictionary<ulong, Intervention>();
 
         public StoryIndex(World w)
         {
@@ -26,6 +30,7 @@ namespace CivSim.Core.Story
             foreach (var e in w.Chronicle)
             {
                 _byId[e.Id] = e;
+                if (e.Type == WorldEventType.Intervention) InterventionEvents++;
                 foreach (var c in e.Causes)
                 {
                     if (!_effects.TryGetValue(c, out var list)) _effects[c] = list = new List<WorldEvent>();
@@ -44,6 +49,7 @@ namespace CivSim.Core.Story
             }
             foreach (var idea in w.Ideas) if (idea.FoundedEvent != 0) _ideaByEvent[idea.FoundedEvent] = idea;
             foreach (var g in w.Groups.Values) if (g.FormedEvent != 0) _groupByEvent[g.FormedEvent] = g;
+            foreach (var iv in w.Player.Interventions) if (iv.Event != 0) _interventionByEvent[iv.Event] = iv;
         }
 
         /// <summary>The event with this id, or null.</summary>
@@ -51,6 +57,12 @@ namespace CivSim.Core.Story
 
         /// <summary>Events that cite this one as a cause, in chronicle order.</summary>
         public IReadOnlyList<WorldEvent> Effects(ulong id) { return _effects.TryGetValue(id, out var l) ? l : None; }
+
+        /// <summary>The intervention (M13) an Intervention event records, or null (an event written without one).</summary>
+        public Intervention InterventionOf(WorldEvent e)
+        {
+            return e != null && e.Type == WorldEventType.Intervention && _interventionByEvent.TryGetValue(e.Id, out var iv) ? iv : null;
+        }
 
         /// <summary>Events naming this character, in chronicle order.</summary>
         public IReadOnlyList<WorldEvent> OfCharacter(int id) { return _byCharacter.TryGetValue(id, out var l) ? l : None; }

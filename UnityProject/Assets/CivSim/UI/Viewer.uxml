@@ -89,9 +89,13 @@
           <ui:Button name="warTabButton" text="Wars" class="tab-button" />
           <ui:Button name="tradeTabButton" text="Trade" class="tab-button" />
           <ui:Button name="peopleTabButton" text="People" class="tab-button" />
+          <ui:Button name="playerTabButton" text="Player" class="tab-button" />
           <ui:Button name="historyTabButton" text="History" class="tab-button" />
         </ui:VisualElement>
-        <ui:Toggle name="chronicleFilterToggle" label="Selected settlement only" class="filter-toggle" />
+        <ui:VisualElement name="filterBar" class="filter-bar">
+          <ui:Toggle name="chronicleFilterToggle" label="Selected settlement only" class="filter-toggle" />
+          <ui:Toggle name="playerViewToggle" label="Show your hand" class="filter-toggle" />
+        </ui:VisualElement>
         <ui:VisualElement name="chronicleTab" class="tab-content">
           <ui:Label name="chronicleCount" text="" class="panel-hint" />
           <ui:ListView name="chronicleList" virtualization-method="DynamicHeight" selection-type="Single" class="chronicle-list" />
@@ -144,6 +148,10 @@
             <ui:Button name="peopleSortDecisions" text="Decisions" class="mode-button" />
           </ui:VisualElement>
           <ui:ScrollView name="peopleScroll" class="tab-scroll" />
+        </ui:VisualElement>
+        <ui:VisualElement name="playerTab" class="tab-content hidden">
+          <ui:Label name="playerHeader" text="" class="panel-hint" />
+          <ui:ScrollView name="playerScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="tab-scroll" />
         </ui:VisualElement>
         <ui:VisualElement name="historyTab" class="tab-content hidden">
           <ui:Label name="historyHeader" text="" class="panel-hint" />

@@ -1,9 +1,11 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using CivSim.Core.Characters;
 using CivSim.Core.Definitions;
+using CivSim.Core.Player;
 using CivSim.Core.Simulation;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -26,7 +28,10 @@ namespace CivSim.Viewer
     /// panel scrolled to its Polity section) and its detail open in the Polities tab as &lt;file&gt;-polities.png, and the
     /// polity history charts as &lt;file&gt;-polities-history.png; then the Wars map with the newest war going on (else the
     /// latest war) open in the Wars tab, its front selected (the settlement panel scrolled to its War section) as
-    /// &lt;file&gt;-wars.png, and the war history charts as &lt;file&gt;-wars-history.png, and quits.
+    /// &lt;file&gt;-wars.png, and the war history charts as &lt;file&gt;-wars-history.png; trade, resources and people
+    /// captures follow; then (M13) the storyteller on Drama, a drought, a plague and a vision aimed through the plan
+    /// editor, two years on, the Player tab as &lt;file&gt;-player.png, its interventions as
+    /// &lt;file&gt;-player-interventions.png and the player history as &lt;file&gt;-player-history.png, and quits.
     /// </summary>
     public sealed class ViewerApp : MonoBehaviour
     {
@@ -141,6 +146,39 @@ namespace CivSim.Viewer
             for (int i = 0; i < seasons; i++) Clock.Step(World);
             Map.Refresh(World, SelectedSettlement);
             if (UI != null) UI.RefreshAll();
+        }
+
+        // ---------- the player (M13) ----------
+
+        /// <summary>
+        /// Carry out an intervention through PlayerSystem.Apply, between seasons: the viewer steps on the main thread, so
+        /// a click is always at a step boundary; should one arrive while a season is being stepped it waits for the step
+        /// to end (SimClock.Defer) and null is returned. Returns the intervention, or null if Core refused it.
+        /// </summary>
+        public Intervention Act(InterventionPlan plan)
+        {
+            if (World == null || Generating || plan == null) return null;
+            if (Clock.Stepping) { var copy = plan.Clone(); Clock.Defer(() => Act(copy)); return null; }
+            var iv = PlayerSystem.Apply(World, plan);
+            Map.Refresh(World, SelectedSettlement);
+            return iv;
+        }
+
+        /// <summary>The storyteller's mode (PlayerState.Storyteller), set between seasons.</summary>
+        public void SetStoryteller(StorytellerMode mode)
+        {
+            if (World == null || Generating) return;
+            var w = World;
+            Clock.Defer(() => w.Player.Storyteller = mode);
+        }
+
+        /// <summary>Start a scenario from Core's catalogue (Scenarios.Start, the scenario choosing its target), between seasons.</summary>
+        public bool StartScenario(string id)
+        {
+            if (World == null || Generating || id == null || Clock.Stepping) return false;
+            bool started = Scenarios.Start(World, id) != null;
+            Map.Refresh(World, SelectedSettlement);
+            return started;
         }
 
         /// <summary>Colour the map by settlement state or by majority belief.</summary>
@@ -406,6 +444,59 @@ namespace CivSim.Viewer
                 ScreenCapture.CaptureScreenshot(fourteenth);
                 Debug.Log("[CivSim viewer] capture: people map (strongest ties) and character history, '" + UI.DecisionsChart.ReadoutText + "', '" + UI.MoodChart.ReadoutText + "', '"
                     + UI.MindEventsChart.ReadoutText + "', " + Map.TiesShown.Count + " ties drawn, screenshot " + fourteenth);
+                for (int i = 0; i < 10; i++) yield return null;
+
+                // Player: the storyteller on Drama, a drought, a plague and a vision aimed through the plan editor
+                // (where Core allows them), two years on, then the Player tab with the newest report open and the hand shown.
+                UI.SetStoryteller(StorytellerMode.Drama);
+                Settlement target = null;
+                foreach (var s in World.Settlements) if (s.Alive && (target == null || s.Population > target.Population)) target = s;
+                Select(target != null ? target.Id : 0);
+                UI.SelectTab(ViewerUI.Tab.Player);
+                var acts = new List<string>();
+                foreach (var k in new[] { LeverKind.Drought, LeverKind.Plague, LeverKind.Vision })
+                {
+                    UI.SelectLever(k);
+                    if (PlayerSystem.Def(k).Target == LeverTarget.Character && target != null && target.Notables.Count > 0) UI.ShowCharacter(target.Notables[0].Id);
+                    else if (target != null) UI.SetPlanSettlement(target.Id);
+                    UI.SetPlanStrength(0.6);
+                    UI.Act();
+                    acts.Add(k + ": " + UI.ActText);
+                }
+                StepSeasons(8);
+                UI.ShowCharacter(-1);
+                UI.SelectLever(LeverKind.Drought);
+                if (target != null) UI.SetPlanSettlement(target.Id);
+                UI.SetPlanRadius(1);
+                UI.PlayerView = true;
+                if (UI.InterventionIds.Count > 0 && UI.ExpandedIntervention != UI.InterventionIds[0]) UI.ClickIntervention(UI.InterventionIds[0]);
+                UI.CloseWhy();
+                UI.RefreshAll();
+                for (int i = 0; i < 30; i++) yield return null;
+                string fifteenth = System.IO.Path.ChangeExtension(path, null) + "-player.png";
+                ScreenCapture.CaptureScreenshot(fifteenth);
+                Debug.Log("[CivSim viewer] capture: player, '" + UI.InfluenceText + "', '" + UI.StorytellerText + "', plan '" + UI.PlanTitleText + "' " + UI.TargetText + ", '" + UI.CostText
+                    + "', '" + UI.CheckText + "', '" + UI.ForecastShownText.Replace("\n", " | ") + "', reach " + UI.PlanReach.Count + ", acts [" + string.Join("; ", acts) + "], "
+                    + UI.InterventionIds.Count + " interventions listed, screenshot " + fifteenth);
+                for (int i = 0; i < 10; i++) yield return null;
+
+                UI.ScrollToInterventions();
+                for (int i = 0; i < 20; i++) yield return null;
+                string sixteenth = System.IO.Path.ChangeExtension(path, null) + "-player-interventions.png";
+                ScreenCapture.CaptureScreenshot(sixteenth);
+                Debug.Log("[CivSim viewer] capture: interventions, rows [" + string.Join(" | ", UI.InterventionRowTexts) + "], reports [" + string.Join(" | ", UI.ReportTexts).Replace("\n", " / ")
+                    + "], screenshot " + sixteenth);
+                for (int i = 0; i < 10; i++) yield return null;
+
+                UI.SelectTab(ViewerUI.Tab.History);
+                for (int i = 0; i < 20; i++) yield return null;
+                UI.ScrollHistoryToPlayer();
+                UI.InfluenceChart.SetHover(UI.InfluenceChart.SampleCount - 1);
+                for (int i = 0; i < 20; i++) yield return null;
+                string seventeenth = System.IO.Path.ChangeExtension(path, null) + "-player-history.png";
+                ScreenCapture.CaptureScreenshot(seventeenth);
+                Debug.Log("[CivSim viewer] capture: player history, '" + UI.InfluenceChart.ReadoutText + "', '" + UI.InterventionsChart.ReadoutText + "', '" + UI.HandDeathsChart.ReadoutText
+                    + "', '" + UI.ScenarioChart.ReadoutText + "', screenshot " + seventeenth);
                 for (int i = 0; i < 10; i++) yield return null;
             }
             Application.Quit();

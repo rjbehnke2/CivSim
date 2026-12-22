@@ -81,9 +81,13 @@ namespace CivSim.Core.Story
         public static string Why(World w, ulong eventId) { return Why(new StoryIndex(w), eventId); }
 
         /// <summary>A readable explanation: what happened, why (direct causes and what led to them), who was involved,
-        /// the whole chain oldest first, and what followed.</summary>
-        public static string Why(StoryIndex x, ulong eventId, int maxDepth = DefaultDepth, int maxNodes = DefaultNodes, int maxBreadth = DefaultBreadth)
+        /// the whole chain oldest first, and what followed. An intervention (M13) in the chain is told as the natural
+        /// event it looks like; if it lies beyond the chain shown, a "Further back" line names it. playerView: the
+        /// player's own view, where interventions are told as the player's (or the storyteller's) doing and a "Your
+        /// hand" line names every intervention the chain reaches.</summary>
+        public static string Why(StoryIndex x, ulong eventId, int maxDepth = DefaultDepth, int maxNodes = DefaultNodes, int maxBreadth = DefaultBreadth, bool playerView = false)
         {
+            bool pv = playerView;
             var w = x.World;
             var e = x.Event(eventId);
             if (e == null) return "There is no event #" + eventId + " in the chronicle (it has " + Text.Num(w.Chronicle.Count) + " entries).\n";
@@ -93,8 +97,8 @@ namespace CivSim.Core.Story
             var root = byId[e.Id];
             var sb = new StringBuilder();
 
-            sb.AppendLine(Text.Cap(EventText.Short(x, e)) + ", " + (e.Type == WorldEventType.Famine ? EventText.When(e) : Names.Season(e.Season)) + "  #" + e.Id);
-            sb.AppendLine(EventText.Sentence(x, e));
+            sb.AppendLine(Text.Cap(EventText.Short(x, e, -1, pv)) + ", " + (e.Type == WorldEventType.Famine ? EventText.When(e) : Names.Season(e.Season)) + "  #" + e.Id);
+            sb.AppendLine(EventText.Sentence(x, e, -1, pv));
             sb.AppendLine();
 
             // Why: each direct cause, with what led to it.
@@ -108,7 +112,7 @@ namespace CivSim.Core.Story
                 var items = new List<string>();
                 foreach (var d in direct)
                 {
-                    string item = EventText.Noun(x, d.Event, e.Settlement);
+                    string item = EventText.Noun(x, d.Event, e.Settlement, pv);
                     // With few direct causes, say briefly what led to each (its two most significant causes).
                     var before = new List<WorldEvent>();
                     foreach (var cc in d.CausesShown) if (cc != e.Id) before.Add(byId[cc].Event);
@@ -116,7 +120,7 @@ namespace CivSim.Core.Story
                     {
                         before.Sort((a, b) => Timeline.Significance(x, b).CompareTo(Timeline.Significance(x, a)));
                         var names = new List<string>();
-                        for (int i = 0; i < before.Count && i < 2; i++) names.Add(EventText.Short(x, before[i], e.Settlement) + " (" + EventText.When(before[i]) + ")");
+                        for (int i = 0; i < before.Count && i < 2; i++) names.Add(EventText.Short(x, before[i], e.Settlement, pv) + " (" + EventText.When(before[i]) + ")");
                         if (before.Count > 2) names.Add("more");
                         item += ", which followed " + Text.Join(names);
                     }
@@ -125,12 +129,37 @@ namespace CivSim.Core.Story
                 string list = items.Count == 1 ? items[0] : string.Join("; ", items.GetRange(0, items.Count - 1)) + "; and " + items[items.Count - 1];
                 sb.AppendLine("Why: it happened because of " + list + ".");
             }
-            else sb.AppendLine("Why: " + (Motive(x, e) is string m0 ? "the chronicle names no earlier event. " + m0 : Background(w, e)));
+            else sb.AppendLine("Why: " + (Motive(x, e) is string m0 ? "the chronicle names no earlier event. " + m0 : Background(w, e, pv)));
             if (direct.Count > 0 && Motive(x, e) is string m) sb.AppendLine(m);
             if (missing > 0) sb.AppendLine("(" + Text.Plural(missing, "earlier cause") + " are no longer in the record.)");
 
             string who = Who(x, e);
             if (who != null) sb.AppendLine(who);
+
+            // Interventions (M13) the chain reaches: the player's hand in the player view; in the ordinary view, only
+            // those beyond the chain shown, told as the natural events they look like.
+            var roots = Consequences.Roots(x, e.Id);
+            roots.RemoveAll(r => r.Id == e.Id);
+            // Already named: in the ordinary view, anything in the chain shown; in the player view, direct causes
+            // (the Why line has just called them the player's).
+            if (!pv) roots.RemoveAll(r => byId.ContainsKey(r.Id));
+            else roots.RemoveAll(r => root.CausesShown.Contains(r.Id));
+            if (roots.Count > 0)
+            {
+                var mine = new List<string>(); var teller = new List<string>();
+                foreach (var r in roots)
+                {
+                    var list = pv && EventText.ByStoryteller(r) ? teller : mine;
+                    if (list.Count == 3) { if (!list.Contains("more")) list.Add("more"); continue; }
+                    list.Add(EventText.Short(x, r, e.Settlement, pv) + " (" + EventText.When(r) + ")");
+                }
+                if (!pv) sb.AppendLine("Further back: it traces to " + Text.Join(mine) + ".");
+                else
+                {
+                    if (mine.Count > 0) sb.AppendLine("Your hand: this traces back to " + Text.Join(mine) + ".");
+                    if (teller.Count > 0) sb.AppendLine("The storyteller's hand: this traces back to " + Text.Join(teller) + ".");
+                }
+            }
 
             if (graph.Count >= 2)
             {
@@ -138,9 +167,10 @@ namespace CivSim.Core.Story
                 sb.AppendLine("How it came about, oldest first:");
                 foreach (var n in graph)
                 {
-                    string line = "  " + World.YearOf(n.Event.Season).ToString().PadLeft(4) + "  " + EventText.Sentence(x, n.Event, e.Settlement) + "  #" + n.Event.Id;
+                    string line = "  " + World.YearOf(n.Event.Season).ToString().PadLeft(4) + "  " + EventText.Sentence(x, n.Event, e.Settlement, pv) + "  #" + n.Event.Id;
                     if (n.Event.Id == e.Id) line += "  (this event)";
                     else if (n.LedTo.Count > 0 && !(n.LedTo.Count == 1 && n.LedTo[0] == e.Id)) line += "  -> #" + string.Join(", #", n.LedTo);
+                    if (pv && n.Event.Id != e.Id && n.Event.Type == WorldEventType.Intervention) line += EventText.ByStoryteller(n.Event) ? "  (the storyteller's hand)" : "  (your hand)";
                     sb.AppendLine(line);
                 }
             }
@@ -154,7 +184,7 @@ namespace CivSim.Core.Story
                 foreach (var a in after)
                 {
                     if (shown++ == 8) { sb.AppendLine("  ... and " + Text.Plural(after.Count - 8, "more event")); break; }
-                    sb.AppendLine("  " + World.YearOf(a.Season).ToString().PadLeft(4) + "  " + EventText.Sentence(x, a, e.Settlement) + "  #" + a.Id);
+                    sb.AppendLine("  " + World.YearOf(a.Season).ToString().PadLeft(4) + "  " + EventText.Sentence(x, a, e.Settlement, pv) + "  #" + a.Id);
                 }
             }
             return sb.ToString();
@@ -214,11 +244,23 @@ namespace CivSim.Core.Story
         }
 
         /// <summary>Why an event with no recorded cause can happen at all.</summary>
-        private static string Background(World w, WorldEvent e)
+        private static string Background(World w, WorldEvent e, bool playerView = false)
         {
             string place = Names.Settlement(w, e.Settlement);
             switch (e.Type)
             {
+                case WorldEventType.Intervention:
+                {
+                    if (playerView) return EventText.ByStoryteller(e) ? "the storyteller chose it." : "you chose it.";
+                    if (!EventText.TryLever(e, out var k)) return "the chronicle records no cause for it.";
+                    switch (Player.PlayerSystem.Def(k).Category)
+                    {
+                        case Player.LeverCategory.Climate: return "the weather turns as it will; no one in " + place + " could have foreseen it.";
+                        case Player.LeverCategory.Disease: return "sickness comes and goes without warning.";
+                        case Player.LeverCategory.Land: return "the land changes in its own time: veins are found and worked out, fields tire and recover, roads open and close.";
+                        default: return "the chronicle names no earlier event; it seemed to come from within.";
+                    }
+                }
                 case WorldEventType.Famine:
                     return "the chronicle names no single cause. The harvest in " + place + " fell short"
                         + (EventText.HarshClimate(w, e.Settlement) ? ", as it often does in its harsh climate," : "") + " and the granaries could not cover it.";

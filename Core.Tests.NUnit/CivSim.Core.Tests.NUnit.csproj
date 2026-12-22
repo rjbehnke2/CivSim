@@ -20,6 +20,11 @@
     <Compile Include="../Core.Tests/ActionTests.cs" Link="ActionTests.cs" />
     <Compile Include="../Core.Tests/RelationTests.cs" Link="RelationTests.cs" />
     <Compile Include="../Core.Tests/ArcTests.cs" Link="ArcTests.cs" />
+    <Compile Include="../Core.Tests/PlayerTests.cs" Link="PlayerTests.cs" />
+    <Compile Include="../Core.Tests/LeverTests.cs" Link="LeverTests.cs" />
+    <Compile Include="../Core.Tests/ScenarioTests.cs" Link="ScenarioTests.cs" />
+    <Compile Include="../Core.Tests/ConsequenceTests.cs" Link="ConsequenceTests.cs" />
+    <Compile Include="../Core.Tests/BudgetTests.cs" Link="BudgetTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />

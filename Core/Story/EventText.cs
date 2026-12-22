@@ -14,26 +14,27 @@ namespace CivSim.Core.Story
     /// worst, 2,300 dead."). Built from the event's structured fields; Detail is parsed only for counts the event
     /// carries nowhere else.
     /// </summary>
-    public static class EventText
+    public static partial class EventText
     {
-        /// <summary>The event as a noun phrase with its date and facts in parentheses.</summary>
-        public static string Noun(StoryIndex x, WorldEvent e, int context = -1)
+        /// <summary>The event as a noun phrase with its date and facts in parentheses. playerView: interventions (M13)
+        /// are told as the player's (or the storyteller's) doing instead of as natural events.</summary>
+        public static string Noun(StoryIndex x, WorldEvent e, int context = -1, bool playerView = false)
         {
-            Parts(x, e, context, out var noun, out _, out var facts);
+            Parts(x, e, context, out var noun, out _, out var facts, playerView);
             return noun + " (" + When(e) + (facts.Count > 0 ? "; " + string.Join("; ", facts) : "") + ")";
         }
 
         /// <summary>The event as a short noun phrase, no date or facts ("the riot in Velmor led by Asha").</summary>
-        public static string Short(StoryIndex x, WorldEvent e, int context = -1)
+        public static string Short(StoryIndex x, WorldEvent e, int context = -1, bool playerView = false)
         {
-            Parts(x, e, context, out var noun, out _, out _);
+            Parts(x, e, context, out var noun, out _, out _, playerView);
             return noun;
         }
 
         /// <summary>The event as a sentence with its facts, no date ("The Red Jackals raided Velmor: 181 dead.").</summary>
-        public static string Sentence(StoryIndex x, WorldEvent e, int context = -1)
+        public static string Sentence(StoryIndex x, WorldEvent e, int context = -1, bool playerView = false)
         {
-            Parts(x, e, context, out _, out var sentence, out var facts);
+            Parts(x, e, context, out _, out var sentence, out var facts, playerView);
             return Text.Cap(sentence) + (facts.Count > 0 ? ": " + string.Join(", ", facts) : "") + ".";
         }
 
@@ -43,6 +44,11 @@ namespace CivSim.Core.Story
             if (e.Type == WorldEventType.Famine)
             {
                 if (e.IsOpen) return "from " + Names.Year(e.Season) + ", still going";
+                int a = World.YearOf(e.Season), b = World.YearOf(e.EndSeason);
+                if (b > a) return "years " + a + "-" + b;
+            }
+            if (e.Type == WorldEventType.Intervention && e.EndSeason > e.Season)
+            {
                 int a = World.YearOf(e.Season), b = World.YearOf(e.EndSeason);
                 if (b > a) return "years " + a + "-" + b;
             }
@@ -72,7 +78,7 @@ namespace CivSim.Core.Story
 
         [ThreadStatic] private static int _nest;
 
-        private static void Parts(StoryIndex x, WorldEvent e, int ctx, out string noun, out string sentence, out List<string> facts)
+        private static void Parts(StoryIndex x, WorldEvent e, int ctx, out string noun, out string sentence, out List<string> facts, bool playerView = false)
         {
             // Character-AI text cites other events (an ambition's cause, a revenge's wrong); a bounded nesting depth
             // keeps hand-built or cyclic chronicles from recursing without end.
@@ -84,11 +90,11 @@ namespace CivSim.Core.Story
                 return;
             }
             _nest++;
-            try { PartsInner(x, e, ctx, out noun, out sentence, out facts); }
+            try { PartsInner(x, e, ctx, out noun, out sentence, out facts, playerView); }
             finally { _nest--; }
         }
 
-        private static void PartsInner(StoryIndex x, WorldEvent e, int ctx, out string noun, out string sentence, out List<string> facts)
+        private static void PartsInner(StoryIndex x, WorldEvent e, int ctx, out string noun, out string sentence, out List<string> facts, bool playerView)
         {
             var w = x.World;
             facts = new List<string>();
@@ -536,6 +542,9 @@ namespace CivSim.Core.Story
                 }
                 case WorldEventType.Decision:
                     Decision(x, e, ctx, agent, place, out noun, out sentence, facts);
+                    break;
+                case WorldEventType.Intervention:
+                    Intervention(x, e, ctx, playerView, out noun, out sentence, facts);
                     break;
                 case WorldEventType.Ambition:
                 {

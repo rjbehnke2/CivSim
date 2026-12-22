@@ -57,6 +57,7 @@ namespace CivSim.Core.Simulation
 
         public static void Step(World w)
         {
+            CivSim.Core.Player.PlayerSystem.Step(w); // M13: influence, the storyteller, interventions in force set their hooks
             StepWorld(w);
             foreach (var s in w.Settlements)
             {
@@ -68,6 +69,7 @@ namespace CivSim.Core.Simulation
             {
                 TradeSystem.Consume(w); // M11: last year's commodities are used up; supplies and prices for the year
                 IdeaSystem.Step(w); ReligionSystem.Step(w); TechSystem.Step(w);
+                NotableBudget.Step(w);
                 foreach (var hs in w.Settlements) hs.Houses.RemoveAll(x => w.Season - x.Season > 4 * w.Params.HouseMemoryYears); // houses forgotten even where nobody ends now (M12: notables move)
                 MindSystem.Step(w); // M12: notables' needs, ambitions, ties and decisions, which press on what follows
                 PolitySystem.Step(w); WarSystem.Step(w);
@@ -132,7 +134,7 @@ namespace CivSim.Core.Simulation
             {
                 double rho = p.ClimatePersistence;
                 s.ClimateState = rho * s.ClimateState + Math.Sqrt(1 - rho * rho) * rng.NextGaussian();
-                s.Climate = MixClimate(w.GlobalClimate, s.ClimateState, p);
+                s.Climate = MixClimate(w.GlobalClimate, s.ClimateState, p) + s.PlayerClimate; // M13: the player's hand
             }
 
             // Fixed draw order below (plague roll, plague severity, raid roll, raid severity, raider band), so the
@@ -202,6 +204,7 @@ namespace CivSim.Core.Simulation
                 {
                     s.OpenFamine = w.NewEvent(WorldEventType.Famine, s, 0);
                     s.OpenFamine.IsOpen = true;
+                    ulong lever = CivSim.Core.Player.Levers.FamineCause(w, s); if (lever != 0) s.OpenFamine.Causes.Add(lever); // M13: the player's hand // M13
                     s.LastCrisis = s.OpenFamine; s.LastCrisisSeason = season;
                     Remember(s, s.OpenFamine, p);
                 }
@@ -219,7 +222,8 @@ namespace CivSim.Core.Simulation
             // ---- 3. Demography ----
             double hunger = 1 - sat;
             double hungerQ = p.HungerMortality * Math.Pow(hunger, p.HungerMortalityPower);
-            double plagueQ = plague != null ? p.PlagueMortality * plague.Severity * s.TechPlague : 0;
+            double plagueQ = plague != null ? p.PlagueMortality * plague.Severity * s.TechPlague * (1 - s.PlagueEase) : 0; // M13: eased by the player
+            var hazardEvent = s.PlayerHazard > 0 && s.PlayerHazardEvent != 0 ? MindSystem.EventById(w, s.PlayerHazardEvent) : null;
             double raidQ = raid != null ? p.RaidDeathRate * raid.Severity : 0;
             var hazard = new Hazard[nB];
             for (int b = 0; b < nB; b++)
@@ -228,14 +232,15 @@ namespace CivSim.Core.Simulation
                 double qHunger = hungerQ * p.HungerVulnerability[b];
                 double qPlague = plagueQ * p.PlagueVulnerability[b];
                 double qRaid = (b >= 1 && b <= p.AdultBandMax) ? raidQ : 0;
-                double q = Math.Min(0.9, qBase + qHunger + qPlague + qRaid);
+                double qPlayer = hazardEvent != null ? s.PlayerHazard : 0;
+                double q = Math.Min(0.9, qBase + qHunger + qPlague + qRaid + qPlayer);
                 hazard[b] = new Hazard { Base = qBase, Hunger = qHunger, Plague = qPlague, Raid = qRaid, Total = q };
                 foreach (var c in s.Bands[b])
                 {
                     long k = StochasticRound(c.Count * q, rng);
                     if (k <= 0) continue;
                     c.TakeInto(k, rng, null); // the dead: same draws and arithmetic as Take, nothing allocated
-                    double extra = qHunger + qPlague + qRaid;
+                    double extra = qHunger + qPlague + qRaid + qPlayer;
                     if (extra > 0)
                     {
                         // Attribute the deaths above baseline to their causes, in proportion.
@@ -243,6 +248,7 @@ namespace CivSim.Core.Simulation
                         if (s.OpenFamine != null) s.OpenFamine.Deaths += (long)Math.Round(excess * qHunger / extra);
                         if (plague != null) plague.Deaths += (long)Math.Round(excess * qPlague / extra);
                         if (raid != null) raid.Deaths += (long)Math.Round(excess * qRaid / extra);
+                        if (hazardEvent != null) hazardEvent.Deaths += (long)Math.Round(excess * qPlayer / extra);
                     }
                 }
             }
@@ -371,7 +377,7 @@ namespace CivSim.Core.Simulation
                 }
             foreach (var c in s.AllCohorts) c.Grievance *= 1 - p.RiotRelief;
 
-            if (from == null || w.LivingNotables >= p.NotableBudget || season < 0) return; // no notables in prehistory
+            if (from == null || season < 0 || !NotableBudget.Allow(w, s, CharacterRole.Rebel)) return; // no notables in prehistory
             // Lazy heirs: if the settlement remembers a house, the new leader may be its heir.
             House house = null;
             if (s.Houses.Count > 0 && uHeir < p.HeirChance)
@@ -402,6 +408,7 @@ namespace CivSim.Core.Simulation
             w.Characters.Add(ch);
             s.Notables.Add(ch);
             w.LivingNotables++;
+            NotableBudget.Admitted(w, ch);
             riot.CharacterId = ch.Id;
             var promo = w.NewEvent(WorldEventType.Promotion, s, 0);
             promo.CharacterId = ch.Id;

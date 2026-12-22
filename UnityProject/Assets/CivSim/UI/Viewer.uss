@@ -847,3 +847,92 @@
   padding-right: 4px;
   margin: 0 1px;
 }
+
+/* Player agency (M13). */
+.filter-bar {
+  flex-direction: row;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.filter-bar .filter-toggle {
+  margin-right: 10px;
+}
+
+.viewer-root .chronicle-item.your-hand,
+.viewer-root .why-line.your-hand,
+.viewer-root .tech-row.your-hand {
+  border-left-width: 3px;
+  border-left-color: rgb(230, 190, 110);
+  padding-left: 4px;
+}
+
+.viewer-root .why-line.your-hand.link {
+  color: rgb(240, 205, 130);
+}
+
+.influence-track {
+  height: 10px;
+  margin: 2px 0 6px 0;
+}
+
+.viewer-root .notable-button.lever-row {
+  border-left-width: 4px;
+  white-space: normal;
+  -unity-text-align: middle-left;
+}
+
+.viewer-root .notable-button.lever-row.selected {
+  background-color: rgb(70, 110, 170);
+}
+
+.plan-title {
+  -unity-font-style: bold;
+}
+
+.plan-buttons {
+  flex-wrap: wrap;
+}
+
+.viewer-root .plan-buttons .mode-button {
+  min-width: 0;
+  padding-left: 4px;
+  padding-right: 4px;
+  margin: 0 2px 2px 0;
+}
+
+.player-field {
+  margin: 1px 0;
+}
+
+.player-field > .unity-label {
+  min-width: 70px;
+}
+
+.viewer-root .panel-text.refused {
+  color: rgb(255, 170, 140);
+}
+
+.viewer-root .panel-text.forecast {
+  color: rgb(200, 215, 240);
+}
+
+.viewer-root .act-button {
+  height: 26px;
+  margin: 4px 0;
+}
+
+.viewer-root .tech-row.intervention-row {
+  border-left-width: 4px;
+  padding-left: 4px;
+  margin-top: 4px;
+}
+
+.viewer-root .tech-row.intervention-row.inactive {
+  color: rgb(170, 176, 186);
+}
+
+.viewer-root .tech-row.report-text {
+  color: rgb(170, 180, 196);
+  padding-left: 8px;
+}

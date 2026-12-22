@@ -150,7 +150,8 @@ namespace CivSim.Core.Simulation
         public int AdultBandMin = 2, AdultBandMax = 5;
 
         // ---- Promotion ----
-        /// <summary>Total notable characters allowed (DESIGN 4.10). Riots past the budget promote no one.</summary>
+        /// <summary>The hard cap on living notables (DESIGN 4.10): no one rises past it, the state and the player included.
+        /// The scaled budget and the promotion-storm caps are in SimParams.Budget.cs (M13).</summary>
         public int NotableBudget = 2000;
         public double RebelTemperature = 1.2;
         public int RebelCandidates = 32;

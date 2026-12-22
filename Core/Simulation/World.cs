@@ -23,6 +23,10 @@ namespace CivSim.Core.Simulation
         public readonly List<WorldEvent> Chronicle = new List<WorldEvent>();
         /// <summary>Chronicle index up to which MindSystem has read events for characters' grudges (M12).</summary>
         public int MindCursor;
+        /// <summary>The player (M13): influence, interventions, storyteller and scenario.</summary>
+        public readonly Player.PlayerState Player = new Player.PlayerState();
+        /// <summary>The notable budget's bookkeeping (M13).</summary>
+        public readonly NotableLedger Budget = new NotableLedger();
         /// <summary>The map (M5): sites by id (Sites[id - 1]) and every link once.</summary>
         public List<Site> Sites = new List<Site>();
         public List<Edge> Edges = new List<Edge>();
@@ -50,6 +54,8 @@ namespace CivSim.Core.Simulation
         /// <summary>Settlement pairs (low x 1e6 + high id) a caravan has travelled between, for first-caravan events.</summary>
         public readonly HashSet<long> CaravanPairs = new HashSet<long>();
         private Dictionary<long, int> _edgeIndex;
+        /// <summary>Call after adding to Edges (M13: a pass opened by the player), so EdgeIndex sees the new link.</summary>
+        public void EdgesChanged() { _edgeIndex = null; }
         /// <summary>The index in Edges (and Routes) of the link between two sites, or -1.</summary>
         public int EdgeIndex(int siteA, int siteB)
         {
@@ -116,6 +122,7 @@ namespace CivSim.Core.Simulation
         {
             p.Validate();
             var w = new World(defs, p, seed);
+            w.Player.Influence = p.PlayerInfluenceStart; w.Player.InfluenceMax = p.PlayerInfluenceMax;
             int nA = defs.Axes.Length, nS = defs.Skills.Length, nB = p.AgeBandCount;
             w.GlobalClimate = new Pcg32(SeedMix.Of(seed, 0xC11A)).NextGaussian();
 
@@ -262,6 +269,10 @@ namespace CivSim.Core.Simulation
                 foreach (var g in ch.Grudges) { h = Mix(h, (ulong)g.Target); h = Mix(h, Bits(g.Strength)); }
                 h = Mix(h, (ulong)ch.Backstory.Count);
             }
+            h = Mix(h, Bits(Player.Influence)); h = Mix(h, Bits(Player.StorytellerInfluence)); h = Mix(h, (ulong)Player.Interventions.Count); h = Mix(h, (ulong)Player.Storyteller);
+            foreach (var iv in Player.Interventions) { h = Mix(h, (ulong)iv.Plan.Kind); h = Mix(h, (ulong)(uint)iv.Season); h = Mix(h, iv.Ended ? 1UL : 0UL); }
+            if (Player.Scenario != null) { h = Mix(h, Bits(Player.Scenario.Score)); h = Mix(h, Bits(Player.Scenario.Progress)); h = Mix(h, (ulong)(uint)Player.Scenario.Outcome); }
+            h = Budget.Hash(h);
             return h;
         }
 

@@ -86,6 +86,11 @@ namespace CivSim.Core.Simulation
         public int PreachIdea;
         /// <summary>The town's faith as MindSystem saw it this spring (its temple's, else the most held belief; 0 = none).</summary>
         public int TownFaith;
+        /// <summary>The player's hand (M13, set by the levers each season, cleared when their intervention ends): a shift
+        /// to this year's climate z (added each spring) and the intervention event famines then cite; a share by which
+        /// plague mortality is eased; an extra seasonal death rate (cold, flood) and the event its deaths are counted to.</summary>
+        public double PlayerClimate, PlagueEase, PlayerHazard;
+        public ulong PlayerClimateEvent, PlagueEaseEvent, PlayerHazardEvent;
         public int AbandonedSeason;
         public double ClimateVolatility;
         /// <summary>Local AR(1) climate state in standard units, updated each spring.</summary>

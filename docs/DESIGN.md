@@ -36,9 +36,10 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | Ideas system (religion, tech, culture) | **Implemented and tested (first pass)** | M8 adds technology: 14 authored techniques invented from need, resources, literacy and contact, spread along links, lost by shrinking towns; soil wear (section 6.19). M7 adds religion: temples, priests, prophets, holy sites, rivalry (section 6.17). M6: beliefs and customs held as shares per cohort; founded by notables, spread by contact, trade, migration and movements; schisms, local variants and blends. Section 6.14. Religion and technology build on it |
 | Polities and conflict | **Implemented and tested (first pass)** | M9: chiefdoms, councils and theocracies formed by colonies, strong notables, union and secession; rulers and houses; taxes, granaries, order, aid, laws and legitimacy (section 6.20). M10: wars fought in seasonal campaigns, conquest, sack, absorption, tribute, levies, generals and weariness (section 6.21) |
 | Chronicle (causal event log) | **Implemented; storytelling first pass** | Every event cites its causes; `Core/Story` names people and places and tells why-chains, biographies and timelines (section 6.18) |
-| Player levers (environment variables) | Not designed | Needs a design pass |
+| Player agency | **Implemented and tested (first pass)** | M13: the player as an unseen force with 16 levers (climate and weather, disease, resources and land, nudging people), influence with subtlety pricing, a forecast before acting, consequence reports and Why? back to the player's hand, an optional storyteller (Calm, Drama, Chaos) and seven scored scenarios (section 6.24) |
+| Notable budget | **Implemented and tested** | M13: a living budget that scales with the world, yearly and per-town promotion caps with priorities by role, a hard cap (section 6.24) |
 | Unity project | **Created; Core compiles and runs in Unity** | M1.5. Unity 6000.7.1f1, URP 3D template, editor smoke test only |
-| Unity viewer / UI | **Eighth pass** | Map with faith, temple, holy-site, rivalry, technology, soil, polity, war, trade, resource and people layers; settlement, temple, technology, polity, war, trade, character (mind and relationships), people, chronicle, Why?, timeline, faiths, technology, polities, wars, trade and history-chart panels (UI Toolkit). 226 viewer checks. Sections 6.16, 6.18 |
+| Unity viewer / UI | **Ninth pass** | Map with faith, temple, holy-site, rivalry, technology, soil, polity, war, trade, resource, people and intervention layers (reach rings, closed passes); a Player tab (influence, lever palette, plan editor with cost, check, reach and forecast, interventions and their consequences, storyteller, scenarios) and a "your hand" view of the chronicle and Why?; settlement, temple, technology, polity, war, trade, character (mind and relationships), people, chronicle, Why?, timeline, faiths, technology, polities, wars, trade and history-chart panels (UI Toolkit). 286 viewer checks. Sections 6.16, 6.18 |
 | Headless batch runner (`Sim.Cli`) | **Implemented** | M2b: `run`, `batch` (distributions across seeds), `people` (biographies with causal chains); `analyze` (balance report, section 6.8) |
 
 ---
@@ -130,6 +131,14 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D82 | **Every choice says why** (the user's "visible in the chronicle"): a Decision event names the action, its target and a reason (revenge, ambition, loyalty, fear, want of a need, or temperament) and cites the ambition's or grudge's event; Why? adds a Motive line; biographies of the ambitious are told as rise, goal, struggle, outcome, fate and a one-line verdict | Reasons: ambition 42%, needs 49%, temperament 8%, revenge, loyalty and fear about 1.5% |
 | D83 | **Lazy relationships** (all four of the user's relationship answers): ties exist only once two characters meet (same town, the court, opposing generals, the merchants at a road's ends), start from personality, faith and trait fit and competing ambitions, and drift toward that baseline (wrongs fade slower than favours). Friends and rivals with hysteresis; marriage joins two houses as kin; feuds pass to heirs from dead members' hatreds; patrons pay favours or lose clients, who may betray them. At most 12 ties each; only notable pairs reach the chronicle | About 270 Bond events per world in 300 years; relationships cost about 1% of run time |
 | D84 | **Parallel core work, second round** (the user's "run this in parallel if you can"): the main session wrote a compiling skeleton (data, pressure fields wired into the existing systems, stub systems, empty tests, a shared conventions file) and three agents owned the relations, actions and story files while a fourth built the viewer; the main session wrote the mind. The merge needed small fixes where tracks met (a parameter name clash, two tests built on stubs) and exposed two old bugs: houses were only forgotten where someone died, and a caravan could reach a neighbour behind a closed border by a longer path | Four agents and the main session in parallel |
+| D85 | **The player is an unseen force** (the user's role answers: goals and scenarios, unseen force): interventions are chronicle events (`Intervention`: the lever, "player" or "storyteller", strength, span) that read as natural events in the ordinary chronicle ("A drought settled on Velmor"); only player-facing views (the player voice, consequence reports, "your hand" marks) say whose they were. No one in the world knows of the player. |
+| D86 | **Sixteen levers in four groups** (the user's lever answers): climate and weather (drought, good years, harsh winter, flood), disease (start a plague, ease one), resources and land (reveal or exhaust a deposit, enrich or exhaust soil, open or close a pass), nudging people (a vision gives a notable an ambition, a whisper plants a grudge, an inspiration gives an idea or founds a faith, raising someone makes an ordinary person notable). Each acts through hooks the systems already read (the year's climate, an extra death rate, plague mortality, pending outbreaks, deposits, soil, links, the mind's ambitions and grudges), so its effects are the world's own; several interventions on a place combine (climate shifts add, capped), none owns a hook. |
+| D87 | **Influence, priced by subtlety** (the user's budget answers; no cooldowns): influence starts at 30, returns 6 a year, holds at most 100; a lever costs BaseCost × (0.5 + strength) × (1 + 1.5 × reach) × years^0.8 × (1 + 1.5 × (1 − subtlety)), so natural-looking levers (weather 0.8-0.9) are cheap and blatant ones (opening a pass, a vision, raising someone 0.3) dear. A refused plan changes nothing and says why. |
+| D88 | **The storyteller** (the user's "storyteller mode"): an optional director with its own pool (Calm 5, Drama 6, Chaos 10 a year, at most 60) acting through the same levers at most every 2, 3 or 1 years: Calm eases plagues, brings good years where hunger looms and rests tired soil; Drama whispers between bitter rivals, gives visions to the ambitious and humbles proud realms with drought; Chaos picks at random. Its spending is its own and never counts against the player's score. |
+| D89 | **Consequences are traceable** (the user's consequence answers; no "what if I hadn't" twins): a lever's effects cite its event (famines through the climate hook or the recent-lever fallback, plagues through the outbreak's cause, drownings and frost deaths counted to it, a vision's ambition, a raised person's rise, a new faith's founding), so a consequence report walks forward from it (direct and indirect, each event once, deaths once, bounded), Why? walks back to it, and a forecast before acting runs the settlement forward on 48 fixed climate paths with and without the lever (no RNG, no state change; within about 20% of outcomes for droughts, floods and plague). |
+| D90 | **Scenarios** (the user's "goals and scenarios"): seven optional goals (keep a faith alive, unite the land, no dark age, a great city, peace, a dynasty, feed them all), each with a deterministic target, a span, a final outcome, and a score of 80 × progress + 20 × progress × thrift (the share of the player's influence left unspent). No scenario is a free run. |
+| D91 | **The notable budget** (roadmap item and risk "promotion storms"): the hard cap (2000 living) binds everyone; rulers, generals and a theocracy's high priest pass every other limit; high priests, prophets, merchants and riot leaders must fit a living budget of max(60, 4 per settlement), 16 living per town, max(12, 0.25 per settlement) rises a year world-wide and 5 a town, each role only up to a share of a limit (riot leaders 0.7, merchants 0.8, prophets 0.9, priests 1.0), so riot leaders are refused first. The player's raise passes the quotas but counts toward them. Default worlds are unchanged; a storm world raises 41% fewer riot leaders. |
+| D92 | **Parallel work, third round** (the user's "run it in parallel"): the main session wrote the skeleton (intervention data, the player system, hooks in the loop and every promotion site gated, stubs, empty tests, conventions) and the people levers; five agents built the environment levers, scenarios and storyteller, the consequence story, the notable budget and the viewer's ninth pass, each owning its files, merged by copying and re-verified together. |
 | D77 | **Parallel core work** (the user's choice of "one extra agent" over three): the main session wrote a compiling skeleton (commodity data, event types, settings, route stubs with neutral defaults, empty test files) and gave a core agent sole ownership of `Routes.cs`, `SimParams.Routes.cs` and `RouteTests.cs`; `SimParams` became a partial class for that. A viewer agent built the trade display against the skeleton's API at the same time | No merge conflicts; the agent's requests outside its files (test tweaks, roads in transport loss) were applied at merge |
 
 ---
@@ -263,7 +272,7 @@ What `Simulator.Step` does per settlement each season (all tunables in `SimParam
 - **Grievance:** per cohort, 0-1. It rises with hunger and insecurity (weighted by age, highest for young adults) and decays 8% per season.
 - **Notables (M3):** each living notable faces their age band's death hazard (baseline, hunger, plague, raid; the death cites the famine, plague or raid), ages a year each spring (skills change by the growth table at each band), and updates *standing*: × (1 − 0.03) per season, plus 0.1 × max(0, (g − 0.25) / 0.75) × (1 − standing) with g the adult grievance. Prisoners only decay until release. Standing below 0.15 for 5 years → the leader returns to their current band's cohort with current values (D28, D29). A dead or returned leader leaves a house (D30). Own RNG stream per settlement per season.
 - **Cohort groups (M4):** after the notables, with their own RNG stream: leaders found or grow factions, members drift back (`FactionAttrition` × (1 − standing), or 8% a season when leaderless), small or close cohorts merge, dead groups dissolve, and every 10 years over-spread cohorts split (section 4.6). Riot grievance weights faction members double (D33).
-- **Riots:** when adult grievance passes 0.40 − 0.1 × S (0.45 before D46) (S = the strongest active leader's standing), a per-season chance that rises with grievance, with the settlement's aggression-minus-patience temperament, and × (1 + S) (8-season cooldown). A riot lists the settlement's recent famines, plagues and raids as its causes and vents 40% of grievance. An active leader with S ≥ 0.2 leads it (+0.3 × (1 − S) standing). Otherwise a new **rebel leader** rises from an adult cohort weighted by count × grievance (rebel profile, temperature 1.2 since D26, with a leadership weight), possibly as an heir; the Promotion entry cites the riot. Either way the leader may then be **suppressed**: chance 0.2 × (0.5 + S) × exp(0.3 × aggression z); 35% executions (martyr: adult grievance + 0.15 × (1 − g)), else prison. Past the living-notable budget no one new rises (D27, D28).
+- **Riots:** when adult grievance passes 0.40 − 0.1 × S (0.45 before D46) (S = the strongest active leader's standing), a per-season chance that rises with grievance, with the settlement's aggression-minus-patience temperament, and × (1 + S) (8-season cooldown). A riot lists the settlement's recent famines, plagues and raids as its causes and vents 40% of grievance. An active leader with S ≥ 0.2 leads it (+0.3 × (1 − S) standing). Otherwise a new **rebel leader** rises from an adult cohort weighted by count × grievance (rebel profile, temperature 1.2 since D26, with a leadership weight), possibly as an heir; the Promotion entry cites the riot. Either way the leader may then be **suppressed**: chance 0.2 × (0.5 + S) × exp(0.3 × aggression z); 35% executions (martyr: adult grievance + 0.15 × (1 − g)), else prison. Past the living-notable budget no one new rises (D27, D28); since M13 the budget scales with the world and storms are capped (D91).
 - **Between settlements (M5, `Links`, after every settlement has stepped):** abandonment, trade (D42) and riot contagion (D45) each season; each spring job changes (D40, D41), migration (D43), founding (D44) and branches of movements (D45). Fixed edge and settlement order; streams per season (links) and per settlement per season (jobs).
 - **Determinism:** one RNG stream per settlement per season (`hash(seed, settlement, season)`) and one world stream per season (shared climate, pandemics), each with a fixed draw order; `World.StateHash()` hashes the full state.
 
@@ -776,6 +785,12 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
   - **History:** trade value, roads and market towns, salt and metal supply, banditry, and a per-settlement market strip.
   - **Viewer check:** 178 checks (`ViewerCheckTrade.cs`), including the new technology formula (metal and salt supply).
   - **Core requests:** a public shortfall helper, an event lookup by id, who trades with whom beyond the main supplier.
+- **Ninth pass** (a parallel agent, built against the M13 skeleton, then against the merged Core):
+  - **Player tab:** influence, the storyteller (mode, pool, what it is considering), the scenario (picker, start, `Describe`, score and progress), the lever palette by group, and a plan editor: target from the map (two clicks for a pass) or the open character, strength, years, reach and the lever's own fields, with live cost, check and reason, reach rings on the map and the forecast; Act applies between steps.
+  - **Interventions:** yours and the storyteller's with cost, span and their consequence report; events open Why?. Map badges while in force; closed passes drawn; the map rebuilds when a pass opens.
+  - **Your hand:** a toggle that tells interventions in the player's voice, marks events that trace back to one and names it in Why?.
+  - **History:** influence and the storyteller's pool, interventions per year by group, deaths from your interventions, scenario score and progress.
+  - **Viewer check:** 286 checks (`ViewerCheckPlayer.cs`): the plan editor against Core for every lever, acting through the viewer against `Apply` on a twin world, storyteller and scenario twins, passes opened and closed, viewing never changes the hash.
 
 ### 6.20 M9: Polities (complete, first pass)
 
@@ -853,6 +868,30 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
   - The chronicle grows by about 4,000 events per world in 300 years.
 - Reference hashes: 6.7 setup `46c0808d4672ceed`, groups reference world `741e4fe41142a8eb`; both identical under Mono and .NET.
 
+### 6.24 M13: Player agency and the notable budget (complete, first pass)
+
+- **What exists:**
+  - `Core/Player/Intervention.cs`: `LeverKind` (16), `LeverDef`, `InterventionPlan` (lever, target settlement, link end or character, strength, years, reach, and the vision's ambition, the whisper's target, the idea, the commodity), `Intervention`, `Forecast`, `StorytellerMode`, `PlayerState` (`World.Player`: influence, interventions, storyteller, scenario).
+  - `Core/Player/PlayerSystem.cs` (main session): the lever table, `Cost`, `Check` (with a reason), `Reach`, `Preview`, `Apply` (pays, writes the `Intervention` event, starts the lever), `ByEvent`, and `Step`, run first in every season: in spring influence returns, then the storyteller and the scenario; every season levers in force set their hooks and those past their span end. Parameters in `SimParams.Player.cs`.
+  - `Core/Player/PeopleLevers.cs` (main session): visions (`MindSystem.StartAmbition`, factored out of M12's take-up), whispers (a grudge and, against a person, a soured opinion), inspirations (an idea and preaching it, or a new faith via `IdeaSystem.Found`), raising someone (a rebel's profile from the largest adult cohort, under the notable budget).
+  - `Core/Player/Levers.cs` (levers agent): the twelve environment levers, how they combine, `Closed` for cut passes, `FamineCause` (a famine cites the dry-climate hook, else the latest drought, harsh winter, flood or soil exhaustion that touched the place within 6 seasons), and the forecast (each touched settlement run forward on 48 fixed climate paths with and without the lever, with trade from neighbours). Parameters in `SimParams.Levers.cs`.
+  - `Core/Player/Scenarios.cs` and `Storyteller.cs` (scenarios agent): the seven scenarios (D90) with targets, outcomes, score history and `Describe`; the storyteller's three modes (D88) with `Plan` for previews. Parameters in `SimParams.Scenarios.cs`.
+  - `Core/Story` (story agent): `EventText.Intervention.cs` (every lever in the natural and the player voice), `Consequences` (reports, the world-wide `Hand`, `Roots`/`TracesTo`, forecast text), Why? with a player view, timeline scores and marks, biographies that tell visions, whispers and rises.
+  - `Core/Simulation/NotableBudget.cs` (budget agent): `Why`/`Allow` (pure), `Admitted`, `Step`, and the `NotableLedger` (`World.Budget`, hashed). Every promotion site calls it. Parameters in `SimParams.Budget.cs`.
+  - Hooks in the loop: `Settlement.PlayerClimate`, `PlagueEase`, `PlayerHazard` (each with the event it cites), `TradeSystem.Open` refuses closed passes, `World.EdgesChanged` after a pass opens.
+- **Lever numbers:** drought or good years shift the harvest climate by 0.5 + 2.0 × strength z (each ring of reach 0.6 of the one inside; a strong drought cuts harvests to about 0.6, good years raise them 1.5-1.9×); a harsh winter adds 0.2-1% deaths each winter and a late frost; a flood spoils up to 60% of stores, drowns up to 0.6% and leaves silt; a plague's severity is 0.1 + 0.4 × strength, a season later and weaker at each ring; easing spares 25-80% of plague deaths; soil moves 0.05-0.3; an opened pass is a real link within 2 links or 2 map units; a closed pass stops trade and caravans across it for its span.
+- **Forecast against outcome (24 worlds each):** famine chance at the target: drought strength 1 for 3 years +0.38 actual / +0.39 forecast, flood +0.21 / +0.26, soil exhaustion +0.08 / +0.05; deaths: drought 612 / 501, flood 219 / 221, harsh winter 321 / 271, plague 3,249 / 3,272.
+- **Notable budget probe (12 worlds × 300 years, caps on vs off):** default worlds unchanged (77 living, 694 vs 690 rises); 200 settlements: busiest year 65 rises (102 off); a storm world (scarce land) 41% fewer riot leaders, high priests and prophets unchanged, 23% faster.
+- **Tests:** 3,225 checks, all passing (new: `PlayerTests.cs` 5 tests, `LeverTests.cs` 10, `ScenarioTests.cs` 5, `ConsequenceTests.cs` 9, `BudgetTests.cs` 8): costs, checks and refusals that change nothing; every lever's effect against a twin world and its causal trail; hooks cleared; combinations; forecasts against outcomes; scenarios won and lost in constructed situations; storyteller modes plan the intended kinds within their pool; every lever in both voices with no ids, the natural voice never naming the player; reports, Why? and timelines; a real drought's famines found by its report and Why?; budget priorities, quotas and storms; determinism; a world without interventions is unchanged.
+- **Balance (60 worlds × 300 years, no interventions, vs 6.23):** famines 1.26 (1.26), riots 0.62 (0.63), raids 7.88 (7.87), plague 1.51 (1.51), famine dispersion 3.98 (3.95), world population 1.50× (1.49×), riots ending in suppression 40% (41%), living notables 81.8 (82.0), riot leaders over the runs 5,103 (5,277; the storm caps). Before the budget merged, the report was identical to 6.23 line for line.
+- **Known gaps:**
+  - The player acts only between steps; there are no delayed or conditional levers (a prophecy, a curse on a house).
+  - No levers on polities or wars directly; geography beyond passes (rivers, coasts) doesn't exist.
+  - The storyteller's rules are simple and its Drama mode is mild (about 4 interventions in 30 years).
+  - Forecasts leave out relief from temples and polities, migration and other interventions still to come.
+  - Over budget, notables are refused rather than faded early.
+- Reference hashes: 6.7 setup `882afc2e42dd3961`, groups reference world `4af9b4f10406cb10`; both identical under Mono and .NET.
+
 ### 6.19 M8: Technology (complete, first pass)
 
 - **What exists:**
@@ -896,12 +935,13 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - [x] Chronicle with causal links (`Event.causes`)
 - [x] Timeline and "why did this happen" explanations (first pass, 6.18)
 - [x] Character biographies, inspect any person's history (first pass, 6.18)
-- [ ] Notable-character budget and promotion-storm caps
+- [x] Notable-character budget and promotion-storm caps (M13, D91)
 
 ### Phase 4: Player agency
-- [ ] Define the lever set (climate, resources, disease, geography, others)
-- [ ] Intervention budget / storyteller model
-- [ ] Interpretable consequences (the player can tell what their action did)
+- [x] Define the lever set (climate, resources, disease, geography, others): M13, 16 levers in four groups (D86)
+- [x] Intervention budget / storyteller model: influence priced by subtlety, an optional storyteller (D87, D88)
+- [x] Interpretable consequences (the player can tell what their action did): forecasts, consequence reports, Why? to the player's hand (D89)
+- [x] Goals and scenarios (D90)
 
 ### Phase 5: Unity viewer
 - [x] World/map view (first pass, 6.16)
@@ -924,12 +964,12 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 - **Q1. Era and time span.** Prehistory to modern, or one era (e.g. bronze to medieval)? *Start with a single era to limit tech-tree and system breadth.*
 - ~~**Q2. World model.**~~ Abstract graph of sites (D37), M5.
 - **Q3. Scale targets.** How many settlements, how many total people, how many simultaneous characters? *~50-200 settlements, millions of people, ~500-2,000 notable characters.*
-- **Q4. Goal structure.** Pure sandbox, scenarios with objectives, or both? *Sandbox first.*
+- ~~**Q4. Goal structure.**~~ Both: optional scenarios with a score, a free run without one (D90).
 - **Q5. Real versus fictional world.** Real Earth, procedural fantasy-free world, or either? *Procedural.*
 
 ### Player agency
-- **Q6. Exact lever set.** Which environment variables can the player change, and how directly (set a value, trigger an event, or both)?
-- **Q7. Constraint model.** Is there a budget (a storyteller-style cost), cooldowns, or unlimited power?
+- ~~**Q6. Exact lever set.**~~ First pass: 16 levers that trigger events or shift conditions for a span (D86). Still open: geography beyond passes, levers on polities and wars, levers that act later (a prophecy, a curse).
+- ~~**Q7. Constraint model.**~~ Influence priced by subtlety, no cooldowns (D87).
 - **Q8. Rewinding.** Can the player rewind or branch history? (Determinism makes this feasible.) *Decide before the save format hardens.*
 
 ### Simulation details
@@ -967,9 +1007,9 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | Emergent history is noise or repeats | Batch-run distribution tuning from M2b onward; add systems one at a time |
 | Scope creep ("simulate everything") | Single era, abstract map, phased roadmap |
 | Player can't tell why things happened | Build chronicle and causal links early (Phase 3), not last |
-| Interventions feel like random button presses | Define interpretable levers and budget before building the UI |
+| Interventions feel like random button presses | M13: forecasts before acting, consequence reports, Why? to the player's hand (D89); watch in play |
 | Promotion causes economy discontinuities | Output-equivalence test (written in M5; exact) |
-| Promotion storms during crises | Per-settlement caps and notable budget |
+| ~~Promotion storms during crises~~ | Addressed in M13: per-settlement and world caps, a scaled budget (D91) |
 | Unity pricing or terms change | Core is engine-independent; re-check terms before shipping |
 | ~~Core hasn't been compiled in Unity yet~~ | Resolved in M1.5 |
 
@@ -1013,3 +1053,5 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-21 | Unity viewer, seventh pass (6.18): Trade and Resources map modes, trade section and tab, merchants among notables, trade history charts; 178 viewer checks |
 | 2026-12-21 | M12 (6.23): character AI; needs, mood, wealth and grudges, ambitions, 20 utility-scored actions under a yearly budget pressing on coups, wars, laws, grievance, faith and legitimacy, lazy relationships, life arcs (D78-D84; three core agents and a viewer agent in parallel); 2,469 checks; loop hash `46c0808d4672ceed`, groups hash `741e4fe41142a8eb` (both match Mono) |
 | 2026-12-21 | Unity viewer, eighth pass (6.18): mind and relationships in the character panel, People map mode and tab, character history charts; 226 viewer checks |
+| 2026-12-21 | M13 (6.24): player agency; the player as an unseen force with 16 levers, influence priced by subtlety, forecasts, consequence reports and Why? to the player's hand, a storyteller, seven scenarios; the notable budget and promotion-storm caps (D85-D92; five agents in parallel); 3,225 checks; loop hash `882afc2e42dd3961`, groups hash `4af9b4f10406cb10` (both match Mono) |
+| 2026-12-21 | Unity viewer, ninth pass (6.18): Player tab, plan editor, interventions and consequences, your-hand view, closed and opened passes, player history charts; 286 viewer checks |

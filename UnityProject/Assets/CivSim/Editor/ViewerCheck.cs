@@ -36,6 +36,7 @@ namespace CivSim.Editor
     /// conquests, tribute lines, legend), every settlement's War section and battle list, the Wars tab with its detail
     /// view (sides, strength, generals, chronicle, map highlight), war relations in every polity's detail view, and
     /// the war history series; again without changing the state hash. Seventh pass: trade (ViewerCheckTrade.cs). Eighth pass: character AI (ViewerCheckMinds.cs).
+    /// Ninth pass: player agency (ViewerCheckPlayer.cs).
     /// Menu: CivSim > Run Viewer Check.
     /// Batch: -executeMethod CivSim.Editor.ViewerCheck.RunBatch
     /// </summary>
@@ -189,12 +190,15 @@ namespace CivSim.Editor
             // Synthetic minds on this world (it is replaced next).
             CheckMindsSynthetic(app, ui);
 
+            // Player agency: views on this world, then a twin-world game through the viewer (on a world of its own).
+            CheckPlayer(app, ui);
+
             // A new world replaces the map rather than adding to it.
             app.NewWorld(2025);
             CheckMap(app, "after new world (seed 2025)");
-            Check(app.Map.transform.childCount == 23 && app.Map.HighlightCharacter == 0 && app.SelectedSettlement == 0 && app.Map.HighlightTech == -1 && app.Map.HighlightPolity == 0 && ui.SelectedPolity == 0
+            Check(app.Map.transform.childCount == 26 && app.Map.ReachShown.Count == 0 && ui.Plan.Settlement == 0 && ui.InterventionIds.Count == 0 && app.Map.HighlightCharacter == 0 && app.SelectedSettlement == 0 && app.Map.HighlightTech == -1 && app.Map.HighlightPolity == 0 && ui.SelectedPolity == 0
                   && app.Map.HighlightWar == 0 && ui.SelectedWar == 0 && !ui.WarDetailVisible,
-                "new world leaves only Edges, Rivalries, Realms, Sites, Temples, HolySites, TechRings, Capitals, PolityRings, WarRings, FrontLines, Fronts, Conquests, Tributes, TradeLinks, Roads, Dangers, Accords, Markets, Deposits, Ties, People and Selection under the map and clears the selection and highlights");
+                "new world leaves only Edges, Rivalries, Realms, Sites, Temples, HolySites, TechRings, Capitals, PolityRings, WarRings, FrontLines, Fronts, Conquests, Tributes, TradeLinks, Roads, Dangers, Accords, Markets, Deposits, Ties, People, Interventions, Reach, ClosedPasses and Selection under the map and clears the selection, highlights, the plan's reach and target");
             Check(app.History.Count == 0 && app.History.StartYear == app.World.Year && app.History.IdeaHolders.Count == 0 && app.History.SettlementPopulation.Count == 0,
                 "new world resets the history (" + app.History.Count + " samples, start year " + app.History.StartYear + ")");
             ui.SelectTab(ViewerUI.Tab.History);
@@ -629,7 +633,7 @@ namespace CivSim.Editor
                 int sw = sp > 0 ? w.Polities[sp - 1].AtWar : 0;
                 if (h.SettlementWar[s.Id][i] != sw) return Names.Settlement(w, s.Id) + " war";
             }
-            return TradeSampleMismatch(w, h) ?? MindSampleMismatch(w, h);
+            return TradeSampleMismatch(w, h) ?? MindSampleMismatch(w, h) ?? PlayerSampleMismatch(w, h);
         }
 
         static void CheckHistory(ViewerApp app, ViewerUI ui)
@@ -682,7 +686,7 @@ namespace CivSim.Editor
             var topNow = HistoryRecorder.TopIdeas(w, ViewerUI.HistoryIdeas).Select(i => i.Id).ToList();
             Check(ui.IdeasChart.Lines.Select(l => l.Name).SequenceEqual(top.Select(id => w.IdeaById(id).Name)) && top.SequenceEqual(topNow) && top.Count > 0,
                 "ideas chart draws the " + top.Count + " most held ideas: " + string.Join(", ", ui.IdeasChart.Lines.Select(l => l.Name)));
-            Check(ui.SettlementHistoryVisible && ui.HistoryCharts.All(c => c.SampleCount == h.Count) && ui.SettlementFaithChart.IsStrip,
+            Check(ui.SettlementHistoryVisible && ui.HistoryCharts.All(c => c == ui.ScenarioChart || c.SampleCount == h.Count) && ui.SettlementFaithChart.IsStrip,
                 "History tab: " + ui.HistoryCharts.Count + " charts with " + h.Count + " samples each, including " + Names.Settlement(w, big.Id) + "'s population, food and faith");
             int k = h.Count / 2;
             ui.WorldPopulationChart.SetHover(k);

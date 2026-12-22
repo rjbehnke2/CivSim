@@ -35,7 +35,9 @@ namespace CivSim.Viewer
     /// rows go through Story.EventText, so event types added later show without changes here. Trade (M11): see
     /// ViewerUITrade.cs (a Trade section, a Trade tab, Trade and Resources map modes and legends, trade history).
     /// Character AI (M12): see ViewerUIMinds.cs (Mind and Relationships in the character panel, a People tab, the People
-    /// map mode's legend, character history).
+    /// map mode's legend, character history). Player agency (M13): see ViewerUIPlayer.cs (the Player tab with influence,
+    /// storyteller, scenario, lever palette, plan editor, forecast and interventions with their consequence reports;
+    /// the "your hand" marking in the chronicle and Why?; player history).
     /// Plain class over a root element, so it also works on a cloned tree with no panel (ViewerCheck).
     /// </summary>
     public sealed partial class ViewerUI
@@ -48,7 +50,7 @@ namespace CivSim.Viewer
         /// <summary>Settlements named on the map (the largest), besides the selected one.</summary>
         public const int MapLabelCount = 10;
 
-        public enum Tab { Chronicle, Timeline, Faiths, Technology, History, Polities, Wars, Trade, People }
+        public enum Tab { Chronicle, Timeline, Faiths, Technology, History, Polities, Wars, Trade, People, Player }
         /// <summary>Ended polities listed in the Polities tab (most recently ended first), and chronicle events in the
         /// polity detail view (newest first).</summary>
         public const int EndedPolitiesShown = 15, PolityEventsShown = 15;
@@ -437,6 +439,7 @@ namespace CivSim.Viewer
             highPriestButton.clicked += ClickHighPriest;
             InitTrade();
             InitMinds();
+            InitPlayer();
             BuildHistoryCharts();
             whyBackButton.clicked += WhyBack;
             whyCloseButton.clicked += CloseWhy;
@@ -461,6 +464,7 @@ namespace CivSim.Viewer
                 l.userData = i;
                 l.text = ChronicleLine(e);
                 l.EnableInClassList("with-character", e.CharacterId >= 0);
+                l.EnableInClassList("your-hand", PlayerView && IsYourHand(e));
             };
 
             mapArea.RegisterCallback<PointerDownEvent>(OnMapPointerDown);
@@ -533,12 +537,14 @@ namespace CivSim.Viewer
             CloseWhy();
             chronicleList.ClearSelection();
             seedField.SetValueWithoutNotify(app.Seed.ToString(Inv));
+            ResetPlayer();
             RefreshAll();
         }
 
         public void OnSelectionChanged()
         {
             notablesKey = null;
+            PlayerOnSelection();
             RefreshSettlement();
             RefreshChronicle(false);
             RefreshTab(false);
@@ -1928,8 +1934,9 @@ namespace CivSim.Viewer
         {
             var x = Story;
             if (x == null) return "";
+            int context = chronicleFilterFor > 0 ? chronicleFilterFor : -1;
             return "Y" + World.YearOf(e.Season) + " " + SeasonNames[World.SeasonOfYear(e.Season)] + "  "
-                + EventText.Sentence(x, e, chronicleFilterFor > 0 ? chronicleFilterFor : -1);
+                + (PlayerView ? PlayerChronicleText(x, e, context) : EventText.Sentence(x, e, context));
         }
 
         /// <summary>A click on chronicle row i: explain the event, and open the person it names.</summary>
@@ -1957,6 +1964,8 @@ namespace CivSim.Viewer
             tradeTabButton.EnableInClassList("selected", t == Tab.Trade);
             peopleTab.EnableInClassList("hidden", t != Tab.People);
             peopleTabButton.EnableInClassList("selected", t == Tab.People);
+            playerTab.EnableInClassList("hidden", t != Tab.Player);
+            playerTabButton.EnableInClassList("selected", t == Tab.Player);
             warTabButton.EnableInClassList("selected", t == Tab.Wars);
             polityTabButton.EnableInClassList("selected", t == Tab.Polities);
             techTabButton.EnableInClassList("selected", t == Tab.Technology);
@@ -1965,6 +1974,7 @@ namespace CivSim.Viewer
             timelineTabButton.EnableInClassList("selected", t == Tab.Timeline);
             faithsTabButton.EnableInClassList("selected", t == Tab.Faiths);
             RefreshTab(false);
+            ShowReachOnMap();
         }
 
         void RefreshTab(bool force)
@@ -1977,6 +1987,7 @@ namespace CivSim.Viewer
             else if (tab == Tab.Wars) RefreshWarTab(force);
             else if (tab == Tab.Trade) RefreshTradeTab(force);
             else if (tab == Tab.People) RefreshPeopleTab(force);
+            else if (tab == Tab.Player) RefreshPlayerTab(force);
         }
 
         /// <summary>The timeline of the world, or of the selected settlement when the filter is on. Rebuilt once a year.</summary>
@@ -2176,6 +2187,7 @@ namespace CivSim.Viewer
             battlesChart = AddChart("Battles and conquests per year", historyScroll);
             BuildTradeCharts(historyScroll);
             BuildMindCharts(historyScroll);
+            BuildPlayerCharts(historyScroll);
             historySettlementHeader = new Label("");
             historySettlementHeader.AddToClassList("history-section");
             historyScroll.Add(historySettlementHeader);
@@ -2257,6 +2269,7 @@ namespace CivSim.Viewer
             });
             RefreshTradeHistory(h, n, year);
             RefreshMindHistory(h, n, year);
+            RefreshPlayerHistory(h, n, year);
 
             var s = app.SelectedSettlementObject;
             bool show = s != null && h.SettlementPopulation.ContainsKey(s.Id);
@@ -2309,6 +2322,7 @@ namespace CivSim.Viewer
             whyHistory.Clear();
             whyEvent = 0;
             whyText = "";
+            whyHandText = ""; whyHandIntervention = 0; whyHandRow = null;
             whyLinkIds.Clear();
             whyLinkRows.Clear();
             whyScroll.Clear();
@@ -2319,7 +2333,7 @@ namespace CivSim.Viewer
         {
             var x = Story;
             whyEvent = eventId;
-            whyText = Explain.Why(x, eventId);
+            whyText = Explain.Why(x, eventId, playerView: PlayerView);
             whyLinkIds.Clear();
             whyLinkRows.Clear();
             whyScroll.Clear();
@@ -2350,6 +2364,7 @@ namespace CivSim.Viewer
                 }
                 whyScroll.Add(row);
             }
+            DecorateWhy(eventId);
             whyBackButton.SetEnabled(whyHistory.Count > 0);
             whyPanel.RemoveFromClassList("hidden");
             whyScroll.scrollOffset = Vector2.zero;
@@ -2390,6 +2405,7 @@ namespace CivSim.Viewer
             characterBody.text = sb.ToString().TrimEnd();
             RefreshCharacterMind(w, ch);
             SetMapCharacter(id);
+            PlayerOnCharacter(id);
         }
 
         // ---------- map ----------

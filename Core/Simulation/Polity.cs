@@ -359,7 +359,7 @@ namespace CivSim.Core.Simulation
             }
             // Succession: the house's heir, unless disputed (then a new house, and legitimacy suffers).
             var from = Largest(cap, p);
-            if (from == null || w.LivingNotables >= p.NotableBudget) return; // the throne waits for room under the notable budget
+            if (from == null || !NotableBudget.Allow(w, cap, CharacterRole.Ruler)) return; // the throne waits for room under the notable budget
             bool disputed = pol.Dynasty < 0 || uDispute < p.SuccessionDispute * (1 - pol.Legitimacy);
             var req = new PromotionRequest
             {
@@ -370,7 +370,7 @@ namespace CivSim.Core.Simulation
             var ch = w.Promoter.Promote(from, req);
             IdeaSystem.TakeIdeas(w, from, ch, rng);
             ch.Role = CharacterRole.Ruler; ch.Settlement = cap.Id; ch.RoseSeason = w.Season;
-            w.Characters.Add(ch); cap.Notables.Add(ch); w.LivingNotables++;
+            w.Characters.Add(ch); cap.Notables.Add(ch); w.LivingNotables++; NotableBudget.Admitted(w, ch);
             int prev = pol.Ruler;
             pol.Ruler = ch.Id;
             var ev2 = w.NewEvent(WorldEventType.Succession, cap, 0);

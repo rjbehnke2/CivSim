@@ -1,0 +1,887 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using CivSim.Core.Characters;
+using CivSim.Core.Player;
+using CivSim.Core.Simulation;
+using CivSim.Core.Story;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace CivSim.Viewer
+{
+    /// <summary>
+    /// Player agency (M13) in the viewer. The Player tab: influence (Influence of InfluenceMax, refilling
+    /// PlayerInfluenceRate each spring) as a bar; the storyteller's mode (Off, Calm, Drama, Chaos) and its own pool; the
+    /// scenario (picked from Scenarios.All, started with Scenarios.Start, described by Scenarios.Describe, with its
+    /// score, progress and status); the lever palette by group (name, description, base cost, subtlety, longest span,
+    /// widest reach); and the plan editor: a lever, its target (the selected settlement; for a pass, two settlements
+    /// picked in turn on the map; for people levers, the character shown in the character panel), strength, years and
+    /// reach, and the vision's ambition, the whisper's target, the inspiration's idea or a deposit's commodity. The
+    /// plan's cost (PlayerSystem.Cost), whether it can be done and why not (PlayerSystem.Check), its reach (rings on
+    /// the map, PlayerSystem.Reach) and its forecast (PlayerSystem.Preview, in Consequences.DescribeForecast's
+    /// words, then in numbers) update as it is edited; Act carries it out through PlayerSystem.Apply between seasons
+    /// (ViewerApp.Act). Below, every intervention (the player's and the storyteller's, in force or ended), newest first,
+    /// with its cost and consequence report (Consequences.Of: summary, counts, direct and indirect events, each opening
+    /// Why?). The "Show your hand" toggle marks, in the chronicle and the Why? panel, the events whose cause chain reaches
+    /// an intervention (Consequences.Roots), and tells the chronicle and Why? in the player's voice (EventText and
+    /// Explain.Why with playerView); otherwise interventions read as natural events. The storyteller's next plan
+    /// (Storyteller.Plan) is shown beside its mode. History charts: influence, interventions per year by group, deaths
+    /// traced to the player (Consequences.Hand), and the scenario's own record (ScenarioState.History).
+    /// </summary>
+    public sealed partial class ViewerUI
+    {
+        /// <summary>Interventions listed (newest first); events listed under an opened report (direct, then indirect).</summary>
+        public const int InterventionsShown = 30, ReportDirectShown = 10, ReportIndirectShown = 15;
+        /// <summary>Notables and ideas offered as a whisper's or an inspiration's target.</summary>
+        public const int WhisperPeopleShown = 40, InspireIdeasShown = 30;
+        public const string HandSuffix = "  [your hand]";
+        public static readonly string[] CategoryNames = { "Climate and weather", "Disease", "Resources and land", "Nudging people" };
+        public static readonly int[] DepositCommodities = { (int)Commodity.Salt, (int)Commodity.Copper, (int)Commodity.Tin, (int)Commodity.Iron };
+
+        Button playerTabButton, actButton, useSelectionButton, otherEndButton, useCharacterButton, scenarioStartButton;
+        readonly Button[] storytellerButtons = new Button[4];
+        VisualElement playerTab, leverList, interventionList, influenceFill, planExtras;
+        ScrollView playerScroll;
+        Toggle playerViewToggle;
+        Label playerHeader, influenceText, storytellerText, scenarioText, planTitle, targetText, costText, checkText, forecastText, actText;
+        Slider strengthSlider;
+        SliderInt yearsSlider, radiusSlider;
+        DropdownField ambitionDropdown, grudgeKindDropdown, grudgeTargetDropdown, ideaDropdown, commodityDropdown, scenarioDropdown;
+        LineChart influenceChart, interventionsChart, handDeathsChart, scenarioChart;
+
+        InterventionPlan plan = new InterventionPlan { Kind = LeverKind.Drought, Years = 1 };
+        int linkEnd; // 0: the next map click sets plan.Settlement, 1: plan.Other (pass levers)
+        int expandedIntervention;
+        string playerKey, choicesKey;
+        double planCost;
+        bool planOk;
+        string planWhy;
+        readonly List<int> planReach = new List<int>();
+        Forecast planForecast;
+        string forecastShown = "", actShown = "";
+        readonly List<LeverKind> leverKinds = new List<LeverKind>();
+        readonly List<Button> leverRows = new List<Button>();
+        readonly List<int> interventionIds = new List<int>();
+        readonly List<Label> interventionRows = new List<Label>();
+        readonly List<string> reportTexts = new List<string>();
+        readonly List<ulong> reportEventIds = new List<ulong>();
+        readonly List<Label> reportEventRows = new List<Label>();
+        readonly List<int> grudgeTargetIds = new List<int>();
+        readonly List<int> ideaIds = new List<int>();
+        static IReadOnlyList<ScenarioDef> ScenarioCatalogue { get { return Scenarios.All; } }
+        static readonly AmbitionKind[] VisionKinds = ((AmbitionKind[])Enum.GetValues(typeof(AmbitionKind))).Where(k => k != AmbitionKind.None).ToArray();
+        // Consequence reports and "your hand" for the story index they were built from.
+        StoryIndex handStory;
+        readonly Dictionary<int, ConsequenceReport> reports = new Dictionary<int, ConsequenceReport>();
+        readonly Dictionary<ulong, int> rootCache = new Dictionary<ulong, int>();
+        Label whyHandRow;
+        string whyHandText = "";
+        int whyHandIntervention;
+
+        // ---------- what the check reads ----------
+
+        public InterventionPlan Plan { get { return plan.Clone(); } }
+        public string PlayerHeaderText { get { return playerHeader.text; } }
+        public string InfluenceText { get { return influenceText.text; } }
+        public float InfluenceFill { get { return influenceFill.style.width.value.value / 100f; } }
+        public string StorytellerText { get { return storytellerText.text; } }
+        public string ScenarioText { get { return scenarioText.text; } }
+        public IReadOnlyList<string> ScenarioChoices { get { return scenarioDropdown.choices; } }
+        public int ScenarioIndex { get { return scenarioDropdown.index; } set { scenarioDropdown.index = value; } }
+        public IReadOnlyList<LeverKind> LeverRowKinds { get { return leverKinds; } }
+        public IEnumerable<string> LeverRowTexts { get { foreach (var b in leverRows) yield return b.text; } }
+        public IEnumerable<string> LeverGroupTexts { get { foreach (var c in leverList.Children()) if (c.ClassListContains("faith-group")) yield return ((Label)c).text; } }
+        public string PlanTitleText { get { return planTitle.text; } }
+        public string TargetText { get { return targetText.text; } }
+        public double PlanCost { get { return planCost; } }
+        public string CostText { get { return costText.text; } }
+        public bool PlanAllowed { get { return planOk; } }
+        public string PlanWhy { get { return planWhy; } }
+        public string CheckText { get { return checkText.text; } }
+        public IReadOnlyList<int> PlanReach { get { return planReach; } }
+        public Forecast PlanForecast { get { return planForecast; } }
+        public string ForecastShownText { get { return forecastShown; } }
+        public string ActText { get { return actShown; } }
+        public bool ActEnabled { get { return actButton.enabledSelf; } }
+        /// <summary>Which plan fields the editor shows for the lever: years, reach, the other end, the character, ambition, whisper, idea, commodity.</summary>
+        public bool YearsShown { get { return !yearsSlider.ClassListContains("hidden"); } }
+        public bool RadiusShown { get { return !radiusSlider.ClassListContains("hidden"); } }
+        public bool AmbitionShown { get { return !ambitionDropdown.ClassListContains("hidden"); } }
+        public bool WhisperShown { get { return !grudgeKindDropdown.ClassListContains("hidden"); } }
+        public bool IdeaShown { get { return !ideaDropdown.ClassListContains("hidden"); } }
+        public bool CommodityShown { get { return !commodityDropdown.ClassListContains("hidden"); } }
+        public IReadOnlyList<int> GrudgeTargetChoiceIds { get { return grudgeTargetIds; } }
+        public IReadOnlyList<int> IdeaChoiceIds { get { return ideaIds; } }
+        /// <summary>Interventions tab section: ids listed (newest first), row texts, report texts (summary and counts, one
+        /// per listed intervention), and the opened report's event rows.</summary>
+        public IReadOnlyList<int> InterventionIds { get { return interventionIds; } }
+        public IEnumerable<string> InterventionRowTexts { get { foreach (var l in interventionRows) yield return l.text; } }
+        public IReadOnlyList<string> ReportTexts { get { return reportTexts; } }
+        public int ExpandedIntervention { get { return expandedIntervention; } }
+        public IReadOnlyList<ulong> ReportEventIds { get { return reportEventIds; } }
+        public IEnumerable<string> ReportEventTexts { get { foreach (var l in reportEventRows) yield return l.text; } }
+        public bool PlayerView { get { return playerViewToggle.value; } set { playerViewToggle.value = value; } }
+        /// <summary>Why? in player view: the line naming the intervention the shown event traces back to ("" for none) and its id.</summary>
+        public string WhyHandText { get { return whyHandText; } }
+        public int WhyHandIntervention { get { return whyHandIntervention; } }
+        public LineChart InfluenceChart { get { return influenceChart; } }
+        public LineChart InterventionsChart { get { return interventionsChart; } }
+        public LineChart HandDeathsChart { get { return handDeathsChart; } }
+        public LineChart ScenarioChart { get { return scenarioChart; } }
+
+        // ---------- building ----------
+
+        void InitPlayer()
+        {
+            playerTabButton = Q<Button>("playerTabButton");
+            playerTab = Q<VisualElement>("playerTab");
+            playerHeader = Q<Label>("playerHeader");
+            playerScroll = Q<ScrollView>("playerScroll");
+            playerViewToggle = Q<Toggle>("playerViewToggle");
+            playerTabButton.clicked += () => SelectTab(Tab.Player);
+            playerViewToggle.RegisterValueChangedCallback(_ => OnPlayerViewChanged());
+
+            Section("Influence");
+            influenceText = Text("");
+            var track = new VisualElement();
+            track.AddToClassList("bar-track");
+            track.AddToClassList("influence-track");
+            influenceFill = new VisualElement();
+            influenceFill.AddToClassList("bar-fill");
+            influenceFill.style.backgroundColor = new Color(0.55f, 0.7f, 1f);
+            influenceFill.style.width = Length.Percent(0);
+            track.Add(influenceFill);
+            playerScroll.Add(track);
+
+            Section("Storyteller");
+            var bar = new VisualElement();
+            bar.AddToClassList("sort-bar");
+            for (int i = 0; i < 4; i++)
+            {
+                var mode = (StorytellerMode)i;
+                var b = new Button(() => SetStoryteller(mode)) { text = mode.ToString() };
+                b.AddToClassList("mode-button");
+                storytellerButtons[i] = b;
+                bar.Add(b);
+            }
+            playerScroll.Add(bar);
+            storytellerText = Text("");
+
+            Section("Scenario");
+            scenarioDropdown = new DropdownField("Scenario", new List<string>(), -1);
+            scenarioDropdown.AddToClassList("player-field");
+            scenarioDropdown.RegisterValueChangedCallback(_ => RefreshScenario());
+            playerScroll.Add(scenarioDropdown);
+            scenarioStartButton = new Button(StartSelectedScenario) { text = "Start this scenario" };
+            scenarioStartButton.AddToClassList("small-button");
+            playerScroll.Add(scenarioStartButton);
+            scenarioText = Text("");
+
+            Section("Levers");
+            leverList = new VisualElement();
+            playerScroll.Add(leverList);
+            for (int c = 0; c < 4; c++)
+            {
+                var head = new Label(CategoryNames[c]);
+                head.AddToClassList("faith-group");
+                head.style.color = MapView.CategoryColors[c];
+                leverList.Add(head);
+                foreach (var d in PlayerSystem.Defs)
+                {
+                    if ((int)d.Category != c) continue;
+                    var kind = d.Kind;
+                    var b = new Button(() => SelectLever(kind)) { text = LeverLine(d) };
+                    b.AddToClassList("notable-button");
+                    b.AddToClassList("lever-row");
+                    b.style.borderLeftColor = MapView.CategoryColors[c];
+                    leverList.Add(b);
+                    leverKinds.Add(kind); leverRows.Add(b);
+                }
+            }
+
+            Section("Plan");
+            planTitle = Text("");
+            planTitle.AddToClassList("plan-title");
+            targetText = Text("");
+            var row = new VisualElement();
+            row.AddToClassList("sort-bar");
+            row.AddToClassList("plan-buttons");
+            useSelectionButton = new Button(() => { if (app.SelectedSettlement > 0) SetPlanSettlement(app.SelectedSettlement); }) { text = "Use selected" };
+            otherEndButton = new Button(() => { if (app.SelectedSettlement > 0) SetPlanOther(app.SelectedSettlement); }) { text = "Selected as other end" };
+            useCharacterButton = new Button(() => { if (shownCharacter > 0) SetPlanCharacter(shownCharacter); }) { text = "Use shown person" };
+            foreach (var b in new[] { useSelectionButton, otherEndButton, useCharacterButton }) { b.AddToClassList("mode-button"); row.Add(b); }
+            playerScroll.Add(row);
+            strengthSlider = new Slider("Strength", 0f, 1f) { value = (float)plan.Strength, showInputField = false };
+            strengthSlider.AddToClassList("player-field");
+            strengthSlider.RegisterValueChangedCallback(e => SetPlanStrength(Math.Round(e.newValue, 2)));
+            playerScroll.Add(strengthSlider);
+            yearsSlider = new SliderInt("Years", 1, 5) { value = 1, showInputField = true };
+            yearsSlider.AddToClassList("player-field");
+            yearsSlider.RegisterValueChangedCallback(e => SetPlanYears(e.newValue));
+            playerScroll.Add(yearsSlider);
+            radiusSlider = new SliderInt("Reach", 0, 2) { value = 0, showInputField = true };
+            radiusSlider.AddToClassList("player-field");
+            radiusSlider.RegisterValueChangedCallback(e => SetPlanRadius(e.newValue));
+            playerScroll.Add(radiusSlider);
+            planExtras = new VisualElement();
+            playerScroll.Add(planExtras);
+            ambitionDropdown = new DropdownField("Ambition", VisionKinds.Select(AmbitionName).ToList(), 0);
+            ambitionDropdown.RegisterValueChangedCallback(_ => { if (ambitionDropdown.index >= 0) SetPlanAmbition(VisionKinds[ambitionDropdown.index]); });
+            grudgeKindDropdown = new DropdownField("Against a", new List<string> { "polity", "person" }, 0);
+            grudgeKindDropdown.RegisterValueChangedCallback(_ => SetPlanGrudge(grudgeKindDropdown.index == 1 ? GrudgeTarget.Character : GrudgeTarget.Polity, 0));
+            grudgeTargetDropdown = new DropdownField("Whom", new List<string>(), -1);
+            grudgeTargetDropdown.RegisterValueChangedCallback(_ => { int i = grudgeTargetDropdown.index; if (i >= 0 && i < grudgeTargetIds.Count) SetPlanGrudge(plan.GrudgeKind, grudgeTargetIds[i]); });
+            ideaDropdown = new DropdownField("Idea", new List<string>(), -1);
+            ideaDropdown.RegisterValueChangedCallback(_ => { int i = ideaDropdown.index; if (i >= 0 && i < ideaIds.Count) SetPlanIdea(ideaIds[i]); });
+            commodityDropdown = new DropdownField("Commodity", new[] { "the land decides" }.Concat(DepositCommodities.Select(c => ((Commodity)c).ToString().ToLowerInvariant())).ToList(), 0);
+            commodityDropdown.RegisterValueChangedCallback(_ => { int i = commodityDropdown.index; SetPlanCommodity(i <= 0 ? -1 : DepositCommodities[i - 1]); });
+            foreach (var d in new[] { ambitionDropdown, grudgeKindDropdown, grudgeTargetDropdown, ideaDropdown, commodityDropdown }) { d.AddToClassList("player-field"); planExtras.Add(d); }
+            costText = Text("");
+            checkText = Text("");
+            forecastText = Text("");
+            forecastText.AddToClassList("forecast");
+            actButton = new Button(() => Act()) { text = "Act" };
+            actButton.AddToClassList("bar-button");
+            actButton.AddToClassList("act-button");
+            playerScroll.Add(actButton);
+            actText = Text("");
+
+            Section("Interventions");
+            interventionList = new VisualElement();
+            playerScroll.Add(interventionList);
+            ShowPlanFields();
+        }
+
+        void Section(string title)
+        {
+            var l = new Label(title);
+            l.AddToClassList("section-title");
+            playerScroll.Add(l);
+        }
+
+        Label Text(string text)
+        {
+            var l = new Label(text);
+            l.AddToClassList("panel-text");
+            playerScroll.Add(l);
+            return l;
+        }
+
+        /// <summary>A new world: a fresh plan on the same lever, no expanded report, nothing cached.</summary>
+        void ResetPlayer()
+        {
+            var kind = plan.Kind;
+            plan = new InterventionPlan { Kind = kind, Years = PlayerSystem.Def(kind).MaxYears == 0 ? 0 : 1 };
+            linkEnd = 0;
+            expandedIntervention = 0;
+            playerKey = choicesKey = null;
+            handStory = null;
+            reports.Clear(); rootCache.Clear();
+            actShown = "";
+            if (actText != null) actText.text = "";
+            interventionIds.Clear(); interventionRows.Clear(); reportTexts.Clear(); reportEventIds.Clear(); reportEventRows.Clear();
+            planReach.Clear(); planForecast = null;
+            if (interventionList != null) interventionList.Clear();
+            ShowPlanFields();
+        }
+
+        // ---------- shared text (the check uses these too) ----------
+
+        public static string CategoryName(LeverCategory c) { return CategoryNames[(int)c]; }
+
+        /// <summary>"drought: dry years: poor harvests (cost 8, subtlety 90%, up to 5 years, reach up to 2)".</summary>
+        public static string LeverLine(LeverDef d)
+        {
+            return d.Name + ": " + d.Description + " (cost " + d.BaseCost.ToString("0.#", Inv) + ", subtlety " + Pct(d.Subtlety)
+                + (d.MaxYears > 0 ? ", up to " + d.MaxYears + (d.MaxYears == 1 ? " year" : " years") : ", at once")
+                + (d.MaxRadius > 0 ? ", reach up to " + d.MaxRadius : "") + ")";
+        }
+
+        public static string InfluenceLine(World w)
+        {
+            var ps = w.Player;
+            return "Influence " + F1(ps.Influence) + " of " + F1(ps.InfluenceMax) + ", refilling " + F1(w.Params.PlayerInfluenceRate) + " each spring";
+        }
+
+        public static string StorytellerLine(World w)
+        {
+            var ps = w.Player;
+            int made = ps.Interventions.Count(iv => iv.ByStoryteller);
+            return "Storyteller: " + ps.Storyteller + (ps.Storyteller == StorytellerMode.Off ? " (you alone act)" : "") + "; its pool " + F1(ps.StorytellerInfluence)
+                + " influence; " + made + (made == 1 ? " intervention" : " interventions") + " so far";
+        }
+
+        /// <summary>What the storyteller would do at this spring's step (Storyteller.Plan, no state change), or "" when it
+        /// is off; outside spring it says when it next acts.</summary>
+        public static string StorytellerPlanLine(World w)
+        {
+            if (w.Player.Storyteller == StorytellerMode.Off) return "";
+            var plan = Storyteller.Plan(w, out string reason);
+            if (plan == null) return World.SeasonOfYear(w.Season) != 0 ? "It acts each spring." : "The storyteller sees nothing to do this spring.";
+            return "The storyteller is considering " + PlayerSystem.Def(plan.Kind).Name + " " + PlaceLine(w, plan) + (string.IsNullOrEmpty(reason) ? "" : ": " + reason) + ".";
+        }
+
+        public static string OutcomeName(int outcome) { return outcome > 0 ? "won" : outcome < 0 ? "lost" : "in play"; }
+
+        /// <summary>The scenario being played (Scenarios.Describe, then score, progress and status), or the free run with
+        /// the picked entry's description (and why it cannot be played here, if Scenarios.Available says so).</summary>
+        public static string ScenarioLine(World w, ScenarioDef picked)
+        {
+            var st = w.Player.Scenario;
+            if (st == null)
+            {
+                var sb0 = new StringBuilder("No scenario: the world runs free.");
+                if (picked != null)
+                {
+                    sb0.Append("\n").Append(picked.Name).Append(": ").Append(picked.Description);
+                    if (!Scenarios.Available(w, picked.Id, out string why)) sb0.Append("\nNot available here: ").Append(why);
+                }
+                return sb0.ToString();
+            }
+            return Scenarios.Describe(w, st).TrimEnd() + "\nScore " + st.Score.ToString("0.##", Inv) + "; progress " + Pct(st.Progress) + "; "
+                + (string.IsNullOrEmpty(st.Status) ? OutcomeName(st.Outcome) : st.Status) + "; " + st.History.Count + (st.History.Count == 1 ? " record" : " records");
+        }
+
+        static bool SettlementInRange(World w, int id) { return id > 0 && id <= w.Settlements.Count; }
+        static bool CharacterInRange(World w, int id) { return id > 0 && id <= w.Characters.Count; }
+
+        /// <summary>Whether the plan names targets Reach and Preview can be asked about (in range; not necessarily valid).</summary>
+        public static bool PlanAddressable(World w, InterventionPlan p)
+        {
+            var d = PlayerSystem.Def(p.Kind);
+            if (d.Target == LeverTarget.Character) return CharacterInRange(w, p.Character) && SettlementInRange(w, w.CharacterById(p.Character).Settlement);
+            if (d.Target == LeverTarget.Link) return SettlementInRange(w, p.Settlement) && SettlementInRange(w, p.Other);
+            return SettlementInRange(w, p.Settlement);
+        }
+
+        /// <summary>What the plan is aimed at, in words: "Target: Velmor", "Between Velmor and Ulby", "Person: Aldo Venn
+        /// in Velmor", with a hint when something is still to be picked.</summary>
+        public static string TargetLine(World w, InterventionPlan p)
+        {
+            var d = PlayerSystem.Def(p.Kind);
+            string S(int id) { return SettlementInRange(w, id) ? Names.Settlement(w, id) : "?"; }
+            if (d.Target == LeverTarget.Character)
+                return CharacterInRange(w, p.Character) ? "Person: " + Names.Character(w, p.Character) + " in " + S(w.CharacterById(p.Character).Settlement)
+                    : "Person: none (open someone from the notables or the People tab)";
+            if (d.Target == LeverTarget.Link)
+                return "Between " + (SettlementInRange(w, p.Settlement) ? S(p.Settlement) : "(click a settlement)") + " and "
+                    + (SettlementInRange(w, p.Other) ? S(p.Other) : "(click another)");
+            return "Target: " + (SettlementInRange(w, p.Settlement) ? S(p.Settlement) : "none (click a settlement on the map)");
+        }
+
+        public static string CostLine(World w, double cost) { return "Costs " + F1(cost) + " influence (you have " + F1(w.Player.Influence) + ")"; }
+
+        public static string CheckLine(bool ok, string why) { return ok ? "Can be done now." : "Cannot be done: " + (why ?? "no reason given"); }
+
+        /// <summary>A forecast in numbers: deaths, change in famine risk, grievance, unrest risk.</summary>
+        public static string ForecastNumbers(Forecast f)
+        {
+            if (f == null) return "Forecast: none.";
+            var sb = new StringBuilder("Forecast: about ").Append(Math.Round(f.Deaths).ToString("N0", Inv)).Append(" deaths; famine risk ")
+                .Append(SignedShare(f.FamineRisk)).Append("; grievance ").Append(SignedF2(f.Grievance)).Append("; unrest risk ").Append(Pct(f.UnrestRisk));
+            return sb.ToString(); // Core's notes are in DescribeForecast's words, shown above
+        }
+
+        /// <summary>The forecast as shown: the story layer's words (Consequences.DescribeForecast), then the numbers.</summary>
+        public static string ForecastLine(World w, InterventionPlan p, Forecast f)
+        {
+            if (f == null) return "Forecast: pick a target first.";
+            return Consequences.DescribeForecast(f, PlayerSystem.Def(p.Kind)) + "\n" + ForecastNumbers(f);
+        }
+
+        /// <summary>A change in a probability: "+15%", "-3%", "+0%".</summary>
+        public static string SignedShare(double v) { double r = Math.Round(100 * v, MidpointRounding.AwayFromZero); return (r >= 0 ? "+" : "-") + Math.Abs(r).ToString("0", Inv) + "%"; }
+
+        static string Plural(int n, string one, string many) { return n + " " + (n == 1 ? one : many); }
+
+        /// <summary>The place and extras of an intervention: "on Velmor", "between Velmor and Ulby", "for Aldo Venn
+        /// (ambition power)".</summary>
+        public static string PlaceLine(World w, InterventionPlan p)
+        {
+            var d = PlayerSystem.Def(p.Kind);
+            string S(int id) { return SettlementInRange(w, id) ? Names.Settlement(w, id) : "?"; }
+            if (d.Target == LeverTarget.Link) return "between " + S(p.Settlement) + " and " + S(p.Other);
+            if (d.Target == LeverTarget.Character)
+            {
+                string who = CharacterInRange(w, p.Character) ? Names.Character(w, p.Character) : "?";
+                string extra = p.Kind == LeverKind.Vision ? " (ambition " + AmbitionName(p.Ambition) + ")"
+                    : p.Kind == LeverKind.Whisper ? " (against " + (GrudgeTargetName(w, p.GrudgeKind, p.GrudgeTarget) ?? "someone") + ")"
+                    : p.Kind == LeverKind.Inspire ? " (" + (p.Idea > 0 && p.Idea <= w.Ideas.Count ? "the idea " + w.IdeaById(p.Idea).Name : "a new idea") + ")" : "";
+                return "for " + who + extra;
+            }
+            string deposit = (p.Kind == LeverKind.RevealDeposit || p.Kind == LeverKind.ExhaustDeposit) && p.Commodity >= 0 ? " (" + ((Commodity)p.Commodity).ToString().ToLowerInvariant() + ")" : "";
+            return (p.Kind == LeverKind.Raise ? "in " : "on ") + S(p.Settlement) + deposit;
+        }
+
+        /// <summary>"Y112 Spring  drought on Velmor, strength 50%, 3 years, reach 1; cost 12.4; in force until year 115; by you".</summary>
+        public static string InterventionLine(World w, Intervention iv)
+        {
+            var d = PlayerSystem.Def(iv.Plan.Kind);
+            var sb = new StringBuilder("Y").Append(World.YearOf(iv.Season)).Append(' ').Append(SeasonNames[World.SeasonOfYear(iv.Season)]).Append("  ")
+                .Append(d.Name).Append(' ').Append(PlaceLine(w, iv.Plan)).Append(", strength ").Append(Pct(iv.Plan.Strength));
+            if (d.MaxYears > 0) sb.Append(", ").Append(Plural(iv.Plan.Years, "year", "years"));
+            if (iv.Plan.Radius > 0) sb.Append(", reach ").Append(iv.Plan.Radius);
+            sb.Append("; cost ").Append(F1(iv.Cost)).Append("; ");
+            if (d.MaxYears == 0) sb.Append("at once");
+            else sb.Append(iv.Ended ? "ended in year " : "in force until year ").Append(World.YearOf(iv.EndSeason));
+            sb.Append("; ").Append(iv.ByStoryteller ? "by the storyteller" : "by you");
+            return sb.ToString();
+        }
+
+        /// <summary>A consequence report: its summary (or a note that nothing is traced yet), then deaths and counts.</summary>
+        public static string ReportLine(ConsequenceReport r)
+        {
+            string summary = string.IsNullOrEmpty(r.Summary) ? "No consequences traced yet." : r.Summary;
+            return summary + "\nDeaths " + r.Deaths.ToString("N0", Inv) + "; famines " + r.Famines + ", plagues " + r.Plagues + ", riots " + r.Riots + ", wars " + r.Wars
+                + ", migrations " + r.Migrations + ", risings " + r.Risings + ", foundings " + r.Foundings + "; " + r.Direct.Count + " direct and " + r.Indirect.Count + " indirect events";
+        }
+
+        /// <summary>An event in the player's voice (EventText.Sentence with playerView): interventions are told as the
+        /// player's (or the storyteller's) doing.</summary>
+        public static string PlayerVoiceText(StoryIndex x, WorldEvent e, int context = -1) { return EventText.Sentence(x, e, context, playerView: true); }
+
+        // ---------- your hand ----------
+
+        /// <summary>Forget reports and traced roots when the story index changes.</summary>
+        void EnsureHand()
+        {
+            var x = Story;
+            if (x == handStory) return;
+            handStory = x;
+            reports.Clear(); rootCache.Clear();
+        }
+
+        /// <summary>The consequence report shown for an intervention (Consequences.Of over the current story index).</summary>
+        public ConsequenceReport ReportOf(Intervention iv)
+        {
+            EnsureHand();
+            if (!reports.TryGetValue(iv.Id, out var r)) reports[iv.Id] = r = Consequences.Of(Story, iv);
+            return r;
+        }
+
+        /// <summary>Whether an event is an intervention or its cause chain reaches one (Consequences.Roots).</summary>
+        public bool IsYourHand(WorldEvent e) { return HandOrigin(e.Id) > 0; }
+
+        /// <summary>The intervention (id) an event traces back to: the nearest of Consequences.Roots (the event itself if
+        /// it is one), 0 for none.</summary>
+        public int HandOrigin(ulong eventId)
+        {
+            EnsureHand();
+            var x = handStory;
+            if (x == null || x.InterventionEvents == 0) return 0;
+            if (rootCache.TryGetValue(eventId, out int id)) return id;
+            var roots = Consequences.Roots(x, eventId);
+            var iv = roots.Count > 0 ? PlayerSystem.ByEvent(x.World, roots[0].Id) : null;
+            rootCache[eventId] = id = iv != null ? iv.Id : 0;
+            return id;
+        }
+
+        /// <summary>The chronicle line in player view (the toggle on): interventions in the player's voice, events traced back to one marked.</summary>
+        string PlayerChronicleText(StoryIndex x, WorldEvent e, int context)
+        {
+            return PlayerVoiceText(x, e, context) + (e.Type != WorldEventType.Intervention && IsYourHand(e) ? HandSuffix : "");
+        }
+
+        void OnPlayerViewChanged()
+        {
+            RefreshChronicle(true);
+            if (WhyVisible && whyEvent != 0) RenderWhy(whyEvent);
+        }
+
+        /// <summary>After Why? is drawn: in player view, a line naming the intervention it traces back to (opening its
+        /// Why?), and the lines about events traced back to one marked.</summary>
+        void DecorateWhy(ulong eventId)
+        {
+            whyHandRow = null; whyHandText = ""; whyHandIntervention = 0;
+            if (!PlayerView || app.World == null) return;
+            var w = app.World;
+            int ivId = HandOrigin(eventId);
+            if (ivId > 0 && ivId <= w.Player.Interventions.Count)
+            {
+                var iv = w.Player.Interventions[ivId - 1];
+                whyHandIntervention = iv.Id;
+                whyHandText = (iv.Event == eventId ? "Your hand: this was " : "Your hand: this traces back to ") + (iv.ByStoryteller ? "the storyteller's " : "your ")
+                    + PlayerSystem.Def(iv.Plan.Kind).Name + " " + PlaceLine(w, iv.Plan) + " in year " + World.YearOf(iv.Season) + ".";
+                whyHandRow = new Label(whyHandText);
+                whyHandRow.AddToClassList("why-line");
+                whyHandRow.AddToClassList("your-hand");
+                ulong target = iv.Event;
+                if (target != eventId)
+                {
+                    Action open = () => ShowWhy(target);
+                    whyHandRow.userData = open;
+                    whyHandRow.AddToClassList("link");
+                    whyHandRow.AddManipulator(new Clickable(open));
+                }
+                whyScroll.Insert(0, whyHandRow);
+            }
+            foreach (var child in whyScroll.Children())
+            {
+                if (child == whyHandRow || !(child is Label l)) continue;
+                var m = EventIdPattern.Match(l.text);
+                if (m.Success && ulong.TryParse(m.Groups[1].Value, out ulong id) && HandOrigin(id) > 0) l.AddToClassList("your-hand");
+            }
+        }
+
+        /// <summary>Click the Why? panel's "your hand" line (opens the intervention's own Why?).</summary>
+        public void ClickWhyHand() { if (whyHandRow != null && whyHandRow.userData is Action a) a(); }
+
+        // ---------- plan editing (the editor's controls and the check both call these) ----------
+
+        public void SelectLever(LeverKind kind)
+        {
+            var d = PlayerSystem.Def(kind);
+            plan.Kind = kind;
+            plan.Years = d.MaxYears == 0 ? 0 : Mathf.Clamp(plan.Years, 1, d.MaxYears);
+            plan.Radius = Mathf.Clamp(plan.Radius, 0, d.MaxRadius);
+            if (d.Target != LeverTarget.Character && plan.Settlement <= 0 && app.SelectedSettlement > 0) plan.Settlement = app.SelectedSettlement;
+            if (d.Target == LeverTarget.Character && plan.Character <= 0 && shownCharacter > 0) plan.Character = shownCharacter;
+            if (kind == LeverKind.Vision && plan.Ambition == AmbitionKind.None) plan.Ambition = VisionKinds[0];
+            linkEnd = 0;
+            ShowPlanFields();
+            RefreshPlan();
+        }
+
+        public void SetPlanSettlement(int id) { plan.Settlement = id; linkEnd = 1; RefreshPlan(); }
+        public void SetPlanOther(int id) { plan.Other = id; linkEnd = 0; RefreshPlan(); }
+        public void SetPlanCharacter(int id) { plan.Character = id; choicesKey = null; RefreshPlan(); }
+        public void SetPlanStrength(double v) { plan.Strength = v; strengthSlider.SetValueWithoutNotify((float)v); RefreshPlan(); }
+        public void SetPlanYears(int v) { plan.Years = v; yearsSlider.SetValueWithoutNotify(v); RefreshPlan(); }
+        public void SetPlanRadius(int v) { plan.Radius = v; radiusSlider.SetValueWithoutNotify(v); RefreshPlan(); }
+        public void SetPlanAmbition(AmbitionKind k) { plan.Ambition = k; RefreshPlan(); }
+        public void SetPlanGrudge(GrudgeTarget kind, int target)
+        {
+            bool changed = plan.GrudgeKind != kind;
+            plan.GrudgeKind = kind; plan.GrudgeTarget = target;
+            if (changed) choicesKey = null;
+            RefreshPlan();
+        }
+        public void SetPlanIdea(int idea) { plan.Idea = idea; RefreshPlan(); }
+        public void SetPlanCommodity(int commodity) { plan.Commodity = commodity; RefreshPlan(); }
+
+        /// <summary>Map selection while the Player tab is open: a settlement lever's target; for a pass, the two ends in turn.</summary>
+        void PlayerOnSelection()
+        {
+            int sel = app.SelectedSettlement;
+            if (sel <= 0 || app.World == null) return;
+            var d = PlayerSystem.Def(plan.Kind);
+            if (d.Target == LeverTarget.Character) return;
+            if (d.Target == LeverTarget.Link)
+            {
+                if (tab != Tab.Player) return;
+                if (linkEnd == 0) SetPlanSettlement(sel); else SetPlanOther(sel);
+                return;
+            }
+            SetPlanSettlement(sel);
+        }
+
+        /// <summary>A character opened in the character panel becomes the people levers' target.</summary>
+        void PlayerOnCharacter(int id)
+        {
+            if (id <= 0 || plan.Character == id) return;
+            plan.Character = id;
+            choicesKey = null;
+            if (tab == Tab.Player) RefreshPlan();
+        }
+
+        void ShowPlanFields()
+        {
+            if (yearsSlider == null) return;
+            var d = PlayerSystem.Def(plan.Kind);
+            for (int i = 0; i < leverRows.Count; i++) leverRows[i].EnableInClassList("selected", leverKinds[i] == plan.Kind);
+            planTitle.text = "Lever: " + d.Name + " (" + CategoryName(d.Category).ToLowerInvariant() + ")";
+            yearsSlider.EnableInClassList("hidden", d.MaxYears == 0);
+            if (d.MaxYears > 0) { yearsSlider.highValue = d.MaxYears; yearsSlider.lowValue = 1; yearsSlider.SetValueWithoutNotify(plan.Years); }
+            radiusSlider.EnableInClassList("hidden", d.MaxRadius == 0);
+            if (d.MaxRadius > 0) { radiusSlider.highValue = d.MaxRadius; radiusSlider.lowValue = 0; radiusSlider.SetValueWithoutNotify(plan.Radius); }
+            strengthSlider.SetValueWithoutNotify((float)plan.Strength);
+            useSelectionButton.text = d.Target == LeverTarget.Link ? "Selected as one end" : "Use selected";
+            useSelectionButton.EnableInClassList("hidden", d.Target == LeverTarget.Character);
+            otherEndButton.EnableInClassList("hidden", d.Target != LeverTarget.Link);
+            useCharacterButton.EnableInClassList("hidden", d.Target != LeverTarget.Character);
+            ambitionDropdown.EnableInClassList("hidden", plan.Kind != LeverKind.Vision);
+            grudgeKindDropdown.EnableInClassList("hidden", plan.Kind != LeverKind.Whisper);
+            grudgeTargetDropdown.EnableInClassList("hidden", plan.Kind != LeverKind.Whisper);
+            ideaDropdown.EnableInClassList("hidden", plan.Kind != LeverKind.Inspire);
+            commodityDropdown.EnableInClassList("hidden", plan.Kind != LeverKind.RevealDeposit && plan.Kind != LeverKind.ExhaustDeposit);
+        }
+
+        /// <summary>Whisper targets (standing polities, or living notables other than the plan's person) and ideas
+        /// (most held first, after "a new idea"), refreshed when the world moves on.</summary>
+        void RefreshPlanChoices(World w)
+        {
+            string key = w.GetHashCode() + ":" + w.Season + ":" + w.Chronicle.Count + ":" + plan.GrudgeKind + ":" + plan.Character;
+            if (key == choicesKey) return;
+            choicesKey = key;
+            grudgeTargetIds.Clear();
+            var names = new List<string>();
+            if (plan.GrudgeKind == GrudgeTarget.Character)
+                foreach (var c in w.Characters.Where(c => c.Alive && c.Id != plan.Character).OrderByDescending(c => c.Standing).ThenBy(c => c.Id).Take(WhisperPeopleShown))
+                { grudgeTargetIds.Add(c.Id); names.Add(Names.Character(w, c.Id)); }
+            else
+                foreach (var pol in StandingPolities(w)) { grudgeTargetIds.Add(pol.Id); names.Add(Names.Polity(w, pol.Id)); }
+            grudgeTargetDropdown.choices = names;
+            ideaIds.Clear();
+            var ideas = new List<string> { "a new idea" };
+            ideaIds.Add(0);
+            foreach (var idea in w.Ideas.Where(i => !i.Extinct).OrderByDescending(i => i.Holders).ThenBy(i => i.Id).Take(InspireIdeasShown)) { ideaIds.Add(idea.Id); ideas.Add(idea.Name); }
+            ideaDropdown.choices = ideas;
+        }
+
+        void ShowPlanValues(World w)
+        {
+            grudgeKindDropdown.SetValueWithoutNotify(plan.GrudgeKind == GrudgeTarget.Character ? "person" : "polity");
+            grudgeTargetDropdown.SetValueWithoutNotify(plan.GrudgeTarget > 0 ? GrudgeTargetName(w, plan.GrudgeKind, plan.GrudgeTarget) ?? "" : "");
+            ideaDropdown.SetValueWithoutNotify(plan.Idea > 0 && plan.Idea <= w.Ideas.Count ? w.IdeaById(plan.Idea).Name : "a new idea");
+            ambitionDropdown.SetValueWithoutNotify(plan.Ambition == AmbitionKind.None ? "" : AmbitionName(plan.Ambition));
+            commodityDropdown.SetValueWithoutNotify(plan.Commodity < 0 ? "the land decides" : ((Commodity)plan.Commodity).ToString().ToLowerInvariant());
+        }
+
+        /// <summary>Recompute the plan's cost, check, reach and forecast through Core, and show them (reach on the map while the tab is open).</summary>
+        public void RefreshPlan()
+        {
+            var w = app.World;
+            if (w == null || costText == null) return;
+            RefreshPlanChoices(w);
+            ShowPlanValues(w);
+            targetText.text = TargetLine(w, plan);
+            planCost = PlayerSystem.Cost(w, plan);
+            costText.text = CostLine(w, planCost);
+            planOk = PlayerSystem.Check(w, plan, out planWhy);
+            checkText.text = CheckLine(planOk, planWhy);
+            checkText.EnableInClassList("refused", !planOk);
+            planReach.Clear();
+            planForecast = null;
+            if (PlanAddressable(w, plan))
+            {
+                planReach.AddRange(PlayerSystem.Reach(w, plan));
+                try { planForecast = PlayerSystem.Preview(w, plan); }
+                catch (Exception e) { Debug.LogWarning("[CivSim viewer] forecast failed: " + e.Message); planForecast = null; }
+            }
+            forecastShown = ForecastLine(w, plan, planForecast);
+            forecastText.text = forecastShown;
+            actButton.SetEnabled(planOk && !app.Generating);
+            ShowReachOnMap();
+        }
+
+        void ShowReachOnMap()
+        {
+            var map = app.Map;
+            if (map == null || app.World == null) return;
+            var want = tab == Tab.Player ? planReach : (IReadOnlyList<int>)Array.Empty<int>();
+            if (map.ReachShown.SequenceEqual(want) && map.ReachAllowed == planOk) return;
+            map.ReachShown.Clear();
+            map.ReachShown.AddRange(want);
+            map.ReachAllowed = planOk;
+            map.Refresh(app.World, app.SelectedSettlement);
+        }
+
+        /// <summary>Carry out the plan now through PlayerSystem.Apply (ViewerApp.Act, between seasons). Returns the
+        /// intervention, or null if Core refused it (nothing changes then).</summary>
+        public Intervention Act()
+        {
+            var w = app.World;
+            if (w == null) return null;
+            bool ok = PlayerSystem.Check(w, plan, out string why);
+            var iv = ok ? app.Act(plan) : null;
+            actShown = iv != null ? "Done: " + InterventionLine(w, iv) : "Refused: " + (why ?? (app.Generating ? "a world is being built" : "not now"));
+            actText.text = actShown;
+            if (iv != null) expandedIntervention = iv.Id;
+            playerKey = null;
+            RefreshAll();
+            return iv;
+        }
+
+        public void SetStoryteller(StorytellerMode mode) { app.SetStoryteller(mode); playerKey = null; RefreshAll(); }
+
+        void StartSelectedScenario()
+        {
+            int i = scenarioDropdown.index;
+            if (i < 0 || i >= ScenarioCatalogue.Count) return;
+            app.StartScenario(ScenarioCatalogue[i].Id);
+            playerKey = null;
+            RefreshAll();
+        }
+
+        /// <summary>Start the scenario at index i of the catalogue (as the Start button does); false if Core refused or has none.</summary>
+        public bool StartScenario(int i)
+        {
+            if (i < 0 || i >= ScenarioCatalogue.Count) return false;
+            scenarioDropdown.index = i;
+            bool started = app.StartScenario(ScenarioCatalogue[i].Id);
+            playerKey = null;
+            RefreshAll();
+            return started;
+        }
+
+        // ---------- the tab ----------
+
+        void RefreshPlayerTab(bool force)
+        {
+            var w = app.World;
+            if (w == null) return;
+            var ps = w.Player;
+            string key = w.GetHashCode() + ":" + w.Season + ":" + w.Chronicle.Count + ":" + ps.Interventions.Count + ":" + ps.Influence + ":" + ps.Storyteller + ":"
+                + (ps.Scenario != null ? ps.Scenario.Id + ps.Scenario.Score + ps.Scenario.Outcome + ps.Scenario.Progress : "-") + ":" + expandedIntervention;
+            if (!force && key == playerKey) return;
+            playerKey = key;
+            int inForce = ps.Interventions.Count(iv => !iv.Ended);
+            playerHeader.text = "You are an unseen force: no one in the world knows you. " + Plural(ps.Interventions.Count, "intervention", "interventions") + " so far, "
+                + inForce + " in force. Pick a lever, aim it (click the map; open a person for people levers), then Act.";
+            influenceText.text = InfluenceLine(w);
+            influenceFill.style.width = Length.Percent(ps.InfluenceMax > 0 ? 100f * Mathf.Clamp01((float)(ps.Influence / ps.InfluenceMax)) : 0f);
+            for (int i = 0; i < 4; i++) storytellerButtons[i].EnableInClassList("selected", (int)ps.Storyteller == i);
+            string considering = StorytellerPlanLine(w);
+            storytellerText.text = StorytellerLine(w) + (considering.Length > 0 ? "\n" + considering : "");
+            RefreshScenario();
+            RefreshPlan();
+            RefreshInterventionList(w);
+        }
+
+        void RefreshScenario()
+        {
+            var w = app.World;
+            if (w == null) return;
+            var cat = ScenarioCatalogue;
+            var names = cat.Select(d => d.Name).ToList();
+            if (!scenarioDropdown.choices.SequenceEqual(names))
+            {
+                int keep = scenarioDropdown.index;
+                scenarioDropdown.choices = names;
+                scenarioDropdown.SetValueWithoutNotify(names.Count == 0 ? "" : names[Mathf.Clamp(keep, 0, names.Count - 1)]);
+            }
+            bool any = cat.Count > 0;
+            scenarioDropdown.EnableInClassList("hidden", !any);
+            scenarioStartButton.EnableInClassList("hidden", !any);
+            int sel = scenarioDropdown.index;
+            var picked = any && sel >= 0 && sel < cat.Count ? cat[sel] : null;
+            scenarioStartButton.SetEnabled(picked != null && w.Player.Scenario == null && Scenarios.Available(w, picked.Id, out _));
+            scenarioText.text = (any ? "" : "No scenarios in this build.\n") + ScenarioLine(w, picked);
+        }
+
+        /// <summary>The interventions shown: newest first, at most InterventionsShown.</summary>
+        public static List<Intervention> InterventionsListed(World w)
+        {
+            var l = new List<Intervention>();
+            for (int i = w.Player.Interventions.Count - 1; i >= 0 && l.Count < InterventionsShown; i--) l.Add(w.Player.Interventions[i]);
+            return l;
+        }
+
+        void RefreshInterventionList(World w)
+        {
+            interventionList.Clear();
+            interventionIds.Clear(); interventionRows.Clear(); reportTexts.Clear(); reportEventIds.Clear(); reportEventRows.Clear();
+            var all = w.Player.Interventions;
+            if (all.Count == 0) { AddInterventionNote("None yet."); return; }
+            var x = Story;
+            var listed = InterventionsListed(w);
+            if (all.Count > listed.Count) AddInterventionNote("The newest " + listed.Count + " of " + all.Count + ":");
+            foreach (var iv in listed)
+            {
+                var d = PlayerSystem.Def(iv.Plan.Kind);
+                var row = new Label(InterventionLine(w, iv));
+                row.AddToClassList("tech-row");
+                row.AddToClassList("intervention-row");
+                row.style.borderLeftColor = MapView.CategoryColor(d.Category);
+                row.EnableInClassList("inactive", iv.Ended);
+                int id = iv.Id;
+                MakeLink(row, () => ClickIntervention(id));
+                interventionList.Add(row);
+                interventionIds.Add(iv.Id); interventionRows.Add(row);
+                var report = ReportOf(iv);
+                string text = ReportLine(report);
+                reportTexts.Add(text);
+                var rl = new Label(text);
+                rl.AddToClassList("tech-row");
+                rl.AddToClassList("report-text");
+                interventionList.Add(rl);
+                if (iv.Id != expandedIntervention) continue;
+                AddReportEvent(x, x.Event(iv.Event), "the intervention: ");
+                if (report.Direct.Count > 0) AddInterventionNote("Directly (" + report.Direct.Count + (report.Direct.Count > ReportDirectShown ? ", first " + ReportDirectShown + " shown" : "") + "):");
+                foreach (var e in report.Direct.Take(ReportDirectShown)) AddReportEvent(x, e, "");
+                if (report.Indirect.Count > 0) AddInterventionNote("Further on (" + report.Indirect.Count + (report.Indirect.Count > ReportIndirectShown ? ", first " + ReportIndirectShown + " shown" : "") + "):");
+                foreach (var e in report.Indirect.Take(ReportIndirectShown)) AddReportEvent(x, e, "");
+            }
+        }
+
+        void AddReportEvent(StoryIndex x, WorldEvent e, string prefix)
+        {
+            if (e == null) return;
+            ulong id = e.Id;
+            var row = new Label("    " + prefix + "Y" + World.YearOf(e.Season) + " " + SeasonNames[World.SeasonOfYear(e.Season)] + "  "
+                + (e.Type == WorldEventType.Intervention ? PlayerVoiceText(x, e) : EventText.Sentence(x, e)));
+            row.AddToClassList("tech-row");
+            row.AddToClassList("your-hand");
+            MakeLink(row, () => ShowWhy(id));
+            interventionList.Add(row);
+            reportEventIds.Add(id); reportEventRows.Add(row);
+        }
+
+        void AddInterventionNote(string text)
+        {
+            var l = new Label(text);
+            l.AddToClassList("tech-row");
+            l.AddToClassList("mind-note");
+            interventionList.Add(l);
+        }
+
+        /// <summary>Click intervention row: open (or close) its report and show its Why?.</summary>
+        public void ClickIntervention(int id)
+        {
+            var w = app.World;
+            if (w == null || id <= 0 || id > w.Player.Interventions.Count) return;
+            expandedIntervention = expandedIntervention == id ? 0 : id;
+            if (expandedIntervention == id) ShowWhy(w.Player.Interventions[id - 1].Event);
+            RefreshPlayerTab(true);
+        }
+
+        public void ClickInterventionRow(int i) { ((Action)interventionRows[i].userData)(); }
+        public void ClickReportEvent(int i) { ((Action)reportEventRows[i].userData)(); }
+
+        public void ScrollToInterventions() { playerScroll.ScrollTo(interventionList.childCount > 0 ? interventionList[0] : (VisualElement)interventionList); }
+        public void ScrollToPlan() { playerScroll.ScrollTo(planTitle); }
+
+        // ---------- history ----------
+
+        static readonly Color InfluenceColor = new Color(0.55f, 0.7f, 1f);
+        static readonly Color PoolColor = new Color(0.95f, 0.6f, 0.85f);
+        static readonly Color HandDeathColor = new Color(0.9f, 0.3f, 0.3f);
+        static readonly Color ScoreColor = new Color(1f, 0.84f, 0.3f);
+
+        void BuildPlayerCharts(VisualElement parent)
+        {
+            influenceChart = AddChart("Influence: yours and the storyteller's pool", parent);
+            interventionsChart = AddChart("Interventions per year by lever group (yours and the storyteller's)", parent);
+            handDeathsChart = AddChart("Deaths in events traced back to your interventions (running total, each event once)", parent);
+            scenarioChart = AddChart("Scenario score and progress (%), from the scenario's own record", parent);
+        }
+
+        void RefreshPlayerHistory(HistoryRecorder h, int n, Func<int, int> year)
+        {
+            influenceChart.SetLines(n, year, new[] { L("influence", InfluenceColor, i => h.Influence[i]), L("storyteller", PoolColor, i => h.StorytellerPool[i]) });
+            var lines = new List<LineChart.Line>();
+            for (int c = 0; c < 4; c++)
+            {
+                var series = h.Interventions[c];
+                lines.Add(L(((LeverCategory)c).ToString().ToLowerInvariant(), MapView.CategoryColors[c], i => h.PerYear(series, i)));
+            }
+            interventionsChart.SetLines(n, year, lines);
+            handDeathsChart.SetLines(n, year, new[] { L("dead", HandDeathColor, i => h.InterventionDeaths[i]) });
+            var st = app.World != null ? app.World.Player.Scenario : null;
+            if (st == null) scenarioChart.SetLines(0, year, new LineChart.Line[0]);
+            else
+            {
+                var rec = st.History;
+                scenarioChart.SetLines(rec.Count, i => World.YearOf(rec[i].Season), new[]
+                {
+                    L("score", ScoreColor, i => (float)rec[i].Score),
+                    L("progress", InfluenceColor, i => 100f * (float)rec[i].Progress),
+                });
+            }
+        }
+
+        public void ScrollHistoryToPlayer() { historyScroll.ScrollTo(scenarioChart.ReadoutLabel); }
+    }
+}

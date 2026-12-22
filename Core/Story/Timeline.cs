@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using CivSim.Core.Characters;
+using CivSim.Core.Player;
 using CivSim.Core.Simulation;
 
 namespace CivSim.Core.Story
@@ -18,6 +19,9 @@ namespace CivSim.Core.Story
         public int BucketYears;
         /// <summary>Most entries in the whole timeline (section summaries not counted).</summary>
         public int MaxEntries = 60;
+        /// <summary>The player's own view (M13): interventions are told as the player's (or the storyteller's) doing,
+        /// marked in the rendered text, and counted as such in the summaries. Off, they read as natural events.</summary>
+        public bool PlayerView;
     }
 
     public sealed class TimelineEntry
@@ -25,6 +29,10 @@ namespace CivSim.Core.Story
         public WorldEvent Event;
         public double Score;
         public string Text;
+        /// <summary>True for an intervention (M13); a player-facing view may mark it.</summary>
+        public bool Intervention;
+        /// <summary>True for the storyteller's intervention rather than the player's.</summary>
+        public bool ByStoryteller;
     }
 
     public sealed class TimelineSection
@@ -124,6 +132,7 @@ namespace CivSim.Core.Story
                 case WorldEventType.Prophet: return 1.4;
                 case WorldEventType.HighPriest: return 0.2;
                 case WorldEventType.Decision: return DecisionScore(x, e);
+                case WorldEventType.Intervention: return InterventionScore(x, e, dead, fame);
                 case WorldEventType.Ambition:
                     switch (e.Detail)
                     {
@@ -152,6 +161,33 @@ namespace CivSim.Core.Story
                     return e.Detail == "killed" ? 2.2 + vf : e.Detail == "failed and was executed" ? 1.3 + 0.5 * vf : 0.9 + 0.5 * vf;
                 }
                 default: return 1 + dead;
+            }
+        }
+
+        /// <summary>Interventions (M13) score like the natural events they resemble: a drought or a harsh winter like a
+        /// bad famine year, a flood like a raid, a plague like a plague, a new deposit or pass like a new route, a
+        /// vision like an ambition taken up, a raised person like a promotion.</summary>
+        private static double InterventionScore(StoryIndex x, WorldEvent e, double dead, double fame)
+        {
+            if (!EventText.TryLever(e, out var k)) return 0.5 + dead;
+            double s = Math.Max(0, Math.Min(1, e.Severity));
+            switch (k)
+            {
+                case LeverKind.Drought: return 0.5 + 2 * s + dead;
+                case LeverKind.HarshWinter: return 0.5 + 1.5 * s + dead;
+                case LeverKind.Bounty: return 0.3 + 0.5 * s;
+                case LeverKind.Flood: return 0.3 + s + dead;
+                case LeverKind.Plague: return 0.3 + dead;
+                case LeverKind.EasePlague: return 0.3;
+                case LeverKind.RevealDeposit: return 1.0;
+                case LeverKind.ExhaustDeposit: return 0.8;
+                case LeverKind.EnrichSoil: case LeverKind.ExhaustSoil: return 0.4 + 0.3 * s;
+                case LeverKind.OpenPass: return 1.2;
+                case LeverKind.ClosePass: return 0.8;
+                case LeverKind.Vision: return 0.3 + 0.5 * fame;
+                case LeverKind.Whisper: return 0.3;
+                case LeverKind.Inspire: return 0.5 + 0.5 * fame;
+                default: return 0.2 + 0.5 * fame;
             }
         }
 
@@ -201,6 +237,8 @@ namespace CivSim.Core.Story
             // Candidates by section; counts for the summaries.
             var cand = new List<(WorldEvent e, double score, int sec)>();
             var counts = new Dictionary<(int, WorldEventType), (int n, long dead)>();
+            var levers = new Dictionary<(int, LeverKind), int>();
+            var hands = new Dictionary<(int, bool), int>();
             foreach (var e in w.Chronicle)
             {
                 int year = World.YearOf(e.Season);
@@ -210,6 +248,11 @@ namespace CivSim.Core.Story
                 sections[sec].EventCount++;
                 counts.TryGetValue((sec, e.Type), out var c);
                 counts[(sec, e.Type)] = (c.n + 1, c.dead + e.Deaths);
+                if (e.Type == WorldEventType.Intervention)
+                {
+                    if (EventText.TryLever(e, out var lk)) { levers.TryGetValue((sec, lk), out int ln); levers[(sec, lk)] = ln + 1; }
+                    var hk = (sec, EventText.ByStoryteller(e)); hands.TryGetValue(hk, out int hn); hands[hk] = hn + 1;
+                }
                 double s = Significance(x, e);
                 if (s > 0) cand.Add((e, s, sec));
             }
@@ -247,12 +290,16 @@ namespace CivSim.Core.Story
             {
                 if (!taken[i]) continue;
                 var c = cand[i];
-                sections[c.sec].Entries.Add(new TimelineEntry { Event = c.e, Score = c.score, Text = EventText.Sentence(x, c.e, o.Settlement > 0 ? o.Settlement : -1) });
+                sections[c.sec].Entries.Add(new TimelineEntry
+                {
+                    Event = c.e, Score = c.score, Text = EventText.Sentence(x, c.e, o.Settlement > 0 ? o.Settlement : -1, o.PlayerView),
+                    Intervention = c.e.Type == WorldEventType.Intervention, ByStoryteller = c.e.Type == WorldEventType.Intervention && EventText.ByStoryteller(c.e),
+                });
             }
             for (int sec = 0; sec < sections.Count; sec++)
             {
                 sections[sec].Entries.Sort((a, b) => a.Event.Season != b.Event.Season ? a.Event.Season.CompareTo(b.Event.Season) : a.Event.Id.CompareTo(b.Event.Id));
-                sections[sec].Summary = Summary(counts, sec);
+                sections[sec].Summary = Summary(counts, levers, hands, sec, o.PlayerView);
             }
             return sections;
 
@@ -306,7 +353,29 @@ namespace CivSim.Core.Story
             (WorldEventType.Assassination, "assassination or attempt", "assassinations and attempts", true),
         };
 
-        private static string Summary(Dictionary<(int, WorldEventType), (int n, long dead)> counts, int sec)
+        /// <summary>Interventions (M13) in a summary, by the natural events they look like.</summary>
+        private static readonly (LeverKind kind, string one, string many)[] LeverKinds =
+        {
+            (LeverKind.Drought, "drought", "droughts"),
+            (LeverKind.Bounty, "spell of kind weather", "spells of kind weather"),
+            (LeverKind.HarshWinter, "hard winter", "hard winters"),
+            (LeverKind.Flood, "flood", "floods"),
+            (LeverKind.Plague, "outbreak of sickness", "outbreaks of sickness"),
+            (LeverKind.EasePlague, "milder sickness", "milder sicknesses"),
+            (LeverKind.RevealDeposit, "new vein found", "new veins found"),
+            (LeverKind.ExhaustDeposit, "mine worked out", "mines worked out"),
+            (LeverKind.EnrichSoil, "renewal of fields", "renewals of fields"),
+            (LeverKind.ExhaustSoil, "tiring of fields", "tirings of fields"),
+            (LeverKind.OpenPass, "new way opened", "new ways opened"),
+            (LeverKind.ClosePass, "landslide", "landslides"),
+            (LeverKind.Vision, "dream", "dreams"),
+            (LeverKind.Whisper, "new resentment", "new resentments"),
+            (LeverKind.Inspire, "inspiration", "inspirations"),
+            (LeverKind.Raise, "rise from obscurity", "rises from obscurity"),
+        };
+
+        private static string Summary(Dictionary<(int, WorldEventType), (int n, long dead)> counts, Dictionary<(int, LeverKind), int> levers,
+            Dictionary<(int, bool), int> hands, int sec, bool playerView)
         {
             var parts = new List<string>();
             foreach (var k in SummaryKinds)
@@ -314,6 +383,14 @@ namespace CivSim.Core.Story
                 if (!counts.TryGetValue((sec, k.type), out var c) || c.n == 0) continue;
                 parts.Add(Text.Num(c.n) + " " + (c.n == 1 ? k.one : k.many) + (k.dead && c.dead > 0 ? " (" + Text.Num(c.dead) + " dead)" : ""));
             }
+            if (playerView)
+            {
+                if (hands.TryGetValue((sec, false), out int mine) && mine > 0) parts.Add(Text.Num(mine) + (mine == 1 ? " intervention of yours" : " interventions of yours"));
+                if (hands.TryGetValue((sec, true), out int st) && st > 0) parts.Add(Text.Num(st) + (st == 1 ? " intervention by the storyteller" : " interventions by the storyteller"));
+            }
+            else
+                foreach (var k in LeverKinds)
+                    if (levers.TryGetValue((sec, k.kind), out int n) && n > 0) parts.Add(Text.Num(n) + " " + (n == 1 ? k.one : k.many));
             return parts.Count == 0 ? "a quiet time" : string.Join(", ", parts);
         }
 
@@ -341,7 +418,8 @@ namespace CivSim.Core.Story
                 sb.AppendLine();
                 sb.AppendLine((s.FromYear == s.ToYear ? "Year " + s.FromYear : "Years " + s.FromYear + "-" + s.ToYear) + ": " + s.Summary + ".");
                 foreach (var e in s.Entries)
-                    sb.AppendLine("  " + World.YearOf(e.Event.Season).ToString().PadLeft(4) + "  " + e.Text + "  #" + e.Event.Id);
+                    sb.AppendLine("  " + World.YearOf(e.Event.Season).ToString().PadLeft(4) + "  " + e.Text + "  #" + e.Event.Id
+                        + (o.PlayerView && e.Intervention ? (e.ByStoryteller ? "  (the storyteller's hand)" : "  (your hand)") : ""));
             }
             return sb.ToString();
         }

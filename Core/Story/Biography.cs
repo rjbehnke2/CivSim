@@ -88,6 +88,12 @@ namespace CivSim.Core.Story
                     {
                         if (e != promo) break;
                         var riot = e.Causes.Count > 0 ? x.Event(e.Causes[0]) : null;
+                        if (riot != null && riot.Type == WorldEventType.Intervention)
+                        {
+                            // Raised to notice (M13): told as a rise from obscurity, never as the player's doing.
+                            life.Add((e.Season, e.Id, at + given + " rose from obscurity to lead the discontented of " + Names.Settlement(w, e.Settlement) + "."));
+                            break;
+                        }
                         string why = riot != null ? Drivers(x, riot, home) : null;
                         string text = at + given + " rose to lead a riot in " + Names.Settlement(w, e.Settlement) + (why != null ? ", driven by " + why : "") + ".";
                         int took = Text.IntAfter(e.Detail, "movement of character ");
@@ -124,8 +130,11 @@ namespace CivSim.Core.Story
                     case WorldEventType.Prophet:
                     {
                         var crisis = e.Causes.Count > 0 ? x.Event(e.Causes[0]) : null;
-                        life.Add((e.Season, e.Id, at + given + " rose as a prophet in " + Names.Settlement(w, e.Settlement)
-                            + (crisis != null ? ", in the wake of the " + (crisis.Type == WorldEventType.Famine ? "famine" : "plague") + " of " + Names.Year(crisis.Season) : "") + "."));
+                        string wake = crisis == null ? "" : crisis.Type == WorldEventType.Famine || crisis.Type == WorldEventType.Plague
+                            ? ", in the wake of the " + (crisis.Type == WorldEventType.Famine ? "famine" : "plague") + " of " + Names.Year(crisis.Season)
+                            : crisis.Type == WorldEventType.Intervention ? (EventText.TryLever(crisis, out var lk) && lk == Player.LeverKind.Raise ? ", seemingly from nowhere" : ", in the wake of " + EventText.Short(x, crisis, home))
+                            : "";
+                        life.Add((e.Season, e.Id, at + given + " rose as a prophet in " + Names.Settlement(w, e.Settlement) + wake + "."));
                         break;
                     }
                     case WorldEventType.Riot:
@@ -172,6 +181,18 @@ namespace CivSim.Core.Story
                         string text = at + given + " " + (e.Type == WorldEventType.Schism && idea.Parents.Count > 0 && x.Idea(idea.Parents[0]) is Idea par ? "broke from " + par.Name + " and founded " : "founded ") + idea.Name
                             + (idea.IsBelief ? ", a new belief" : "") + ". " + IdeaFate(w, idea);
                         life.Add((e.Season, e.Id, text));
+                        break;
+                    }
+                    case WorldEventType.Intervention:
+                    {
+                        // Nudges (M13): a vision, a whisper, an inspiration, a rise, told as what happened to them. A
+                        // vision that started an ambition is told with the goal; a rise with the rise itself.
+                        if (!EventText.TryLever(e, out var lk)) break;
+                        bool covered = false;
+                        foreach (var o in x.Effects(e.Id))
+                            if (o.CharacterId == c.Id && ((lk == Player.LeverKind.Vision && o.Type == WorldEventType.Ambition) || (lk == Player.LeverKind.Raise && EventText.IsRising(o.Type)))) covered = true;
+                        if (covered) break;
+                        life.Add((e.Season, e.Id, at + EventText.Sentence(x, e, home).TrimEnd('.') + "."));
                         break;
                     }
                     case WorldEventType.Death: death = e; break;
@@ -262,8 +283,9 @@ namespace CivSim.Core.Story
                     var a = arcs[i];
                     var cause = a.Cause != 0 ? x.Event(a.Cause) : null;
                     string goal = Arcs.Goal(x, c, a);
+                    bool dreamt = cause != null && cause.Type == WorldEventType.Intervention && cause.CharacterId == c.Id && EventText.TryLever(cause, out var vk) && vk == Player.LeverKind.Vision;
                     string line = (i == 0 ? "In " : "Later, in ") + Names.Year(a.Season) + ", aged " + Math.Max(0, (a.Season - c.BirthSeason) / 4) + ", " + given + " set out " + goal
-                        + (cause == null || a.Kind == AmbitionKind.Revenge ? "" : cause.CharacterId == c.Id && IsRise(cause.Type) ? ", soon after rising in " + Names.Year(cause.Season) : ", after " + EventText.Noun(x, cause, home)) + ".";
+                        + (dreamt ? ", after dreaming of it" : cause == null || a.Kind == AmbitionKind.Revenge ? "" : cause.CharacterId == c.Id && IsRise(cause.Type) ? ", soon after rising in " + Names.Year(cause.Season) : ", after " + EventText.Noun(x, cause, home)) + ".";
                     ulong id = a.Start != null ? a.Start.Id : cause != null ? cause.Id : 0;
                     sb.AppendLine("  " + line + (id != 0 ? "  #" + id : ""));
                 }

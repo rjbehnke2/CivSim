@@ -180,8 +180,10 @@ namespace CivSim.Viewer
             DestroyChild(warRingRoot); DestroyChild(frontRoot); DestroyChild(frontLineRoot); DestroyChild(conquestRoot); DestroyChild(tributeRoot);
             DestroyTradeLayers();
             DestroyPeopleLayers();
+            DestroyPlayerLayers();
             EnsureSprites();
 
+            edgeCountBuilt = w.Edges.Count;
             HighlightTech = -1;
             HighlightPolity = 0;
             HighlightWar = 0;
@@ -303,6 +305,7 @@ namespace CivSim.Viewer
             BuildWarLayers(w);
             BuildTradeLayers(w);
             BuildPeopleLayers(w);
+            BuildPlayerLayers(w);
 
             var sel = NewSprite("Selection", transform, ringSprite, 3);
             sel.color = SelectionColor;
@@ -312,10 +315,28 @@ namespace CivSim.Viewer
             FitCamera();
         }
 
+        int edgeCountBuilt = -1;
+        /// <summary>Times the map was rebuilt because links were added (a pass opened, M13).</summary>
+        public int LinkRebuilds { get; private set; }
+
+        /// <summary>Links were added since the map was built (OpenPass appends to World.Edges and World.Routes): rebuild
+        /// every layer for the new count, keeping the highlights and the plan's reach.</summary>
+        void RebuildForNewLinks(World w)
+        {
+            int tech = HighlightTech, polity = HighlightPolity, war = HighlightWar, character = HighlightCharacter;
+            var reach = new List<int>(ReachShown);
+            bool allowed = ReachAllowed;
+            Build(w);
+            HighlightTech = tech; HighlightPolity = polity; HighlightWar = war; HighlightCharacter = character;
+            ReachShown.AddRange(reach); ReachAllowed = allowed;
+            LinkRebuilds++;
+        }
+
         /// <summary>Update every disc's size and colour, and the selection ring, from the world's current state.</summary>
         public void Refresh(World w, int selectedSettlement)
         {
             if (discs.Length != w.Sites.Count) return;
+            if (edgeCountBuilt != w.Edges.Count) RebuildForNewLinks(w);
             double reference = Math.Max(1, w.Params.PopulationPerSettlement);
             for (int i = 0; i < discs.Length; i++)
             {
@@ -337,6 +358,7 @@ namespace CivSim.Viewer
             RefreshWars(w);
             RefreshTrade(w);
             RefreshPeople(w);
+            RefreshPlayer(w);
 
             var sel = selectedSettlement > 0 && selectedSettlement <= w.Settlements.Count ? w.Settlements[selectedSettlement - 1] : null;
             selection.gameObject.SetActive(sel != null);

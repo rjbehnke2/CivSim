@@ -23,6 +23,18 @@ namespace CivSim.Viewer
         public System.Action<World> AfterStep;
 
         public int TotalSteps { get; private set; }
+        /// <summary>True while a season is being stepped (Simulator.Step and AfterStep); the player's interventions wait
+        /// for the step boundary (Defer).</summary>
+        public bool Stepping { get; private set; }
+
+        readonly System.Collections.Generic.List<System.Action> deferred = new System.Collections.Generic.List<System.Action>();
+
+        /// <summary>Run an action at the next step boundary: now if no step is in progress, else right after it.</summary>
+        public void Defer(System.Action a)
+        {
+            if (!Stepping) { a(); return; }
+            deferred.Add(a);
+        }
         /// <summary>Wall time of the last step, for the status line.</summary>
         public double LastStepMs { get; private set; }
 
@@ -62,10 +74,21 @@ namespace CivSim.Viewer
         public void Step(World w)
         {
             var sw = Stopwatch.StartNew();
-            Simulator.Step(w);
-            LastStepMs = sw.Elapsed.TotalMilliseconds;
-            TotalSteps++;
-            if (AfterStep != null) AfterStep(w);
+            Stepping = true;
+            try
+            {
+                Simulator.Step(w);
+                LastStepMs = sw.Elapsed.TotalMilliseconds;
+                TotalSteps++;
+                if (AfterStep != null) AfterStep(w);
+            }
+            finally { Stepping = false; }
+            if (deferred.Count > 0)
+            {
+                var run = deferred.ToArray();
+                deferred.Clear();
+                foreach (var a in run) a();
+            }
         }
     }
 }

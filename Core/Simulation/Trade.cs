@@ -128,6 +128,7 @@ namespace CivSim.Core.Simulation
         /// across an embargo.</summary>
         public static bool Open(World w, Settlement a, Settlement b)
         {
+            if (CivSim.Core.Player.Levers.Closed(w, a, b)) return false; // M13: a pass closed by the player's hand
             if (a.PolityId == 0 || b.PolityId == 0 || a.PolityId == b.PolityId) return true;
             var pa = w.Polities[a.PolityId - 1];
             if (pa.AtWar > 0)
@@ -464,10 +465,11 @@ namespace CivSim.Core.Simulation
             foreach (var s in w.Settlements)
             {
                 double u = rng.NextDouble(), uHeir = rng.NextDouble(), uHouse = rng.NextDouble();
-                if (!s.Alive || w.Season < 0 || w.LivingNotables >= p.NotableBudget) continue;
+                if (!s.Alive || w.Season < 0) continue;
                 double drive = MerchantDrive(w, s);
                 if (!s.Market || drive < p.MerchantRiseDrive || MerchantOf(w, s) != null) continue;
                 if (u >= p.MerchantRise * drive) continue;
+                if (!NotableBudget.Allow(w, s, CharacterRole.Merchant)) continue;
                 Cohorts.Cohort from = null;
                 for (int b = p.AdultBandMin; b <= p.AdultBandMax; b++)
                     foreach (var c in s.Bands[b]) if (c.Key.Occupation == Economy.Merchant && c.Count > 1 && (from == null || c.Count > from.Count)) from = c;
@@ -490,7 +492,7 @@ namespace CivSim.Core.Simulation
                 IdeaSystem.TakeIdeas(w, from, ch, new Pcg32(SeedMix.Of(w.Seed, (ulong)s.Id, (ulong)(uint)w.Season, TradeStreamTag + 1)));
                 ch.Role = CharacterRole.Merchant; ch.Settlement = s.Id; ch.RoseSeason = w.Season;
                 ch.Standing = ch.PeakStanding = p.MerchantInitialStanding;
-                w.Characters.Add(ch); s.Notables.Add(ch); w.LivingNotables++;
+                w.Characters.Add(ch); s.Notables.Add(ch); w.LivingNotables++; NotableBudget.Admitted(w, ch);
                 var ev = w.NewEvent(WorldEventType.Merchant, s, 0);
                 ev.CharacterId = ch.Id;
                 if (s.MarketEvent != 0) ev.Causes.Add(s.MarketEvent);
