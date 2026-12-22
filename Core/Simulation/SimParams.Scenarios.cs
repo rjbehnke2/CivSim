@@ -21,11 +21,18 @@ namespace CivSim.Core.Simulation
         public int ScenarioUniteYears = 150;
         public double ScenarioUniteShare = 0.3; // M14 playtest: the largest realm's peak share is p50 0.12, p90 0.28 (was 0.6: never won)
 
+        // ---- regions (M17: No dark age, Peace in our time, Feed them all) ----
+        /// <summary>A regional scenario's towns, fixed when it starts: a realm's living members (a realm needs at least
+        /// ScenarioRegionMin of them to be chosen), or, with none, a town and those within ScenarioRegionLinks links.</summary>
+        public int ScenarioRegionMin = 3, ScenarioRegionLinks = 2;
+
         // ---- No dark age ----
-        /// <summary>For ScenarioDarkYears, no technique known somewhere may vanish from the whole world, and the mean
-        /// number of techniques known per settlement may not fall more than ScenarioDarkFall below its peak.</summary>
-        public int ScenarioDarkYears = 100;
-        public double ScenarioDarkFall = 0.0125; // M14 playtest: learning's deepest fall is p50 0.012, p90 0.034 (was 0.2: always won)
+        /// <summary>For ScenarioDarkYears, the region's towns between them may not forget ScenarioDarkLostTechs
+        /// techniques they knew (known by none of its towns any more), and fewer than ScenarioDarkTownShare of its towns
+        /// may each lose a technique they knew (an abandoned town counts as having lost). M17: the world-wide version
+        /// could not be lost (no technique was ever lost world-wide in the M14 playtest).</summary>
+        public int ScenarioDarkYears = 200; // M17 playtest (24 seeds): no player wins 71%, the greedy bot 54% (at 100 years and 0.5, 100%)
+        public double ScenarioDarkLostTechs = 1, ScenarioDarkTownShare = 0.2;
 
         // ---- The great city ----
         /// <summary>The largest settlement must reach ScenarioCityGrowth x its people at the start (at least
@@ -35,21 +42,26 @@ namespace CivSim.Core.Simulation
         public long ScenarioCityMin = 20_000;
 
         // ---- Peace in our time ----
-        /// <summary>At most ScenarioPeaceWars wars may begin anywhere in ScenarioPeaceYears; one more loses.</summary>
-        public int ScenarioPeaceYears = 60, ScenarioPeaceWars = 0; // M14 playtest: wars in 60 years p50 1, p75 3 (was 2)
+        /// <summary>At most ScenarioPeaceWars wars may begin in ScenarioPeaceYears that are fought by a realm holding one
+        /// of the region's towns (M17; was anywhere); one more loses.</summary>
+        public int ScenarioPeaceYears = 100, ScenarioPeaceWars = 0; // M17 playtest, the region: no player wins 33% (at 60 years, 67%)
 
         // ---- A dynasty ----
         /// <summary>The house ruling the largest ruled polity must still hold a throne after ScenarioDynastyGenerations x
-        /// ScenarioGenerationYears; lost the moment it holds none.</summary>
+        /// ScenarioGenerationYears; lost the moment it holds none. M17: if no house rules when it starts, it waits up to
+        /// ScenarioDynastyWaitYears for one to take a throne (0: unavailable, as before); the span starts then.</summary>
+        public int ScenarioDynastyWaitYears = 40;
         public int ScenarioDynastyGenerations = 7 /* M14 playtest: was 4, held all 100 years in most games */, ScenarioGenerationYears = 25;
 
         // ---- Feed them all ----
-        /// <summary>Over ScenarioFeedYears, famines per settlement-century must stay at or below ScenarioFeedRate (the
-        /// world's usual rate is about 1.3), counted over the settlement-years lived (projected to the end from the
-        /// settlements standing); it is lost early once the famines exceed what that rate allows over the whole span,
-        /// and progress loses up to half as the famines approach that allowance.</summary>
+        /// <summary>Over ScenarioFeedYears, famines per settlement-century in the region's towns (M17; was the world)
+        /// must stay at or below ScenarioFeedRate (the world's usual rate is about 1.3), counted over the settlement-years
+        /// lived (projected to the end from the towns standing); it is lost early once the famines exceed what that rate
+        /// allows over the whole span, and progress loses up to half as the famines approach that allowance. The region
+        /// is the realm with the most famines per town over the past ScenarioFeedLookYears.</summary>
+        public int ScenarioFeedLookYears = 30;
         public int ScenarioFeedYears = 100;
-        public double ScenarioFeedRate = 0.7; // M14 playtest: famines per settlement-century p25 0.81, p50 1.33
+        public double ScenarioFeedRate = 0.5; // M17 playtest, the region: famines per town-century p25 0.63, p50 1.53; no player wins 25%, greedy 75%
 
         // ---- the storyteller ----
         /// <summary>Its own pool: refilled each spring by StorytellerRate[mode] (Off, Calm, Drama, Chaos), up to

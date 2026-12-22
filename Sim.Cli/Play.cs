@@ -277,11 +277,14 @@ public static class Play
                 {
                     case Scenarios.Flame: Console.WriteLine("    none would win with towns >= " + string.Join(", ", Enumerable.Range(1, 8).Select(t => t + ": " + rate(g => !g.Measure.Fail && g.Measure.Value >= t)))); break;
                     case Scenarios.Unite: Console.WriteLine("    none would win with share >= " + string.Join(", ", new[] { 0.3, 0.35, 0.4, 0.45, 0.5, 0.6 }.Select(t => t.ToString("0.##") + ": " + rate(g => g.Measure.Value >= t)))); break;
-                    case Scenarios.DarkAge: Console.WriteLine("    none would win with fall < " + string.Join(", ", new[] { 0.02, 0.04, 0.06, 0.08, 0.1, 0.15, 0.2 }.Select(t => t.ToString("0.##") + ": " + rate(g => !g.Measure.Fail && g.Measure.Value < t)))); break;
+                    case Scenarios.DarkAge:
+                        foreach (int f in new[] { 1, 2, 3 })
+                            Console.WriteLine("    none would win with forgotten < " + f + " and town share lost < " + string.Join(", ", new[] { 0.2, 0.3, 0.4, 0.5, 0.6, 0.75 }.Select(t => t.ToString("0.##") + ": " + rate(g => g.Measure.Forgot < f && g.Measure.Value < t))));
+                        break;
                     case Scenarios.City: Console.WriteLine("    none would win with growth >= " + string.Join(", ", new[] { 1.1, 1.2, 1.3, 1.4, 1.5 }.Select(t => t.ToString("0.##") + ": " + rate(g => !g.Measure.Fail && g.Measure.Value >= t))) + $" (the {p.ScenarioCityMin:N0} floor ignored; start p50 {Q(gs.Select(g => g.StartValue).OrderBy(x => x).ToArray(), .5):N0}, goal p50 {Q(gs.Select(g => g.Goal).OrderBy(x => x).ToArray(), .5):N0}, so the goal is x{Q(gs.Select(g => g.Goal / Math.Max(1, g.StartValue)).OrderBy(x => x).ToArray(), .5):0.##} the start)"); break;
                     case Scenarios.Peace: Console.WriteLine("    none would win with wars <= " + string.Join(", ", Enumerable.Range(0, 6).Select(t => t + ": " + rate(g => g.Measure.Value <= t)))); break;
                     case Scenarios.Dynasty: Console.WriteLine("    none would win with years held >= " + string.Join(", ", new[] { 25, 50, 75, 100 }.Select(t => t + ": " + rate(g => g.Measure.Value >= t - 0.01 || (!g.Measure.Fail && g.Measure.Value >= t - 1))))); break;
-                    case Scenarios.Feed: Console.WriteLine("    none would win with famines per settlement-century <= " + string.Join(", ", new[] { 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0 }.Select(t => t.ToString("0.#") + ": " + rate(g => g.Measure.Value <= t)))); break;
+                    case Scenarios.Feed: Console.WriteLine("    none would win with famines per settlement-century <= " + string.Join(", ", new[] { 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.5, 3.0 }.Select(t => t.ToString("0.#") + ": " + rate(g => g.Measure.Value <= t)))); break;
                 }
             }
         }

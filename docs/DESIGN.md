@@ -154,6 +154,9 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D104 | **Data packs that add entries** (the user's "deeper data packs"; Q13): a pack may add techniques (with the existing effect fields only), traits and commodities of two kinds, staple (like salt) and luxury (like fine goods); metals keep their rules in code. New entries follow the built-ins in the pack's order, with snake_case ids, prerequisites only on earlier entries and neutral defaults for omitted fields. Nothing can be removed (the chronicle and saves refer to entries by index), but a technique can be `"disabled"`. Actions, levers, scenarios, axes, skills and events stay fixed, with an error that says why. Limits: 256 techniques, 64 traits, 31 commodities. The built-in pack's hashes are unchanged. |
 | D105 | **Parallel work, sixth round** (the user's "snapshots and deeper data packs in parallel", then a performance track): three agents from the M15 commit, each owning its files; the main session merged, made the viewer handle longer tables and snapshots, and added Mono checks for the codec. |
 | D106 | **A speed pass that changes nothing** (the user's "performance and scale"): idea sets as plain arrays with single-pass merges and non-allocating takes, idea spread visiting only the ideas held or met in a town (the skipped terms are exactly +0.0), town beliefs in one pass, single-axis effective traits, reusable scratch for shifted moves, newborns and aging. Draw order and floating-point order are untouched: every hash, including 200 and 400 settlements over 300 and 1,000 years, and the analyze report are byte-identical. Scratch is `[ThreadStatic]`, so snapshots don't see it. `civsim bench` measures and checks hashes. |
+| D107 | **Regional scenarios** (the user's "regional losses" and "narrow the goals"): No dark age, Peace in our time and Feed them all now each watch one region, fixed when the scenario starts: the living towns of a realm of at least three (the most learned realm, the largest, or the hungriest over the past 30 years), or, with no such realm, a town and the towns within two links. No dark age is lost when the region's towns between them forget a technique they knew, or when 20% of them have each lost one (an abandoned town counts); Peace counts only the wars of realms holding a region town; Feed counts only the region's famines. The world-wide versions could not be lost (No dark age) or depended on wars far away. |
+| D108 | **A dynasty waits for a throne** (the user's "wait for a throne"): with no ruling house, A dynasty starts anyway and waits up to 40 years; the first house to take a throne becomes the target and the generations count from that spring; if none does in time, it is lost. Before, it couldn't be played in about half the worlds. |
+| D109 | **Scenario thresholds from the playtester, again** (24 seeds, no player / greedy bot): No dark age 200 years (wins 71% / 54%), Peace 100 years (33% / 29%), Feed 0.5 famines per town-century (25% / 75%); A dynasty unchanged (17% / 42%). |
 | D77 | **Parallel core work** (the user's choice of "one extra agent" over three): the main session wrote a compiling skeleton (commodity data, event types, settings, route stubs with neutral defaults, empty test files) and gave a core agent sole ownership of `Routes.cs`, `SimParams.Routes.cs` and `RouteTests.cs`; `SimParams` became a partial class for that. A viewer agent built the trade display against the skeleton's API at the same time | No merge conflicts; the agent's requests outside its files (test tweaks, roads in transport loss) were applied at merge |
 
 ---
@@ -958,6 +961,17 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
   - After a fast load the history charts start at the snapshot.
 - Reference hashes unchanged: `882afc2e42dd3961`, `4af9b4f10406cb10`.
 
+### 6.28 M17: Scenarios redesigned (complete, first pass)
+
+- **What changed** (D107-D109): `Core/Player/Scenarios.cs` gains a `Region` target kind (`ScenarioTarget.Region`: the target is the region's centre town), `ChooseRegion` and `BuildRegion`, and `RegionName` ("the lands of ..." or "the lands around ..."); `ScenarioState` gains `Region`, `RegionPolity`, `RegionKnew`, `TownKnew`, `SpanStart` and `Waiting`. New parameters: `ScenarioRegionMin` 3, `ScenarioRegionLinks` 2, `ScenarioDarkLostTechs` 1, `ScenarioDarkTownShare` 0.2, `ScenarioDynastyWaitYears` 40, `ScenarioFeedLookYears` 30; `ScenarioDarkFall` is gone. The region is fixed at the start, so a realm that later gains or loses towns doesn't change it.
+- **Playtester:** the raw measures follow the regions (the dark age measure is the largest share of towns that lost a technique, plus the most techniques forgotten); the Feed, No dark age and Peace planners act only in the region and on realms near war with it.
+- **Playtest (24 seeds, wins with no player / greedy):** with the old thresholds and the regions, dark age 100/100, peace 67/71, dynasty 17/42, feed 38/79; tuned, dark age 71/54, peace 33/29, feed 25/75.
+- **Tests:** 3,806 checks, all passing; NUnit 177; Unity smoke test and viewer check pass (new: regions are a realm's towns or a town's neighbourhood; a war outside the region leaves the peace; forgetting in the region loses though the technique is known elsewhere; losing towns loses; famines only count in the region; A dynasty waits, picks the first ruling house, and loses if none rules in time).
+- **Known gaps:**
+  - No technique is ever forgotten region-wide in the playtest, so No dark age is decided by the town share; the greedy bot does worse than no player there, and in Peace barely differs from it: neither planner yet finds levers that work.
+  - The viewer doesn't draw the region on the map.
+- Reference hashes unchanged (scenarios only read the world): `882afc2e42dd3961`, `4af9b4f10406cb10`.
+
 ### 6.19 M8: Technology (complete, first pass)
 
 - **What exists:**
@@ -1009,6 +1023,7 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - [x] Interpretable consequences (the player can tell what their action did): forecasts, consequence reports, Why? to the player's hand (D89)
 - [x] Goals and scenarios (D90)
 - [x] Levers on realms and levers that act later (D96, D97); a bot playtester and tuning from it (D98, D99)
+- [x] Scenarios redesigned: regions, a dynasty that waits for a throne (D107-D109)
 
 ### Phase 5: Unity viewer
 - [x] World/map view (first pass, 6.16)
@@ -1129,4 +1144,5 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-22 | M15 (6.26): forecasts that track twin worlds (neighbours, relief, soil over 5 years, the whole war rate), `civsim play --forecast` (D101, D102; two agents in parallel); 3,668 checks, 319 viewer checks; hashes unchanged |
 | 2026-12-22 | Unity viewer, eleventh pass (6.26): conditions, omens, standing orders' follow-ups, fate state, a data-pack picker; 319 viewer checks |
 | 2026-12-22 | M16 (6.27): snapshots in saves (fast load and rewind, checked under Mono), data packs that add techniques, traits and commodities, a speed pass (1.4-1.9× faster, 8-16× less allocation, byte-identical results), `civsim bench` (D103-D106; three agents in parallel); Q13 further answered; 3,806 checks, 177 NUnit; hashes and analyze unchanged |
+| 2026-12-22 | M17 (6.28): scenarios redesigned: No dark age, Peace and Feed watch one region; A dynasty waits up to 40 years for a throne; thresholds retuned with the playtester (D107-D109); hashes and analyze unchanged |
 | 2026-12-22 | Unity viewer, twelfth pass (6.27): fast Load and "Load with history", snapshots while playing for rewinds, added commodities' colours and deposit levers; 322 viewer checks |

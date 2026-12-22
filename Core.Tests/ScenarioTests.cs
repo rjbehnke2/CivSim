@@ -56,6 +56,15 @@ public static partial class Program
                 switch (d.Target)
                 {
                     case ScenarioTarget.World: Check(st.Target == 0, d.Name + ": world-wide"); break;
+                    case ScenarioTarget.Region: // M17
+                    {
+                        var c = w.Settlements[st.Target - 1];
+                        bool fromRealm = st.RegionPolity > 0;
+                        Check(c.Alive && st.Region.Count > 0 && st.Region.Distinct().Count() == st.Region.Count && st.TownKnew.Count == st.Region.Count
+                            && (fromRealm ? st.Region.All(id => w.Settlements[id - 1].PolityId == st.RegionPolity) && st.Region.Count >= w.Params.ScenarioRegionMin : st.Region.Contains(st.Target)),
+                            d.Name + ": a region of " + st.Region.Count + " towns, " + (fromRealm ? "a realm's" : "around a town") + " (" + Scenarios.RegionName(w, st) + ")");
+                        break;
+                    }
                     case ScenarioTarget.Faith:
                     {
                         var idea = w.IdeaById(st.Target);
@@ -146,10 +155,19 @@ public static partial class Program
             double before = st.Progress;
             Simulator.Run(w, 4 * 5);
             Check(st.Outcome == 0 && st.Progress > before, "peaceful years raise progress (" + before.ToString("F2") + " -> " + st.Progress.ToString("F2") + ")");
-            w.Wars.Add(new War { Id = w.Wars.Count + 1, Attacker = 1, Defender = 2, StartSeason = w.Season });
+            var inside = new HashSet<int>(st.Region.Select(id => w.Settlements[id - 1].PolityId).Where(x => x > 0));
+            var outside = w.Polities.Where(q => !q.Ended && !inside.Contains(q.Id)).Select(q => q.Id).Take(2).ToList();
+            if (outside.Count == 2)
+            {
+                w.Wars.Add(new War { Id = w.Wars.Count + 1, Attacker = outside[0], Defender = outside[1], StartSeason = w.Season });
+                Scenarios.Step(w);
+                Check(st.Outcome == 0 && st.Count == 0, "a war between two realms outside the region leaves its peace (M17)");
+            }
+            int home = inside.Count > 0 ? inside.First() : 1;
+            w.Wars.Add(new War { Id = w.Wars.Count + 1, Attacker = home, Defender = home == 1 ? 2 : 1, StartSeason = w.Season });
             double mid = st.Progress;
             Scenarios.Step(w);
-            Check(st.Outcome == -1 && st.Progress < mid, "a war breaks the peace");
+            Check(st.Outcome == -1 && st.Progress < mid, "a war fought by the region's realm breaks the peace");
             var w2 = ScenarioWorld(312, 30, p => { p.WarEnabled = false; p.ScenarioPeaceYears = 5; });
             var st2 = Scenarios.Start(w2, Scenarios.Peace);
             Simulator.Run(w2, 4 * 6 + 1);
@@ -200,6 +218,29 @@ public static partial class Program
                 Check(st.Outcome == -1, "losing every throne loses A dynasty");
             }
         }
+        // A dynasty that waits (M17): with no ruling house, it starts waiting; the first house to rule is chosen then,
+        // and the span runs from that spring; no house in time loses.
+        {
+            var w = ScenarioWorld(315, 100);
+            var houses = w.Polities.ToDictionary(q => q.Id, q => q.Dynasty);
+            foreach (var q in w.Polities) q.Dynasty = 0; // constructed: no house rules
+            Check(Scenarios.Available(w, Scenarios.Dynasty, out _), "A dynasty is available before any house rules (it waits)");
+            var st = Scenarios.Start(w, Scenarios.Dynasty);
+            Check(st != null && st.Waiting && st.Target == 0 && st.Progress == 0 && Scenarios.Describe(w, st).Contains("Waiting for a throne"),
+                "it starts waiting: " + (st != null ? Scenarios.Describe(w, st).Split('\n')[1] : "none"));
+            Scenarios.Step(w);
+            Check(st != null && st.Waiting && st.Outcome == 0, "it keeps waiting while no house rules");
+            foreach (var q in w.Polities) q.Dynasty = houses[q.Id];
+            Simulator.Run(w, 4);
+            Check(st != null && !st.Waiting && st.Target > 0 && st.SpanStart >= st.Since && st.EndSeason == st.SpanStart + 4 * st.Years && st.Outcome == 0
+                && w.Polities.Any(q => q.Dynasty == st.Target && q.Ruler > 0),
+                "the first house to rule is chosen and the span starts then (" + (st != null && st.Target > 0 ? Names.House(w, st.Target) + ", year " + World.YearOf(st.SpanStart) : "none") + ")");
+            var w2 = ScenarioWorld(315, 100, p => p.ScenarioDynastyWaitYears = 1);
+            foreach (var q in w2.Polities) q.Dynasty = 0;
+            var st2 = Scenarios.Start(w2, Scenarios.Dynasty);
+            for (int k = 0; k < 4 * 2; k++) { foreach (var q in w2.Polities) q.Dynasty = 0; Scenarios.Step(w2); w2.Season++; }
+            Check(st2 != null && st2.Outcome == -1 && st2.Status == "no house took a throne in time", "no house in time loses A dynasty (" + (st2 != null ? st2.Status : "none") + ")");
+        }
         // No dark age: a technique vanishing from the world loses.
         {
             var w = ScenarioWorld(316, 100);
@@ -209,9 +250,18 @@ public static partial class Program
             Check(any, "some technique is known");
             Scenarios.Step(w);
             Check(st.Outcome == 0, "no dark age while all is kept");
-            foreach (var s in w.Settlements) if (s.Techs != null) s.Techs[k] = false;
+            int kr = Enumerable.Range(0, Techs.Count).FirstOrDefault(t => st.Region.Any(id => TechSystem.Knows(w.Settlements[id - 1], t)));
+            foreach (int id in st.Region) { var s = w.Settlements[id - 1]; if (s.Techs != null) s.Techs[kr] = false; }
             Scenarios.Step(w);
-            Check(st.Outcome == -1 && st.Status.Contains(Techs.All[k].Name), "losing " + Techs.All[k].Name + " everywhere loses No dark age (" + st.Status + ")");
+            Check(st.Outcome == -1 && st.Status.Contains(Techs.All[kr].Name), "the region forgetting " + Techs.All[kr].Name + " loses No dark age, though it is known elsewhere (" + st.Status + ")");
+            // M17: half the region's towns each losing a technique (here: abandoned) loses it too
+            var w3 = ScenarioWorld(316, 100, p => p.ScenarioDarkLostTechs = 99);
+            var st3 = Scenarios.Start(w3, Scenarios.DarkAge);
+            int half = (int)Math.Ceiling(st3.Region.Count * w3.Params.ScenarioDarkTownShare);
+            for (int i = 0; i < half; i++) w3.Settlements[st3.Region[i] - 1].Abandoned = true;
+            Scenarios.Step(w3);
+            Check(st3.Outcome == -1 && st3.Value >= w3.Params.ScenarioDarkTownShare, "half the region's towns lost loses No dark age (" + st3.Status + ", " + half + " of " + st3.Region.Count + ")");
+            for (int i = 0; i < half; i++) w3.Settlements[st3.Region[i] - 1].Abandoned = false;
         }
         // Feed them all: a wave of famines loses.
         {
@@ -222,7 +272,8 @@ public static partial class Program
             foreach (var s in w.Settlements.Where(s => s.Alive))
                 for (int i = 0; i < 2; i++) w.NewEvent(WorldEventType.Famine, s, 0.5);
             Scenarios.Step(w);
-            Check(st.Outcome == -1 && st.Count >= 2 * w.Settlements.Count(s => s.Alive), "two famines in every town at once lose Feed them all (" + st.Count + ")");
+            Check(st.Outcome == -1 && st.Count >= 2 * st.Region.Count(id => w.Settlements[id - 1].Alive) && st.Count < 2 * w.Settlements.Count(s => s.Alive),
+                "two famines in every town at once lose Feed them all, counting only the region's (" + st.Count + " of " + 2 * w.Settlements.Count(s => s.Alive) + ")");
         }
     }
 

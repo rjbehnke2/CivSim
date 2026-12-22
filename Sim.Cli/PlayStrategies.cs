@@ -115,6 +115,23 @@ public sealed class PlayCtx
         return l;
     }
 
+    /// <summary>M17: the living towns of a regional scenario's region (all living towns for any other scenario).</summary>
+    public List<Settlement> RegionLiving()
+    {
+        if (St == null || St.Region.Count == 0) return Living();
+        var l = new List<Settlement>();
+        foreach (int id in St.Region) { var s = W.Settlements[id - 1]; if (s.Alive && s.Population > 0) l.Add(s); }
+        return l;
+    }
+
+    /// <summary>M17: the realms holding a region town now.</summary>
+    public HashSet<int> RegionPolities()
+    {
+        var h = new HashSet<int>();
+        if (St != null) foreach (int id in St.Region) { int pol = W.Settlements[id - 1].PolityId; if (pol > 0) h.Add(pol); }
+        return h;
+    }
+
     public Settlement Town(int id) { return id > 0 && id <= W.Settlements.Count && W.Settlements[id - 1].Alive && W.Settlements[id - 1].Population > 0 ? W.Settlements[id - 1] : null; }
 
     public Polity Pol(int id) { return id > 0 && id <= W.Polities.Count && !W.Polities[id - 1].Ended ? W.Polities[id - 1] : null; }

@@ -77,7 +77,7 @@ public sealed class FeedPlanner : Planner
 
     public override void Candidates(PlayCtx c, List<PlayCandidate> list)
     {
-        var towns = c.Living();
+        var towns = c.RegionLiving();
         towns.Sort((a, b) => { double ha = c.Hunger(a), hb = c.Hunger(b); return ha != hb ? hb.CompareTo(ha) : a.Id.CompareTo(b.Id); });
         for (int i = 0; i < towns.Count && i < 5; i++)
         {
@@ -106,7 +106,7 @@ public sealed class FeedPlanner : Planner
     public override bool Emergency(PlayCtx c)
     {
         var st = c.St;
-        int alive = c.Living().Count;
+        int alive = c.RegionLiving().Count;
         double remaining = Math.Max(0, (st.EndSeason - c.W.Season) / 4.0);
         double allowed = st.Goal * (st.SettlementYears + alive * remaining) / 100.0;
         return st.Count >= 0.6 * allowed;
@@ -316,7 +316,7 @@ public sealed class DarkAgePlanner : Planner
 
     public override void Candidates(PlayCtx c, List<PlayCandidate> list)
     {
-        var towns = c.Living();
+        var towns = c.RegionLiving();
         var n = Counts(c, towns);
         var risky = new List<(Settlement s, double risk, int rare)>();
         foreach (var s in towns) { double r = Risk(s, n, out int rare); if (r > 0) risky.Add((s, r, rare)); }
@@ -334,7 +334,7 @@ public sealed class DarkAgePlanner : Planner
 
     public override bool Emergency(PlayCtx c)
     {
-        var towns = c.Living();
+        var towns = c.RegionLiving();
         var n = Counts(c, towns);
         foreach (var s in towns)
             if (s.Techs != null && s.TechDeficit != null)
@@ -402,11 +402,13 @@ public sealed class PeacePlanner : Planner
     public override void Candidates(PlayCtx c, List<PlayCandidate> list)
     {
         double last = c.St.Count >= c.St.Goal ? 2 : 1;
+        var mine = c.RegionPolities(); // M17: only wars fought by a realm holding the region's towns count
         foreach (var pol in c.W.Polities)
         {
             if (pol.Ended || pol.AtWar > 0) continue;
             var (u, t) = Urge(c, pol);
             if (u < 0.05) continue;
+            if (!mine.Contains(pol.Id) && !mine.Contains(t)) continue;
             u = Math.Min(1, u);
             var ruler = c.Active(pol.Ruler);
             if (ruler != null && ruler.Ambition != AmbitionKind.Protect)
@@ -435,7 +437,13 @@ public sealed class PeacePlanner : Planner
     public override bool Emergency(PlayCtx c)
     {
         if (c.St.Count < c.St.Goal) return false;
-        foreach (var pol in c.W.Polities) if (!pol.Ended && pol.AtWar == 0 && Urge(c, pol).urge >= 0.5) return true;
+        var mine = c.RegionPolities();
+        foreach (var pol in c.W.Polities)
+        {
+            if (pol.Ended || pol.AtWar > 0) continue;
+            var (u, t) = Urge(c, pol);
+            if (u >= 0.5 && (mine.Contains(pol.Id) || mine.Contains(t))) return true;
+        }
         return false;
     }
 }

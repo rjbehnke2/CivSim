@@ -8,7 +8,7 @@ namespace CivSim.Core.Player
 {
     /// <summary>What a scenario is aimed at: nothing in particular (the whole world), a faith (idea id), a polity, a
     /// settlement or a ruling house (its founder's character id).</summary>
-    public enum ScenarioTarget { World, Faith, Polity, Settlement, House }
+    public enum ScenarioTarget { World, Faith, Polity, Settlement, House, Region }
 
     /// <summary>One scenario in the catalogue: its id (stable, for saves and the viewer), name, a one-line description,
     /// what it is aimed at and how the target is chosen, and how it is won or lost.</summary>
@@ -56,26 +56,26 @@ namespace CivSim.Core.Player
                 Description = "One realm must come to rule most of the settled world.",
                 TargetRule = "the polity with the most member settlements",
                 WinRule = "won the spring the polity holds ScenarioUniteShare of the living settlements; lost if the polity ends or ScenarioUniteYears pass first" },
-            new ScenarioDef { Id = DarkAge, Name = "No dark age", Target = ScenarioTarget.World,
-                Description = "No knowledge may be lost to the world, and learning may not fall far from its height.",
-                TargetRule = "the whole world",
-                WinRule = "won after ScenarioDarkYears; lost the moment a technique known somewhere is known nowhere, or the mean number of techniques per settlement falls ScenarioDarkFall below its peak" },
+            new ScenarioDef { Id = DarkAge, Name = "No dark age", Target = ScenarioTarget.Region,
+                Description = "A land of learning must not forget what it knows.",
+                TargetRule = "a region (M17): the realm whose towns know the most techniques between them (at least ScenarioRegionMin towns), its towns when the scenario starts; with no such realm, the most learned town and the towns within ScenarioRegionLinks links of it",
+                WinRule = "won after ScenarioDarkYears; lost the moment the region's towns between them have forgotten ScenarioDarkLostTechs techniques they knew, or ScenarioDarkTownShare of its towns have each lost a technique they knew (an abandoned town counts as having lost)" },
             new ScenarioDef { Id = City, Name = "The great city", Target = ScenarioTarget.Settlement,
                 Description = "The greatest town must grow into a city.",
                 TargetRule = "the most populous living settlement; the goal is ScenarioCityGrowth times its people (at least ScenarioCityMin)",
                 WinRule = "won the spring it reaches the goal; lost if it is abandoned or ScenarioCityYears pass first" },
-            new ScenarioDef { Id = Peace, Name = "Peace in our time", Target = ScenarioTarget.World,
-                Description = "Hardly any wars may begin anywhere for a lifetime.",
-                TargetRule = "the whole world",
-                WinRule = "won after ScenarioPeaceYears with at most ScenarioPeaceWars new wars; lost the moment one more begins" },
+            new ScenarioDef { Id = Peace, Name = "Peace in our time", Target = ScenarioTarget.Region,
+                Description = "A land must be kept out of war for a lifetime.",
+                TargetRule = "a region (M17): the realm with the most towns (at least ScenarioRegionMin), its towns when the scenario starts; with no such realm, the largest town and the towns within ScenarioRegionLinks links of it",
+                WinRule = "won after ScenarioPeaceYears with at most ScenarioPeaceWars new wars fought by a realm holding one of the region's towns; lost the moment one more begins" },
             new ScenarioDef { Id = Dynasty, Name = "A dynasty", Target = ScenarioTarget.House,
                 Description = "A ruling house must keep a throne for generations.",
-                TargetRule = "the house ruling the chiefdom or kingdom with the most members",
-                WinRule = "won if the house still rules somewhere after ScenarioDynastyGenerations generations of ScenarioGenerationYears; lost the moment it rules nowhere" },
-            new ScenarioDef { Id = Feed, Name = "Feed them all", Target = ScenarioTarget.World,
-                Description = "Famine must become rare across the world.",
-                TargetRule = "the whole world",
-                WinRule = "won after ScenarioFeedYears with at most ScenarioFeedRate famines per settlement-century; lost early once the famines already exceed what that rate allows over the whole span" },
+                TargetRule = "the house ruling the chiefdom or kingdom with the most members; if none rules yet (M17), the scenario waits up to ScenarioDynastyWaitYears for the first house to take a throne",
+                WinRule = "won if the house still rules somewhere after ScenarioDynastyGenerations generations of ScenarioGenerationYears from the day it is chosen; lost the moment it rules nowhere, or if no house takes a throne while it waits" },
+            new ScenarioDef { Id = Feed, Name = "Feed them all", Target = ScenarioTarget.Region,
+                Description = "Famine must become rare in a hungry land.",
+                TargetRule = "a region (M17): the realm with the most famines per town over the past ScenarioFeedLookYears (at least ScenarioRegionMin towns), its towns when the scenario starts; with no such realm, the hungriest town and the towns within ScenarioRegionLinks links of it",
+                WinRule = "won after ScenarioFeedYears with at most ScenarioFeedRate famines per settlement-century in the region's towns; lost early once the famines already exceed what that rate allows over the whole span" },
         };
 
         public static ScenarioDef Def(string id)
@@ -146,7 +146,7 @@ namespace CivSim.Core.Player
                         if (Ruled(pol) && LivingMembers(w, pol) > most) { most = LivingMembers(w, pol); best = pol.Dynasty; }
                     return best;
                 }
-                case DarkAge: case Peace: case Feed: return 0;
+                case DarkAge: case Peace: case Feed: return ChooseRegion(w, id);
                 default: return -1;
             }
         }
@@ -175,6 +175,9 @@ namespace CivSim.Core.Player
                 case ScenarioTarget.House:
                     if (target <= 0 || Thrones(w, target) == 0) { why = "that house rules nowhere"; return false; }
                     return true;
+                case ScenarioTarget.Region:
+                    if (target <= 0 || target > w.Settlements.Count || !w.Settlements[target - 1].Alive || w.Settlements[target - 1].Population <= 0) { why = "no such settlement to centre the region on"; return false; }
+                    return true;
             }
             return false;
         }
@@ -184,6 +187,7 @@ namespace CivSim.Core.Player
         {
             if (Def(id) == null) { why = "no such scenario"; return false; }
             int t = Choose(w, id);
+            if (t < 0 && id == Dynasty && w.Params.ScenarioDynastyWaitYears > 0) { why = null; return true; } // M17: it waits for a throne
             if (t < 0) { why = NoTarget(id); return false; }
             return Valid(w, id, t, out why);
         }
@@ -195,7 +199,7 @@ namespace CivSim.Core.Player
                 case Flame: return "no small faith to keep: every faith is held, or already holds enough towns";
                 case Unite: return "no realm stands yet";
                 case City: return "no settlement stands";
-                case Dynasty: return "no house rules a realm yet";
+                case Dynasty: return "no house rules a realm yet, and the scenario may not wait (ScenarioDynastyWaitYears 0)";
                 default: return "not possible now";
             }
         }
@@ -210,25 +214,30 @@ namespace CivSim.Core.Player
             var d = Def(id);
             if (d == null) return null;
             if (target == 0 && d.Target != ScenarioTarget.World) target = Choose(w, id);
-            if (!Valid(w, id, target, out _)) return null;
+            bool waiting = id == Dynasty && target <= 0 && w.Params.ScenarioDynastyWaitYears > 0; // M17: no house rules yet
+            if (waiting) target = 0;
+            else if (!Valid(w, id, target, out _)) return null;
             var p = w.Params;
             var st = new ScenarioState
             {
                 Id = id, Target = target, Since = w.Season, Years = Years(p, id), Cursor = w.Chronicle.Count,
                 InfluenceStart = w.Player.Influence, Assisted = w.Player.Storyteller != StorytellerMode.Off,
             };
+            st.SpanStart = st.Since;
             st.EndSeason = st.Since + 4 * st.Years;
+            if (waiting) { st.Waiting = true; st.EndSeason = st.Since + 4 * p.ScenarioDynastyWaitYears; }
+            if (d.Target == ScenarioTarget.Region) BuildRegion(w, st, target);
             switch (id)
             {
                 case Flame: st.Goal = p.ScenarioFlameTowns; break;
                 case Unite: st.Goal = p.ScenarioUniteShare; break;
-                case DarkAge: st.Goal = p.ScenarioDarkFall; break;
+                case DarkAge: st.Goal = p.ScenarioDarkLostTechs; break;
                 case City:
                     st.StartValue = w.Settlements[target - 1].Population;
                     st.Goal = Math.Max(p.ScenarioCityMin, Math.Ceiling(p.ScenarioCityGrowth * st.StartValue / 1000.0) * 1000);
                     if (st.Goal <= st.StartValue) st.Goal = st.StartValue + 1000;
                     break;
-                case Peace: st.Goal = p.ScenarioPeaceWars; break;
+                case Peace: st.Goal = p.ScenarioPeaceWars; st.Cursor = w.Wars.Count; break;
                 case Dynasty: st.Goal = st.Years; break;
                 case Feed: st.Goal = p.ScenarioFeedRate; break;
             }
@@ -260,7 +269,7 @@ namespace CivSim.Core.Player
         private static void Evaluate(World w, ScenarioState st, bool judge)
         {
             var p = w.Params;
-            double t = st.Years <= 0 ? 1 : Clamp01((w.Season - st.Since) / (4.0 * st.Years));
+            double t = st.Years <= 0 || st.Waiting ? 0 : Clamp01((w.Season - st.SpanStart) / (4.0 * st.Years));
             bool timeUp = w.Season >= st.EndSeason;
             int outcome = 0; string why = null;
             double progress = 0;
@@ -293,21 +302,37 @@ namespace CivSim.Core.Player
                 }
                 case DarkAge:
                 {
-                    int alive = 0, sum = 0; long mask = 0;
-                    foreach (var s in w.Settlements)
+                    // M17: the region's towns, each against what it has known since the start; the region against what
+                    // its towns have known between them
+                    int nT = Techs.Count, lostTowns = 0, known = 0;
+                    if (st.RegionKnew == null || st.RegionKnew.Length < nT) st.RegionKnew = Grow(st.RegionKnew, nT);
+                    var now = new bool[nT];
+                    for (int i = 0; i < st.Region.Count; i++)
                     {
-                        if (!s.Alive || s.Population <= 0) continue;
-                        alive++; sum += TechSystem.KnownCount(s);
-                        if (s.Techs != null) for (int k = 0; k < s.Techs.Length && k < 63; k++) if (s.Techs[k]) mask |= 1L << k;
+                        var town = w.Settlements[st.Region[i] - 1];
+                        if (st.TownKnew[i].Length < nT) st.TownKnew[i] = Grow(st.TownKnew[i], nT);
+                        var knew = st.TownKnew[i];
+                        bool alive = town.Alive && town.Population > 0, lost = !alive;
+                        for (int k = 0; k < nT; k++)
+                        {
+                            bool has = alive && TechSystem.Knows(town, k);
+                            if (has) { knew[k] = true; now[k] = true; st.RegionKnew[k] = true; }
+                            else if (knew[k]) lost = true;
+                        }
+                        if (lost) lostTowns++;
                     }
-                    double mean = alive == 0 ? 0 : (double)sum / alive;
-                    long lost = st.Known & ~mask;
-                    st.Known |= mask;
-                    st.Value = mean; st.Peak = Math.Max(st.Peak, mean); st.Count = Bits(mask);
-                    double health = st.Peak <= 0 ? 1 : Clamp01(1 - (st.Peak - mean) / (st.Peak * Math.Max(1e-9, st.Goal)));
-                    progress = t * (0.5 + 0.5 * health);
-                    if (lost != 0) { outcome = -1; why = TechName(lost) + " was lost to the world"; st.Lost = lost; }
-                    else if (st.Peak > 0 && mean < st.Peak * (1 - st.Goal)) { outcome = -1; why = "learning fell into a dark age"; }
+                    int forgotten = 0, firstLost = -1;
+                    for (int k = 0; k < nT; k++)
+                    {
+                        if (now[k]) known++;
+                        else if (st.RegionKnew[k]) { forgotten++; if (firstLost < 0) firstLost = k; }
+                    }
+                    double townShare = st.Region.Count == 0 ? 0 : (double)lostTowns / st.Region.Count;
+                    st.Value = townShare; st.Count = known; st.Lost = forgotten; st.Peak = Math.Max(st.Peak, known);
+                    double harm = Math.Max(forgotten / Math.Max(1.0, st.Goal), townShare / Math.Max(1e-9, p.ScenarioDarkTownShare));
+                    progress = t * (0.5 + 0.5 * Clamp01(1 - harm));
+                    if (forgotten >= st.Goal) { outcome = -1; why = (forgotten == 1 ? Techs.All[firstLost].Name + " was" : forgotten + " techniques were") + " forgotten in the land"; }
+                    else if (townShare >= p.ScenarioDarkTownShare) { outcome = -1; why = "the land's towns fell into a dark age"; }
                     else if (timeUp) { outcome = 1; why = "knowledge was kept"; }
                     break;
                 }
@@ -324,9 +349,14 @@ namespace CivSim.Core.Player
                 }
                 case Peace:
                 {
-                    int wars = 0;
-                    foreach (var war in w.Wars) if (war.StartSeason >= st.Since) wars++;
-                    st.Value = wars; st.Count = wars;
+                    // M17: wars fought by a realm that holds one of the region's towns when the war is first seen
+                    for (; st.Cursor < w.Wars.Count; st.Cursor++)
+                    {
+                        var war = w.Wars[st.Cursor];
+                        if (war.StartSeason >= st.Since && (HoldsRegion(w, st, war.Attacker) || HoldsRegion(w, st, war.Defender))) st.Count++;
+                    }
+                    int wars = st.Count;
+                    st.Value = wars;
                     progress = t * (1 - Math.Min(1, wars / (st.Goal + 1)));
                     if (wars > st.Goal) { outcome = -1; why = wars == 1 ? "a war broke the peace" : "too many wars broke the peace"; }
                     else if (timeUp) { outcome = 1; why = "the peace held"; }
@@ -334,10 +364,27 @@ namespace CivSim.Core.Player
                 }
                 case Dynasty:
                 {
+                    if (st.Waiting)
+                    {
+                        // M17: waiting for a house to take a throne; the span starts the spring one does
+                        int house = Choose(w, Dynasty);
+                        if (house > 0)
+                        {
+                            st.Waiting = false; st.Target = house; st.SpanStart = w.Season; st.EndSeason = w.Season + 4 * st.Years;
+                            timeUp = false;
+                        }
+                        else
+                        {
+                            st.Value = 0; st.Count = 0; progress = 0;
+                            if (timeUp) { outcome = -1; why = "no house took a throne in time"; }
+                            else why = "waiting for a house to take a throne";
+                            break;
+                        }
+                    }
                     int thrones = Thrones(w, st.Target);
                     foreach (var pol in w.Polities)
                         if (Ruled(pol) && pol.Dynasty == st.Target && !st.Rulers.Contains(pol.Ruler)) st.Rulers.Add(pol.Ruler);
-                    st.Value = (w.Season - st.Since) / 4.0; st.Count = thrones;
+                    st.Value = (w.Season - st.SpanStart) / 4.0; st.Count = thrones;
                     progress = t;
                     if (thrones == 0) { outcome = -1; why = "the house lost its last throne"; }
                     else if (timeUp) { outcome = 1; why = "the house endured"; }
@@ -348,9 +395,10 @@ namespace CivSim.Core.Player
                     for (; st.Cursor < w.Chronicle.Count; st.Cursor++)
                     {
                         var e = w.Chronicle[st.Cursor];
-                        if (e.Type == WorldEventType.Famine && e.Season >= st.Since) st.Count++;
+                        if (e.Type == WorldEventType.Famine && e.Season >= st.Since && st.Region.Contains(e.Settlement)) st.Count++; // M17: the region's
                     }
-                    int alive = LivingSettlements(w);
+                    int alive = 0;
+                    foreach (int id in st.Region) { var town = w.Settlements[id - 1]; if (town.Alive && town.Population > 0) alive++; }
                     if (judge && World.SeasonOfYear(w.Season) == 0 && w.Season > st.Since) st.SettlementYears += alive;
                     double remaining = Math.Max(0, (st.EndSeason - w.Season) / 4.0);
                     double allowed = st.Goal * (st.SettlementYears + alive * remaining) / 100.0;
@@ -391,8 +439,9 @@ namespace CivSim.Core.Player
             var d = Def(st.Id); var p = w.Params;
             var sb = new StringBuilder();
             sb.Append(d.Name).Append(": ").Append(Goal(w, st)).Append('\n');
-            int end = World.YearOf(st.EndSeason), elapsed = Math.Max(0, (Math.Min(w.Season, st.Outcome != 0 ? st.OutcomeSeason : w.Season) - st.Since) / 4);
-            sb.Append("Year ").Append(elapsed).Append(" of ").Append(st.Years).Append(" (from year ").Append(World.YearOf(st.Since)).Append(" to year ").Append(end).Append(").\n");
+            int end = World.YearOf(st.EndSeason), elapsed = st.Waiting ? 0 : Math.Max(0, (Math.Min(w.Season, st.Outcome != 0 ? st.OutcomeSeason : w.Season) - st.SpanStart) / 4);
+            if (st.Waiting) sb.Append("Waiting for a throne until year ").Append(end).Append(".\n");
+            else sb.Append("Year ").Append(elapsed).Append(" of ").Append(st.Years).Append(" (from year ").Append(World.YearOf(st.SpanStart)).Append(" to year ").Append(end).Append(").\n");
             sb.Append("Now: ").Append(Now(w, st)).Append('\n');
             sb.Append("Progress ").Append(Pct(st.Progress)).Append(".\n");
             sb.Append("Score ").Append(st.Score.ToString("F0")).Append(": goal ").Append(st.GoalScore.ToString("F0"))
@@ -414,11 +463,13 @@ namespace CivSim.Core.Player
             {
                 case Flame: return Cap(w.IdeaById(st.Target).Name) + " must still be held in year " + World.YearOf(st.EndSeason) + ", the faith of most people in at least " + st.Goal.ToString("F0") + " towns.";
                 case Unite: return Cap(Names.Polity(w, st.Target)) + " must rule " + Pct(st.Goal) + " of the settlements by year " + World.YearOf(st.EndSeason) + ".";
-                case DarkAge: return "Until year " + World.YearOf(st.EndSeason) + ", no technique may vanish from the world, and learning may not fall " + Pct(st.Goal) + " below its height.";
+                case DarkAge: return "Until year " + World.YearOf(st.EndSeason) + ", " + RegionName(w, st) + " may not forget " + (st.Goal <= 1 ? "any technique it knows" : st.Goal.ToString("F0") + " techniques it knows") + ", and fewer than " + Pct(p.ScenarioDarkTownShare) + " of its towns may lose one.";
                 case City: return Names.Settlement(w, st.Target) + " must grow to " + st.Goal.ToString("N0") + " people by year " + World.YearOf(st.EndSeason) + ".";
-                case Peace: return "Until year " + World.YearOf(st.EndSeason) + ", " + (st.Goal == 0 ? "no war may begin" : "at most " + st.Goal.ToString("F0") + (st.Goal == 1 ? " war" : " wars") + " may begin") + " anywhere.";
-                case Dynasty: return Cap(Names.House(w, st.Target)) + " must still rule in year " + World.YearOf(st.EndSeason) + ", " + p.ScenarioDynastyGenerations + " generations on.";
-                case Feed: return "Until year " + World.YearOf(st.EndSeason) + ", famines must stay at or below " + st.Goal.ToString("F1") + " per settlement a century.";
+                case Peace: return "Until year " + World.YearOf(st.EndSeason) + ", " + (st.Goal == 0 ? "no war may begin" : "at most " + st.Goal.ToString("F0") + (st.Goal == 1 ? " war" : " wars") + " may begin") + " for " + RegionName(w, st) + ".";
+                case Dynasty:
+                    if (st.Waiting) return "A house must take a throne by year " + World.YearOf(st.EndSeason) + ", then keep one for " + p.ScenarioDynastyGenerations + " generations.";
+                    return Cap(Names.House(w, st.Target)) + " must still rule in year " + World.YearOf(st.EndSeason) + ", " + p.ScenarioDynastyGenerations + " generations on.";
+                case Feed: return "Until year " + World.YearOf(st.EndSeason) + ", famines in " + RegionName(w, st) + " must stay at or below " + st.Goal.ToString("F1") + " per town a century.";
             }
             return "";
         }
@@ -436,17 +487,18 @@ namespace CivSim.Core.Player
                 }
                 case Unite: return "it rules " + Plural(st.Count, "settlement") + ", " + Pct(st.Value) + " of those standing (at most " + Pct(st.Peak) + ").";
                 case DarkAge:
-                    return Plural(st.Count, "technique") + " known somewhere; " + st.Value.ToString("F1") + " per settlement (at most " + st.Peak.ToString("F1") + ")."
-                        + (st.Lost != 0 ? " Lost: " + TechName(st.Lost) + "." : "");
+                    return Plural(st.Count, "technique") + " known in the land (at most " + st.Peak.ToString("F0") + "); " + Plural((int)st.Lost, "technique") + " forgotten; "
+                        + Pct(st.Value) + " of its towns have lost one.";
                 case City: return st.Value.ToString("N0") + " people (from " + st.StartValue.ToString("N0") + "; at most " + st.Peak.ToString("N0") + ").";
                 case Peace: return st.Count == 0 ? "no war has begun." : Plural(st.Count, "war") + " begun.";
                 case Dynasty:
                 {
+                    if (st.Waiting) return "no house rules yet.";
                     var thrones = new List<string>();
                     foreach (var pol in w.Polities) if (Ruled(pol) && pol.Dynasty == st.Target) thrones.Add(Names.Polity(w, pol.Id));
                     return (thrones.Count == 0 ? "it rules nowhere" : "it rules " + List(thrones, 4)) + "; " + Plural(st.Rulers.Count, "ruler") + " of the house so far.";
                 }
-                case Feed: return Plural(st.Count, "famine") + " so far, " + st.Value.ToString("F2") + " per settlement a century.";
+                case Feed: return Plural(st.Count, "famine") + " so far in the land, " + st.Value.ToString("F2") + " per town a century.";
             }
             return "";
         }
@@ -485,12 +537,119 @@ namespace CivSim.Core.Player
             return n;
         }
 
-        private static int Bits(long m) { int n = 0; for (; m != 0; m &= m - 1) n++; return n; }
+        // ---------- regions (M17) ----------
 
-        private static string TechName(long mask)
+        /// <summary>The settlement a regional scenario centres on (see each one's TargetRule), or -1 if none stands.</summary>
+        private static int ChooseRegion(World w, string id)
         {
-            for (int k = 0; k < Techs.Count && k < 63; k++) if ((mask & (1L << k)) != 0) return Techs.All[k].Name;
-            return "a technique";
+            var p = w.Params;
+            Polity bestPol = null; double bestScore = double.NegativeInfinity;
+            Dictionary<int, int> famines = null;
+            if (id == Feed)
+            {
+                famines = new Dictionary<int, int>();
+                int since = w.Season - 4 * p.ScenarioFeedLookYears;
+                for (int i = w.Chronicle.Count - 1; i >= 0 && w.Chronicle[i].Season >= since; i--)
+                {
+                    var e = w.Chronicle[i];
+                    if (e.Type == WorldEventType.Famine && e.Settlement > 0) famines[e.Settlement] = (famines.TryGetValue(e.Settlement, out int f) ? f : 0) + 1;
+                }
+            }
+            foreach (var pol in w.Polities)
+            {
+                if (pol.Ended) continue;
+                int members = LivingMembers(w, pol);
+                if (members < p.ScenarioRegionMin) continue;
+                double score;
+                if (id == DarkAge) score = UnionKnown(w, pol.Members);
+                else if (id == Feed) { int f = 0; foreach (int m in pol.Members) f += famines.TryGetValue(m, out int c) ? c : 0; score = (double)f / members; }
+                else score = members;
+                if (score > bestScore) { bestScore = score; bestPol = pol; }
+            }
+            if (bestPol != null)
+            {
+                var cap = bestPol.Capital > 0 && bestPol.Capital <= w.Settlements.Count ? w.Settlements[bestPol.Capital - 1] : null;
+                if (cap != null && cap.Alive && cap.Population > 0) return cap.Id;
+                foreach (int m in bestPol.Members) { var t = w.Settlements[m - 1]; if (t.Alive && t.Population > 0) return t.Id; }
+            }
+            int best = -1; double most = double.NegativeInfinity;
+            foreach (var town in w.Settlements)
+            {
+                if (!town.Alive || town.Population <= 0) continue;
+                double score = id == DarkAge ? TechSystem.KnownCount(town) * 1e9 + town.Population
+                    : id == Feed ? (famines.TryGetValue(town.Id, out int c) ? c : 0) * 1e9 + town.Population : town.Population;
+                if (score > most) { most = score; best = town.Id; }
+            }
+            return best;
+        }
+
+        /// <summary>Fixes the region's towns: the centre's realm's living members if it has one of at least
+        /// ScenarioRegionMin towns, else the centre and the towns within ScenarioRegionLinks links; and what each knows.</summary>
+        private static void BuildRegion(World w, ScenarioState st, int centre)
+        {
+            var p = w.Params;
+            var c = w.Settlements[centre - 1];
+            st.Region.Clear(); st.TownKnew.Clear();
+            var pol = c.PolityId > 0 && c.PolityId <= w.Polities.Count ? w.Polities[c.PolityId - 1] : null;
+            if (pol != null && !pol.Ended && LivingMembers(w, pol) >= p.ScenarioRegionMin)
+            {
+                st.RegionPolity = pol.Id;
+                foreach (int m in pol.Members) { var t = w.Settlements[m - 1]; if (t.Alive && t.Population > 0) st.Region.Add(m); }
+            }
+            else
+            {
+                var seen = new HashSet<int> { c.Id };
+                var frontier = new List<Settlement> { c };
+                st.Region.Add(c.Id);
+                for (int hop = 0; hop < p.ScenarioRegionLinks; hop++)
+                {
+                    var next = new List<Settlement>();
+                    foreach (var t in frontier)
+                        foreach (var (o, _) in Links.Neighbours(w, t))
+                            if (seen.Add(o.Id)) { next.Add(o); st.Region.Add(o.Id); }
+                    frontier = next;
+                }
+            }
+            st.Region.Sort();
+            int nT = Techs.Count;
+            st.RegionKnew = new bool[nT];
+            foreach (int id in st.Region)
+            {
+                var knew = new bool[nT];
+                var t = w.Settlements[id - 1];
+                for (int k = 0; k < nT; k++) if (TechSystem.Knows(t, k)) { knew[k] = true; st.RegionKnew[k] = true; }
+                st.TownKnew.Add(knew);
+            }
+        }
+
+        private static int UnionKnown(World w, List<int> towns)
+        {
+            int n = 0;
+            for (int k = 0; k < Techs.Count; k++)
+                foreach (int id in towns) { var t = w.Settlements[id - 1]; if (t.Alive && t.Population > 0 && TechSystem.Knows(t, k)) { n++; break; } }
+            return n;
+        }
+
+        /// <summary>Whether a polity holds one of the region's towns now.</summary>
+        private static bool HoldsRegion(World w, ScenarioState st, int polity)
+        {
+            if (polity <= 0) return false;
+            foreach (int id in st.Region) if (w.Settlements[id - 1].PolityId == polity) return true;
+            return false;
+        }
+
+        /// <summary>The region in words: "the lands of the Velesh league" or "the lands around Velmor".</summary>
+        public static string RegionName(World w, ScenarioState st)
+        {
+            if (st.RegionPolity > 0) return "the lands of " + Names.Polity(w, st.RegionPolity);
+            return st.Target > 0 && st.Target <= w.Settlements.Count ? "the lands around " + Names.Settlement(w, st.Target) : "the land";
+        }
+
+        private static bool[] Grow(bool[] a, int n)
+        {
+            var b = new bool[n];
+            if (a != null) Array.Copy(a, b, Math.Min(a.Length, n));
+            return b;
         }
 
         private static string Plural(int n, string word) { return n + " " + word + (n == 1 ? "" : "s"); }
@@ -529,6 +688,16 @@ namespace CivSim.Core.Player
         public int Cursor;
         public double SettlementYears;
         public long Known, Lost;
+        /// <summary>M17: when the span began (Since, or for a dynasty that waited, the spring a house took a throne), and
+        /// whether it is still waiting.</summary>
+        public int SpanStart;
+        public bool Waiting;
+        /// <summary>M17: a regional scenario's towns (fixed at the start, by id, sorted), the realm they were taken from
+        /// (0 if from links), the techniques the region and each town have known since the start.</summary>
+        public readonly List<int> Region = new List<int>();
+        public int RegionPolity;
+        public bool[] RegionKnew;
+        public readonly List<bool[]> TownKnew = new List<bool[]>();
         public readonly List<int> Rulers = new List<int>();
         public readonly List<ScenarioRecord> History = new List<ScenarioRecord>();
     }

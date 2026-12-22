@@ -1160,7 +1160,7 @@
     {
       "id": "darkage",
       "name": "No dark age",
-      "description": "No knowledge may be lost to the world, and learning may not fall far from its height."
+      "description": "A land of learning must not forget what it knows."
     },
     {
       "id": "city",
@@ -1170,7 +1170,7 @@
     {
       "id": "peace",
       "name": "Peace in our time",
-      "description": "Hardly any wars may begin anywhere for a lifetime."
+      "description": "A land must be kept out of war for a lifetime."
     },
     {
       "id": "dynasty",
@@ -1180,7 +1180,7 @@
     {
       "id": "feed",
       "name": "Feed them all",
-      "description": "Famine must become rare across the world."
+      "description": "Famine must become rare in a hungry land."
     }
   ]
 }
