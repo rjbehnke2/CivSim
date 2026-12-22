@@ -9,7 +9,7 @@ using CivSim.Core.Simulation;
 // Data packs from the command line (M14, DESIGN 6.25):
 //
 //   civsim data export [--out file]          the built-in definitions as a pack (data/builtin.json is this)
-//   civsim data check <file> [--partial]     validates a pack and prints what it changes from the built-ins
+//   civsim data check <file> [--partial]     validates a pack and prints what it adds (M16) and changes from the built-ins
 //   civsim run|batch|people|analyze ... --data <file>   worlds made with a pack (Use, then Defs(p) for each world)
 public static class DataCommands
 {
@@ -87,13 +87,49 @@ public static class DataCommands
         Console.WriteLine();
         var changes = new List<string>();
         var builtin = DataPack.Write(DefaultDefs.Create());
+        // M16: entries the pack adds (ids that are not built-in), listed first with their main fields.
+        var additions = new List<string>();
+        foreach (var s in DataPack.Sections)
+        {
+            var a = builtin.Get(s); var b = full.Get(s);
+            if (a == null || b == null || a.Kind != JsonKind.Array || !Keyed(a) || !Keyed(b)) continue;
+            foreach (var y in b.Items)
+            {
+                var id = y.Get("id").Text;
+                if (a.Items.Exists(x => x.Get("id").Text == id)) continue;
+                additions.Add(s + "[" + id + "]: " + Describe(s, y));
+            }
+        }
+        Console.WriteLine(additions.Count == 0 ? "  Adds nothing." : "  Adds " + additions.Count + (additions.Count == 1 ? " entry:" : " entries:"));
+        foreach (var x in additions) Console.WriteLine("    " + x);
         Diff("", builtin, full, changes);
         Console.WriteLine(changes.Count == 0 ? "  Same as the built-in definitions." : "  " + changes.Count + (changes.Count == 1 ? " change" : " changes") + " from the built-in definitions:");
         foreach (var c in changes) Console.WriteLine("    " + c);
         return 0;
     }
 
-    /// <summary>Paths where b differs from a; arrays of entries are matched by id.</summary>
+    /// <summary>An added entry in a line: its name and the fields that say what it is.</summary>
+    static string Describe(string section, JsonValue e)
+    {
+        var parts = new List<string> { "\"" + e.Get("name")?.AsString() + "\"" };
+        string[] keys = section == "techniques" ? new[] { "domain", "tier", "prereqs", "need", "resource", "yield", "craft", "spoilage", "plague", "invention", "degrade", "defense", "disabled" }
+            : section == "traits" ? new[] { "frequency", "exclusionGroup", "affinity", "modifier" }
+            : section == "commodities" ? new[] { "kind", "depositChance", "need", "decay", "value" } : new string[0];
+        var neutral = new Dictionary<string, string> { { "prereqs", "[]" }, { "need", section == "techniques" ? "\"none\"" : null }, { "resource", "\"none\"" }, { "yield", "1" }, { "craft", "1" },
+            { "spoilage", "1" }, { "plague", "1" }, { "invention", "1" }, { "degrade", "1" }, { "defense", "0" }, { "exclusionGroup", "-1" }, { "affinity", "{}" }, { "modifier", "{}" } };
+        foreach (var k in keys)
+        {
+            var v = e.Get(k);
+            if (v == null) continue;
+            var t = v.ToString();
+            if (neutral.TryGetValue(k, out var n) && n == t) continue;
+            parts.Add(k + " " + (v.Kind == JsonKind.String ? v.Text : t));
+        }
+        return string.Join(", ", parts);
+    }
+
+    /// <summary>Paths where b differs from a; arrays of entries are matched by id (entries only in b are additions,
+    /// listed apart).</summary>
     static void Diff(string path, JsonValue a, JsonValue b, List<string> outp)
     {
         if (a == null || b == null)

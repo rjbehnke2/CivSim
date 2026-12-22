@@ -55,28 +55,45 @@ namespace CivSim.Core.Simulation
             return c;
         }
 
+        /// <summary>M16 performance: when set (on this thread), called after each part of Step with the part's name, so a
+        /// harness can time the systems (civsim bench --systems). Null otherwise; it changes nothing.</summary>
+        [ThreadStatic] public static Action<string> Probe;
+
         public static void Step(World w)
         {
+            var probe = Probe;
             CivSim.Core.Player.PlayerSystem.Step(w); // M13: influence, the storyteller, interventions in force set their hooks
             StepWorld(w);
+            probe?.Invoke("player+world");
             foreach (var s in w.Settlements)
             {
                 var rng = new Pcg32(SeedMix.Of(w.Seed, (ulong)s.Id, (ulong)(uint)w.Season, StreamTag));
                 StepSettlement(w, s, rng);
             }
+            probe?.Invoke("settlements");
             // Ideas see last year's trade, so they run before the links step resets it.
             if (World.SeasonOfYear(w.Season) == 0)
             {
                 TradeSystem.Consume(w); // M11: last year's commodities are used up; supplies and prices for the year
-                IdeaSystem.Step(w); ReligionSystem.Step(w); TechSystem.Step(w);
+                probe?.Invoke("trade.consume");
+                IdeaSystem.Step(w); probe?.Invoke("ideas");
+                ReligionSystem.Step(w); probe?.Invoke("religion");
+                TechSystem.Step(w); probe?.Invoke("tech");
                 NotableBudget.Step(w);
                 foreach (var hs in w.Settlements) hs.Houses.RemoveAll(x => w.Season - x.Season > 4 * w.Params.HouseMemoryYears); // houses forgotten even where nobody ends now (M12: notables move)
+                probe?.Invoke("budget+houses");
                 MindSystem.Step(w); // M12: notables' needs, ambitions, ties and decisions, which press on what follows
-                PolitySystem.Step(w); WarSystem.Step(w);
-                TradeSystem.Step(w); RouteSystem.Step(w); // M11: merchants, markets, accords; then roads, bandits, caravans
+                probe?.Invoke("mind");
+                PolitySystem.Step(w); probe?.Invoke("polities");
+                WarSystem.Step(w); probe?.Invoke("war");
+                TradeSystem.Step(w); probe?.Invoke("trade");
+                RouteSystem.Step(w); // M11: merchants, markets, accords; then roads, bandits, caravans
+                probe?.Invoke("routes");
             }
             WarSystem.Campaign(w); // every season of war (M10)
+            probe?.Invoke("war.campaign");
             Links.Step(w);
+            probe?.Invoke("links");
             w.Season++;
         }
 
@@ -264,7 +281,9 @@ namespace CivSim.Core.Simulation
 
             // Aging: 1/40 of each cohort moves up per season (uniform ages within a band), oldest first so nobody moves
             // twice. A group's members move into the same group's cohort in the next band (created when needed).
-            var slice = PopulationSlice.Empty(d.Axes.Length, d.Skills.Length, d.Traits.Length); // reused: filled by TakeInto
+            var slice = _agingSlice; // reused (M16: across settlements too, on this thread): TakeInto overwrites it whole
+            if (slice == null || slice.Axes.Length != d.Axes.Length || slice.Skills.Length != d.Skills.Length || slice.TraitCounts.Length != d.Traits.Length)
+                _agingSlice = slice = PopulationSlice.Empty(d.Axes.Length, d.Skills.Length, d.Traits.Length);
             for (int b = nB - 2; b >= 0; b--)
             {
                 var list = s.Bands[b];
@@ -593,13 +612,16 @@ namespace CivSim.Core.Simulation
         private static PopulationSlice Newborns(Settlement s, WorldDefs d, SimParams p, long n, Pcg32 rng)
         {
             int nA = d.Axes.Length, nS = d.Skills.Length, nT = d.Traits.Length;
-            // Every axis and skill is set below, so no empty stats are allocated first.
-            var slice = new PopulationSlice { Axes = new Stats.RunningStats[nA], Skills = new Stats.RunningStats[nS], TraitCounts = new long[nT] };
-            // Pool the parent generation (fertile bands) for personality and traits.
-            var pooled = new Stats.RunningStats[nA];
-            for (int i = 0; i < nA; i++) pooled[i] = new Stats.RunningStats();
-            var traits = new double[nT]; long parents = 0;
-            var ideas = new IdeaSet();
+            // M16 performance: the slice and the pools are scratch reused on this thread (the caller absorbs the slice at
+            // once); each is reset to what a fresh one would hold, so the arithmetic is unchanged.
+            var sc = _births;
+            if (sc == null || sc.Slice.Axes.Length != nA || sc.Slice.Skills.Length != nS || sc.Slice.TraitCounts.Length != nT)
+                _births = sc = new BirthScratch(nA, nS, nT);
+            var slice = sc.Slice;
+            var pooled = sc.Pooled;
+            for (int i = 0; i < nA; i++) { pooled[i].N = 0; pooled[i].Sum = 0; pooled[i].SumSq = 0; }
+            var traits = sc.Traits; Array.Clear(traits, 0, nT); long parents = 0;
+            var ideas = sc.Ideas; ideas.Clear();
             for (int b = 0; b < s.BandCount; b++)
             {
                 if (p.FertilityAnnual[b] <= 0) continue;
@@ -612,18 +634,39 @@ namespace CivSim.Core.Simulation
                 }
             }
             for (int i = 0; i < nA; i++)
-                slice.Axes[i] = Stats.RunningStats.FromMoments(n, pooled[i].Mean, pooled[i].StdDev);
+                slice.Axes[i].SetMoments(n, pooled[i].Mean, pooled[i].StdDev);
             for (int k = 0; k < nS; k++)
-                slice.Skills[k] = Stats.RunningStats.FromMoments(n, p.ChildSkillMean[k], Math.Sqrt(p.ChildSkillVar[k]));
+                slice.Skills[k].SetMoments(n, p.ChildSkillMean[k], Math.Sqrt(p.ChildSkillVar[k]));
             for (int t = 0; t < nT; t++)
             {
                 double freq = parents > 0 ? Math.Max(0, traits[t]) / parents : 0;
                 slice.TraitCounts[t] = StochasticRound(n * freq, rng);
             }
             // Children are raised in their parents' beliefs and customs.
-            if (parents > 0 && ideas.Count > 0) { slice.Ideas = ideas.Portion(Math.Min(n, parents), parents, rng); }
+            if (parents > 0 && ideas.Count > 0) ideas.PortionInto(Math.Min(n, parents), parents, rng, slice.Ideas);
+            else slice.Ideas.Clear();
+            slice.Grievance = 0;
             return slice;
         }
+
+        private sealed class BirthScratch
+        {
+            public readonly PopulationSlice Slice;
+            public readonly Stats.RunningStats[] Pooled;
+            public readonly double[] Traits;
+            public readonly IdeaSet Ideas = new IdeaSet();
+            public BirthScratch(int nA, int nS, int nT)
+            {
+                Slice = PopulationSlice.Empty(nA, nS, nT);
+                Slice.Ideas = new IdeaSet();
+                Pooled = new Stats.RunningStats[nA];
+                for (int i = 0; i < nA; i++) Pooled[i] = new Stats.RunningStats();
+                Traits = new double[nT];
+            }
+        }
+
+        [ThreadStatic] private static BirthScratch _births;
+        [ThreadStatic] private static PopulationSlice _agingSlice;
 
         /// <summary>Labor-weighted mean skill of the working population.</summary>
         private static double MeanSkill(Settlement s, int skill, double[] weight)

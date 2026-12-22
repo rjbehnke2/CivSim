@@ -18,6 +18,12 @@ namespace CivSim.Core.Stats
             return new RunningStats { N = n, Sum = n * mean, SumSq = n * (std * std + mean * mean) };
         }
 
+        /// <summary>FromMoments(n, mean, std) written into this object (M16 performance: reused slices).</summary>
+        public void SetMoments(long n, double mean, double std)
+        {
+            N = n; Sum = n * mean; SumSq = n * (std * std + mean * mean);
+        }
+
         public double Mean { get { return N > 0 ? Sum / N : 0.0; } }
 
         public double Variance

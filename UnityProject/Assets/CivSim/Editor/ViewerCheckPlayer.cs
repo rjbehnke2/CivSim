@@ -464,10 +464,17 @@ namespace CivSim.Editor
             var l = app.World;
             Check(saved && loaded && l != w && l.StateHash() == h && l.Season == season && l.Player.Log.Count == choices && l.Player.Interventions.Count == w.Player.Interventions.Count,
                 "saves: saving and loading through the viewer gives the same world (hash " + l.StateHash().ToString("x16") + ")");
-            Check(app.History.Count > 0 && PlayerSampleMismatch(l, app.History) == null, "saves: loading refills the history charts by replaying (" + app.History.Count + " samples)");
+            Check(g.Snapshots.Count > 0 && g.Snapshots[g.Snapshots.Count - 1].Season == season && app.LastLoad != null && app.LastLoad.StartsWith("snapshot at year " + l.Year + ", then replayed 0 seasons"),
+                "saves: the save carries a snapshot of now (" + g.Snapshots.Count + " in all, kept every " + ViewerApp.SnapshotYears + " years), and loading restores it: " + app.LastLoad);
+            Check(app.LoadFrom(path, full: true) && app.World.StateHash() == h && app.LastLoad.StartsWith("replayed " + season + " seasons") && app.History.Count > 0 && PlayerSampleMismatch(app.World, app.History) == null,
+                "saves: a full load replays every season and refills the history charts (" + app.History.Count + " samples): " + app.LastLoad);
+            l = app.World;
             int year = Math.Max(0, l.Year - 10);
             var expect = Replay.To(g, 4 * year);
+            var kept = app.Keeper.Taken.Where(t => t.Season <= 4 * year).Select(t => t.Season).DefaultIfEmpty(-1).Max();
             bool rewound = app.RewindTo(year);
+            Check(rewound && (kept < 0 ? app.LastLoad.StartsWith("replayed") : app.LastLoad.StartsWith("snapshot at year " + World.YearOf(kept) + ", then replayed " + (4 * year - kept) + " seasons")),
+                "saves: rewinding starts from the nearest snapshot kept before it: " + app.LastLoad);
             Check(rewound && app.World.StateHash() == expect.StateHash() && app.World.Season == 4 * year && app.World.Player.Log.Count == expect.Player.Log.Count,
                 "saves: rewinding to year " + year + " through the viewer gives the world Replay.To gives (" + app.World.Player.Log.Count + " of " + choices + " choices kept)");
             Check(!app.RewindTo(app.World.Year + 1), "saves: there is no rewinding into the future");

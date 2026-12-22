@@ -2,6 +2,7 @@ using System;
 using CivSim.Core.Cohorts;
 using CivSim.Core.Definitions;
 using CivSim.Core.Promotion;
+using CivSim.Core.Save;
 using CivSim.Core.Simulation;
 using UnityEditor;
 using UnityEngine;
@@ -64,6 +65,28 @@ namespace CivSim.Editor
             ulong gh = gw.StateHash();
             Debug.Log("[CivSim] groups reference world: " + gw.Groups.Count + " groups, state hash " + gh.ToString("x16"));
             if (gh != 0x4af9b4f10406cb10UL) { Debug.LogError("[CivSim] groups hash differs from the .NET reference"); ok = false; }
+
+            // M16 snapshots under Mono: a world restored from its snapshot steps to the same hash, and snapshots again to the
+            // same bytes (the codec reads the runtime's Dictionary/HashSet layout, so this is the Mono side of it).
+            var sp = new SimParams { Settlements = 12, PopulationPerSettlement = 10_000 };
+            var sw = World.Create(Create(), sp, 2031);
+            Simulator.Run(sw, 160);
+            var snap = Snapshot.Take(sw);
+            var rw = snap.Restore(sw.Defs);
+            Simulator.Run(sw, 200); Simulator.Run(rw, 200);
+            bool sameBytes = System.Linq.Enumerable.SequenceEqual(Snapshot.Take(sw).Data, Snapshot.Take(rw).Data);
+            Debug.Log("[CivSim] snapshot round trip under Mono: " + snap.Data.Length + " bytes; after 50 more years " + sw.StateHash().ToString("x16") + " / " + rw.StateHash().ToString("x16") + (sameBytes ? ", same bytes" : ", bytes differ"));
+            if (sw.StateHash() != rw.StateHash() || !sameBytes) { Debug.LogError("[CivSim] a restored snapshot diverges under Mono"); ok = false; }
+
+            // A save written by .NET (CIVSIM_DOTNET_SAVE, from `civsim run --save`) restores its snapshot here.
+            string dotnetSave = Environment.GetEnvironmentVariable("CIVSIM_DOTNET_SAVE");
+            if (!string.IsNullOrEmpty(dotnetSave))
+            {
+                var g = SaveGame.Parse(System.IO.File.ReadAllText(dotnetSave));
+                var lw = Replay.Start(g, g.Season, true, out string refused, out Snapshot used);
+                Debug.Log("[CivSim] .NET save under Mono: " + (used != null ? "restored its snapshot" : "replayed (" + refused + ")") + ", hash " + lw.StateHash().ToString("x16") + " vs saved " + g.Hash.ToString("x16"));
+                if (used == null || lw.StateHash() != g.Hash) { Debug.LogError("[CivSim] a .NET snapshot does not restore under Mono"); ok = false; }
+            }
 
             // Round trip: promote then demote restores the cohort's sufficient statistics.
             var d = Create();

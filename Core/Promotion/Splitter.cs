@@ -72,50 +72,71 @@ namespace CivSim.Core.Promotion
                 for (int t = 0; t < nT; t++) rng.NextDouble();
                 return c.TakeAll();
             }
-            // Every axis and skill is set below, so no empty stats are allocated first.
             var slice = new PopulationSlice { Axes = new RunningStats[nA], Skills = new RunningStats[nS], TraitCounts = new long[nT] };
+            for (int j = 0; j < nA; j++) slice.Axes[j] = new RunningStats();
+            for (int j = 0; j < nS; j++) slice.Skills[j] = new RunningStats();
+            slice.Ideas = new IdeaSet();
+            FillShifted(c, k, axisShiftZ, skillShiftZ, rng, slice);
+            c.Carve(slice);
+            return slice;
+        }
+
+        /// <summary>TakeShifted's slice for 0 &lt; k &lt; n, written into <paramref name="slice"/> (of the cohort's shape,
+        /// overwritten): the same arithmetic and draws (M16 performance: MoveShifted reuses one slice).</summary>
+        private static void FillShifted(Cohort c, long k, double[] axisShiftZ, double[] skillShiftZ, Pcg32 rng, PopulationSlice slice)
+        {
+            int nA = c.Axes.Length, nS = c.Skills.Length, nT = c.TraitCounts.Length;
+            long n = c.Count;
             slice.Grievance = c.Grievance;
             for (int j = 0; j < nA + nS; j++)
             {
                 var parent = j < nA ? c.Axes[j] : c.Skills[j - nA];
                 double z = j < nA ? (axisShiftZ != null ? axisShiftZ[j] : 0) : (skillShiftZ != null ? skillShiftZ[j - nA] : 0);
                 double pm = parent.Mean, pv = parent.Variance;
-                RunningStats st;
+                RunningStats st = j < nA ? slice.Axes[j] : slice.Skills[j - nA];
                 for (int tries = 0; ; tries++)
                 {
-                    st = RunningStats.FromMoments(k, pm + z * Math.Sqrt(pv), Math.Sqrt(pv));
+                    st.SetMoments(k, pm + z * Math.Sqrt(pv), Math.Sqrt(pv));
                     if (z == 0) break;
                     double rn = n - k, rs = parent.Sum - st.Sum, rss = parent.SumSq - st.SumSq;
                     double rv = rss / rn - (rs / rn) * (rs / rn);
                     if (rv >= MinRestVariance * pv) break;
                     z = tries >= 6 ? 0 : z * 0.5;
                 }
-                if (j < nA) slice.Axes[j] = st; else slice.Skills[j - nA] = st;
             }
             double f = (double)k / n;
-            slice.Ideas = c.Ideas.Portion(k, n, rng);
+            c.Ideas.PortionInto(k, n, rng, slice.Ideas);
             for (int t = 0; t < nT; t++)
             {
                 double x = Math.Max(0, c.TraitCounts[t]) * f, fl = Math.Floor(x);
                 long m = (long)fl + (rng.NextDouble() < x - fl ? 1 : 0);
                 slice.TraitCounts[t] = Math.Max(0, Math.Min(m, c.TraitCounts[t]));
             }
-            c.Carve(slice);
-            return slice;
         }
 
-        /// <summary>to.Absorb(TakeShifted(from, k, ...)) with the same draws and arithmetic, without allocating when
-        /// everyone moves (k >= count).</summary>
+        [ThreadStatic] private static PopulationSlice _moveScratch;
+
+        /// <summary>to.Absorb(TakeShifted(from, k, ...)) with the same draws and arithmetic, without allocating.</summary>
         public static void MoveShifted(Cohort from, Cohort to, long k, double[] axisShiftZ, double[] skillShiftZ, Pcg32 rng)
         {
             long n = from.Count;
-            if (k > 0 && n > 0 && k >= n)
+            if (k <= 0 || n <= 0) return; // TakeShifted returns an empty slice, which Absorb ignores
+            if (k >= n)
             {
                 for (int t = 0; t < from.TraitCounts.Length; t++) rng.NextDouble();
                 to.AbsorbAll(from);
                 return;
             }
-            to.Absorb(TakeShifted(from, k, axisShiftZ, skillShiftZ, rng));
+            int nA = from.Axes.Length, nS = from.Skills.Length, nT = from.TraitCounts.Length;
+            var slice = _moveScratch;
+            if (slice == null || slice.Axes.Length != nA || slice.Skills.Length != nS || slice.TraitCounts.Length != nT)
+            {
+                _moveScratch = slice = PopulationSlice.Empty(nA, nS, nT);
+                slice.Ideas = new IdeaSet();
+            }
+            FillShifted(from, k, axisShiftZ, skillShiftZ, rng, slice);
+            from.Carve(slice);
+            to.Absorb(slice);
         }
 
         /// <summary>Statistical split: 2-means on drafted members' base axes (in baseline-std units), started from the two halves of

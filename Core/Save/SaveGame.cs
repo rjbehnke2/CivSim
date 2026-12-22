@@ -14,10 +14,16 @@ namespace CivSim.Core.Save
     /// choice, with the season it was made in). Loading builds the world anew and replays the log; the state hash at
     /// the end must match the one saved (Hash), or the save is refused as from another build. Rewinding is loading
     /// up to an earlier season (the log cut there); branching is rewinding and then choosing differently.
+    ///
+    /// Version 2 (M16, DESIGN 6.27) adds snapshots of the whole world (Snapshot): one at the save's season, and others
+    /// earlier for rewinding (every K years, if asked). Loading restores the latest snapshot at or before the season
+    /// wanted and replays only the log after it. The log stays complete, so a save whose snapshots can't be read (from
+    /// another build, say) still loads by replaying from the start, and version-1 saves (no snapshots) load as before.
     /// </summary>
     public sealed class SaveGame
     {
-        public const int FormatVersion = 1;
+        /// <summary>2 (M16): snapshots. Version-1 saves (replay only) still load.</summary>
+        public const int FormatVersion = 2;
 
         public int Version = FormatVersion;
         public ulong Seed;
@@ -32,10 +38,14 @@ namespace CivSim.Core.Save
         public readonly List<PlayerAction> Log = new List<PlayerAction>();
         /// <summary>Free text: a name, a note.</summary>
         public string Name;
+        /// <summary>Snapshots of the world (M16), in season order, none after Season; the last is usually at Season.</summary>
+        public readonly List<Snapshot> Snapshots = new List<Snapshot>();
 
         /// <summary>A save of the world as it stands. Data: the data pack it was made with; by default the one installed
-        /// (DataPack.Current, null for the built-in definitions).</summary>
-        public static SaveGame Of(World w, JsonValue data = null, string name = null)
+        /// (DataPack.Current, null for the built-in definitions). Snapshot: whether to snapshot the world now (M16; it
+        /// makes loading fast, and costs a few hundred KB for a large old world). Earlier: snapshots taken before
+        /// (a SnapshotKeeper's, or a loaded save's), kept where they agree with this world's log.</summary>
+        public static SaveGame Of(World w, JsonValue data = null, string name = null, bool snapshot = true, IEnumerable<Snapshot> earlier = null)
         {
             var g = new SaveGame
             {
@@ -43,7 +53,44 @@ namespace CivSim.Core.Save
                 Season = w.Season, Hash = w.StateHash(), Name = name,
             };
             foreach (var a in w.Player.Log) g.Log.Add(Copy(a));
+            if (earlier != null)
+                foreach (var s in earlier)
+                    if (s.Season < w.Season || (!snapshot && s.Season == w.Season && s.Hash == g.Hash)) g.AddSnapshot(s.Copy());
+            if (snapshot)
+            {
+                try { g.AddSnapshot(Snapshot.Take(w)); }
+                catch (SnapshotException) { } // a runtime whose collections the codec can't read: the save still replays
+            }
             return g;
+        }
+
+        /// <summary>Adds a snapshot in season order (replacing one at the same season), if it fits the log: it must be
+        /// at or before Season, and the choices it has made must be the log's first ones, all at or before its season,
+        /// with the rest after it or at it. Returns whether it was kept.</summary>
+        public bool AddSnapshot(Snapshot s)
+        {
+            if (!Fits(s)) return false;
+            int i = Snapshots.FindIndex(x => x.Season >= s.Season);
+            if (i < 0) Snapshots.Add(s);
+            else if (Snapshots[i].Season == s.Season) Snapshots[i] = s;
+            else Snapshots.Insert(i, s);
+            return true;
+        }
+
+        /// <summary>Whether a snapshot fits this save's log and season (AddSnapshot).</summary>
+        public bool Fits(Snapshot s)
+        {
+            if (s == null || s.Season > Season || s.LogCount < 0 || s.LogCount > Log.Count) return false;
+            if (s.LogCount > 0 && Log[s.LogCount - 1].Season > s.Season) return false;
+            if (s.LogCount < Log.Count && Log[s.LogCount].Season < s.Season) return false;
+            return true;
+        }
+
+        /// <summary>The latest snapshot at or before `season`, or null.</summary>
+        public Snapshot Nearest(int season)
+        {
+            for (int i = Snapshots.Count - 1; i >= 0; i--) if (Snapshots[i].Season <= season) return Snapshots[i];
+            return null;
         }
 
         // ---------- JSON ----------
@@ -52,7 +99,7 @@ namespace CivSim.Core.Save
         {
             var o = JsonValue.Object();
             o.Set("format", JsonValue.Of("civsim-save"));
-            o.Set("version", JsonValue.Of((long)Version));
+            o.Set("version", JsonValue.Of((long)(Snapshots.Count > 0 ? Math.Max(Version, 2) : Version))); // snapshots need version 2
             if (Name != null) o.Set("name", JsonValue.Of(Name));
             o.Set("seed", JsonValue.Of(Seed));
             o.Set("season", JsonValue.Of((long)Season));
@@ -62,6 +109,12 @@ namespace CivSim.Core.Save
             var log = JsonValue.Array();
             foreach (var a in Log) log.Add(ActionJson(a));
             o.Set("log", log);
+            if (Snapshots.Count > 0)
+            {
+                var snaps = JsonValue.Array();
+                foreach (var s in Snapshots) snaps.Add(s.ToJson());
+                o.Set("snapshots", snaps);
+            }
             return o;
         }
 
@@ -83,6 +136,8 @@ namespace CivSim.Core.Save
             g.Data = data != null && data.Kind != JsonKind.Null ? data : null;
             var log = o.Get("log");
             if (log != null) foreach (var a in log.Items) g.Log.Add(ActionFrom(a));
+            var snaps = o.Get("snapshots");
+            if (snaps != null && snaps.Kind == JsonKind.Array) foreach (var s in snaps.Items) g.AddSnapshot(Snapshot.FromJson(s));
             return g;
         }
 
@@ -119,8 +174,12 @@ namespace CivSim.Core.Save
             if (season > Season) season = Season;
             var g = new SaveGame { Version = Version, Seed = Seed, Params = Params, Data = Data, Season = season, Hash = season == Season ? Hash : 0, Name = Name };
             foreach (var a in Log) if (a.Season <= season) g.Log.Add(Copy(a));
+            foreach (var s in Snapshots) if (s.Season <= season) g.AddSnapshot(s.Copy()); // M16: those up to the cut
             return g;
         }
+
+        /// <summary>A logged choice as compact JSON text (for comparing logs).</summary>
+        public static string ActionText(PlayerAction a) { return ActionJson(a).Write(false); }
 
         public static PlayerAction Copy(PlayerAction a)
         {
@@ -128,7 +187,7 @@ namespace CivSim.Core.Save
         }
     }
 
-    /// <summary>Loading, rewinding and branching (M14).</summary>
+    /// <summary>Loading, rewinding and branching (M14); from the nearest snapshot (M16).</summary>
     public static class Replay
     {
         /// <summary>The parameters a save was made with.</summary>
@@ -141,26 +200,77 @@ namespace CivSim.Core.Save
             return World.Create(defs, Params(g), g.Seed);
         }
 
-        /// <summary>Loads a save: builds the world and replays its log up to its season. With check, a state hash that
-        /// differs from the saved one throws (the save came from another build or another data pack).</summary>
-        public static World Load(SaveGame g, bool check = true)
+        /// <summary>
+        /// The world to replay `season` from (M16): the latest of the save's snapshots at or before it that restores
+        /// (its data pack installed first), or, if none does, a new world (Begin). A snapshot is passed over when it is
+        /// from another build or data pack, damaged, doesn't restore to its hash, or holds other choices or parameters
+        /// than the save; Refused says why (null if none was). Snapshots: false always begins anew (a full replay).
+        /// </summary>
+        public static World Start(SaveGame g, int season, bool snapshots = true) { return Start(g, season, snapshots, out _, out _); }
+
+        public static World Start(SaveGame g, int season, bool snapshots, out string refused) { return Start(g, season, snapshots, out refused, out _); }
+
+        /// <summary>As Start; Used: the snapshot restored, or null for a new world.</summary>
+        public static World Start(SaveGame g, int season, bool snapshots, out string refused, out Snapshot used)
         {
-            var w = To(g, g.Season);
+            refused = null; used = null;
+            if (snapshots)
+            {
+                WorldDefs defs = null;
+                string paramsText = null;
+                for (int i = g.Snapshots.Count - 1; i >= 0; i--)
+                {
+                    var s = g.Snapshots[i];
+                    if (s.Season > season || !g.Fits(s)) continue;
+                    try
+                    {
+                        if (defs == null) defs = DataPack.Apply(g.Data);
+                        var w = s.Restore(defs);
+                        if (paramsText == null) paramsText = (g.Params ?? JsonValue.Object()).Write(false);
+                        if (ObjectJson.Write(w.Params, new SimParams()).Write(false) != paramsText) throw new SnapshotException("a snapshot with other parameters than its save");
+                        if (w.Seed != g.Seed) throw new SnapshotException("a snapshot of another seed");
+                        if (w.Player.Log.Count != s.LogCount) throw new SnapshotException("a snapshot whose log doesn't match its header");
+                        for (int k = 0; k < s.LogCount; k++)
+                            if (ActionText(w.Player.Log[k]) != ActionText(g.Log[k])) throw new SnapshotException("a snapshot made on another branch (choice " + (k + 1) + " differs)");
+                        used = s;
+                        return w;
+                    }
+                    catch (SnapshotException e) { if (refused == null) refused = "snapshot at season " + s.Season + ": " + e.Message; }
+                }
+            }
+            return Begin(g);
+        }
+
+        private static string ActionText(PlayerAction a) { return SaveGame.ActionText(a); }
+
+        /// <summary>Loads a save: from its latest snapshot (M16), or from the start, replaying its log up to its season.
+        /// With check, a state hash that differs from the saved one throws (the save came from another build or another
+        /// data pack). Snapshots: false replays every season from the start (as version-1 saves always do), which also
+        /// checks that this build's rules make the same world.</summary>
+        public static World Load(SaveGame g, bool check = true, bool snapshots = true)
+        {
+            var w = To(g, g.Season, snapshots);
             if (check && g.Hash != 0 && w.Season == g.Season && w.StateHash() != g.Hash)
                 throw new InvalidOperationException("the save does not replay to the same world (another build or data pack?)");
             return w;
         }
 
-        /// <summary>The world as it was at `season` (at most the save's season): built anew, the log replayed up to it.
-        /// Each action is applied at its season, before that season's step, as it was made.</summary>
-        public static World To(SaveGame g, int season) { return To(g, season, Begin(g), Simulator.Step); }
+        /// <summary>The world as it was at `season` (at most the save's season): restored from the nearest snapshot at
+        /// or before it (M16) or built anew, the rest of the log replayed up to it. Each action is applied at its
+        /// season, before that season's step, as it was made.</summary>
+        public static World To(SaveGame g, int season, bool snapshots = true)
+        {
+            if (season > g.Season) season = g.Season;
+            return To(g, season, Start(g, season, snapshots), Simulator.Step);
+        }
 
-        /// <summary>Replays a save into a world already begun (Begin) up to `season`, stepping with `step` (the
-        /// viewer's clock, so its history records along the way). Returns the world.</summary>
+        /// <summary>Replays a save into a world already begun (Begin) or restored (Start) up to `season`, stepping with
+        /// `step` (the viewer's clock, so its history records along the way). The log goes on from the choices the
+        /// world has already made (PlayerState.Log). Returns the world.</summary>
         public static World To(SaveGame g, int season, World w, Action<World> step)
         {
             if (season > g.Season) season = g.Season;
-            int next = 0;
+            int next = w.Player.Log.Count; // M16: a restored world has made its first choices already (0 for a new one)
             while (true)
             {
                 while (next < g.Log.Count && g.Log[next].Season == w.Season) Do(w, g.Log[next++]);
@@ -170,13 +280,29 @@ namespace CivSim.Core.Save
             return w;
         }
 
-        /// <summary>A save cut at `season` (an earlier point): the log up to it, ready to branch from.</summary>
+        /// <summary>A save cut at `season` (an earlier point): the log up to it, ready to branch from, with the
+        /// snapshots up to it and a new one there (M16).</summary>
         public static SaveGame Rewind(SaveGame g, int season)
         {
             if (season > g.Season) season = g.Season;
             var w = To(g, season);
-            var cut = SaveGame.Of(w, g.Data, g.Name);
+            var cut = SaveGame.Of(w, g.Data, g.Name, true, g.Snapshots);
             return cut;
+        }
+
+        /// <summary>Adds snapshots every `everyYears` years (at springs) to a save, replaying it from the start;
+        /// those it has are kept. For rewinding a save made without them.</summary>
+        public static void AddSnapshots(SaveGame g, int everyYears)
+        {
+            if (everyYears <= 0) return;
+            var keep = new SnapshotKeeper(everyYears);
+            var have = new HashSet<int>();
+            foreach (var s in g.Snapshots) have.Add(s.Season);
+            var w = Start(g, int.MinValue);
+            if (w.Season > g.Season) return;
+            To(g, g.Season, w, x => { if (!have.Contains(x.Season)) keep.Step(x); Simulator.Step(x); });
+            if (!have.Contains(w.Season)) keep.Step(w);
+            foreach (var s in keep.Taken) g.AddSnapshot(s);
         }
 
         /// <summary>Carries out one logged action now (as the player made it).</summary>

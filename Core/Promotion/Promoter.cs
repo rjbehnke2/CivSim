@@ -20,7 +20,7 @@ namespace CivSim.Core.Promotion
 
         /// <summary>Memo of the formative trait-normalizer terms (pure functions of their inputs; see Formative.Compute).
         /// Per promoter, so per world and single-threaded.</summary>
-        private readonly NormTermCache _normTerms = new NormTermCache();
+        [NonSerialized] private NormTermCache _normTerms; // M16 snapshot: a pure memo, left out of snapshots and rebuilt on first use
 
         public Promoter(WorldDefs defs, ulong worldSeed) { _defs = defs; _worldSeed = worldSeed; }
 
@@ -103,7 +103,7 @@ namespace CivSim.Core.Promotion
             ch.AgeYears = AgeBands.Min(cohort.Key.AgeBand) + rng.NextInt(span);
             ch.BirthSeason = req.Season - ch.AgeYears * 4 - rng.NextInt(4);
 
-            var f = Formative.Build(d, cohort, ch, req.Season, rng, _normTerms);
+            var f = Formative.Build(d, cohort, ch, req.Season, rng, _normTerms ?? (_normTerms = new NormTermCache())); // M16 snapshot: built lazily
 
             var x = new double[nA];
             if (f == null)
@@ -215,9 +215,9 @@ namespace CivSim.Core.Promotion
             double score = 0.0;
             if (profile.AxisWeights != null)
             {
-                var eff = ch.EffectiveAxes(_defs);
-                for (int i = 0; i < eff.Length; i++)
-                    if (profile.AxisWeights[i] != 0.0) score += profile.AxisWeights[i] * cohort.AxisZ(i, eff[i]);
+                // M16 performance: only the weighted axes, each computed as EffectiveAxes would.
+                for (int i = 0; i < ch.BaseAxes.Length; i++)
+                    if (profile.AxisWeights[i] != 0.0) score += profile.AxisWeights[i] * cohort.AxisZ(i, ch.EffectiveAxis(_defs, i));
             }
             if (profile.SkillWeights != null)
             {

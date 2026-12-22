@@ -25,15 +25,23 @@ namespace CivSim.Core.Simulation
         public TechNeed Need;
         public TechResource Resource;
         public double Yield = 1, Craft = 1, Spoilage = 1, Plague = 1, Invention = 1, Degrade = 1, Defense = 0;
+        /// <summary>A technique no settlement can invent or be taught (a data pack's way to take one out of a world;
+        /// entries are never removed, since the code and the saves refer to them by index). Default false.</summary>
+        public bool Disabled; // M16 data: packs may disable a technique
     }
 
-    /// <summary>The authored technology list.</summary>
+    /// <summary>The authored technology list: the 14 built-in techniques (the constants, which the rules refer to), then
+    /// any a data pack adds (M16, DataPack.Apply replaces the whole array). Arrays sized by Count are made when a world
+    /// or settlement is, so a pack that adds techniques is installed before the worlds that use it are made.</summary>
     public static class Techs
     {
+        /// <summary>How many techniques the code defines (the constants below); added ones follow them.</summary>
+        public const int BuiltinCount = 14; // M16 data: added techniques come after the built-in ones
+
         public const int Irrigation = 0, Plough = 1, CropRotation = 2, Granaries = 3, Pottery = 4, Bronze = 5, Iron = 6,
             Palisades = 7, BronzeArms = 8, Medicine = 9, Sanitation = 10, Writing = 11, Calendar = 12, Mathematics = 13;
 
-        public static readonly TechDef[] All =
+        public static TechDef[] All = // M16 data: no longer readonly, so a pack can install a longer table
         {
             new TechDef { Id = Irrigation, Name = "irrigation", Domain = TechDomain.Farming, Tier = 1, Need = TechNeed.Famine, Resource = TechResource.Fertility, Yield = 1.12, Degrade = 1.5 },
             new TechDef { Id = Plough, Name = "the plough", Domain = TechDomain.Farming, Tier = 1, Need = TechNeed.Famine, Resource = TechResource.Fertility, Yield = 1.15, Degrade = 1.3 },
@@ -91,7 +99,7 @@ namespace CivSim.Core.Simulation
                 for (int t = 0; t < nT; t++)
                 {
                     var d = Techs.All[t];
-                    if (s.Techs[t] || !PrereqsKnown(s, d)) continue;
+                    if (s.Techs[t] || d.Disabled || !PrereqsKnown(s, d)) continue; // M16 data: a disabled technique is never invented
                     double rate = Rate(w, s, d, general);
                     if (u[t] >= rate) continue;
                     Learn(w, s, t, s.Id);
@@ -174,7 +182,7 @@ namespace CivSim.Core.Simulation
         {
             Ensure(s);
             var d = Techs.All[tech];
-            if (s.Techs[tech] || !PrereqsKnown(s, d)) return 0;
+            if (s.Techs[tech] || d.Disabled || !PrereqsKnown(s, d)) return 0; // M16 data
             return Rate(w, s, d, General(w, s));
         }
 
@@ -187,7 +195,7 @@ namespace CivSim.Core.Simulation
         private static void SpreadOne(World w, bool[] from, Settlement to, int fromId, double chance, double u)
         {
             var teach = new List<int>();
-            for (int t = 0; t < Techs.Count; t++) if (from[t] && !to.Techs[t] && PrereqsKnown(to, Techs.All[t])) teach.Add(t);
+            for (int t = 0; t < Techs.Count; t++) if (from[t] && !to.Techs[t] && !Techs.All[t].Disabled && PrereqsKnown(to, Techs.All[t])) teach.Add(t); // M16 data: nor taught
             if (teach.Count == 0) return;
             double any = Math.Min(1, chance * teach.Count);
             if (u >= any) return;

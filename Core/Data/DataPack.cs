@@ -34,12 +34,30 @@ namespace CivSim.Core.Data
     /// Shape (top level, in this order): format "civsim-data", version, comment, then the sections axes, skills, traits,
     /// correlation, events, people, techniques, commodities, actions, levers, scenarios, and optionally params (SimParams
     /// overrides, read with ObjectJson). Every section but correlation and people is an array of entries keyed by "id";
-    /// ids are the code's names in snake_case ("crop_rotation", "plot_coup", "harsh_winter") and are fixed, as are the
-    /// counts, in this version: a pack may change names, numbers and texts, not add or remove entries. A per-dimension
+    /// the built-in ids are the code's names in snake_case ("crop_rotation", "plot_coup", "harsh_winter"). A per-dimension
     /// vector (a trait's affinity, an event's trait factors, an action's weights...) is an object keyed by the
     /// dimension's ids listing only the entries that differ from the default (0; 1 for trait factors). The correlation
     /// is the full matrix, its rows and columns in the axes' order. A "comment" field is allowed in any object and
     /// ignored.
+    ///
+    /// Adding entries (M16, DESIGN 6.27): techniques, traits and commodities may be added. An entry whose id is not a
+    /// built-in one is new; it follows the built-in entries in the pack's order, its id must be snake_case and unique,
+    /// and it needs only some fields (a technique: name, domain, tier; a trait: name, frequency; a commodity: name, kind,
+    /// depositChance, need, decay, value), the rest taking their neutral values (no prerequisites, need or resource,
+    /// multipliers 1, defense 0; no exclusion group, zero affinity and modifier, event factors 1, action bonuses 0). New
+    /// entries use the existing fields only, so they add no rules: a technique works through its multipliers, defense,
+    /// need, resource and prerequisites (each an earlier entry, built-in or added); a trait through its frequency,
+    /// exclusion group, affinity and modifier (and any event factor or action bonus a pack gives it); a commodity is a
+    /// "staple" (always wanted, like salt, with shortages) or a "luxury" (wanted with wealth, like fine goods). Tin,
+    /// copper and iron keep their rules, and so do salt's preserving food and fine goods' splendour at court. At most
+    /// MaxTechniques techniques, MaxTraits traits and MaxCommodities commodities in all. Axes, skills, formative events,
+    /// actions, levers and scenarios carry rules in code and are fixed: an unknown id there is an error that says so.
+    ///
+    /// Nothing can be removed: the code, the chronicle and saves refer to entries by index, so a full pack still lists
+    /// every built-in entry. A technique can be disabled instead ("disabled": true: never invented nor taught, and so
+    /// neither is anything that needs it; written only when true). A trait or a commodity has no switch: a starting
+    /// frequency of 0 makes a trait rare (characters still draw it at the trait floor) and a deposit chance of 0 leaves
+    /// a commodity off the map (the reveal-a-vein lever can still put one there).
     ///
     /// Full and partial packs: a full pack has every section, entry and field (an omitted vector entry is its default).
     /// A partial pack (Apply(pack, partial: true), or "base": "builtin" in the pack) names only what it changes: any
@@ -49,7 +67,9 @@ namespace CivSim.Core.Data
     ///
     /// A pack is process-wide. Apply installs the tables (Techs.All, Commodities.All, Actions.All, PlayerSystem.Defs,
     /// Scenarios.All) by replacing their rows in place, so every world in the process (made before or after) uses them
-    /// until the next Apply or Reset; the WorldDefs it returns are for World.Create. The starting trait frequencies and the
+    /// until the next Apply or Reset; the WorldDefs it returns are for World.Create. The technique and commodity tables
+    /// are replaced whole (they may grow), and arrays are sized from them when a world or settlement is made, so a pack
+    /// that adds entries is installed before the worlds that use it are made and stays installed while they run. The starting trait frequencies and the
     /// "params" overrides are SimParams, not definitions: Params(pack, p) puts them into a world's parameters. A world
     /// made from a pack is World.Create(DataPack.Apply(pack), DataPack.Params(pack, p), seed); a save of it keeps the pack
     /// (SaveGame.Of(w, pack)) and its parameters, and replays to the same hash. With the built-in pack (Write of the
@@ -64,8 +84,16 @@ namespace CivSim.Core.Data
 
         public static readonly string[] Sections = { "axes", "skills", "traits", "correlation", "events", "people", "techniques", "commodities", "actions", "levers", "scenarios" };
 
-        private const string BuiltinComment = "The CivSim definitions as data (DataPack.Write). Ids and counts are fixed in this version; names, numbers and texts may change. "
-            + "Vectors list only the entries that differ from the default (0, or 1 for trait factors). Correlation rows and columns follow the axes' order.";
+        private const string BuiltinComment = "The CivSim definitions as data (DataPack.Write). Names, numbers and texts may change; techniques, traits and commodities may be added "
+            + "(an entry with a new id), and a technique disabled; nothing can be removed. Vectors list only the entries that differ from the default (0, or 1 for trait factors). "
+            + "Correlation rows and columns follow the axes' order."; // M16 data
+
+        /// <summary>The most techniques a pack can hold, built-in ones included (M16).</summary>
+        public const int MaxTechniques = 256;
+        /// <summary>The most traits a pack can hold (M16): every cohort keeps a count per trait.</summary>
+        public const int MaxTraits = 64;
+        /// <summary>The most commodities a pack can hold (M16): a polity's monopolies are bits of a 32-bit integer.</summary>
+        public const int MaxCommodities = 31;
 
         // The table rows as the code made them. Installing replaces rows and never changes these objects, so Reset puts
         // them back and a partial pack starts from copies of them.
@@ -75,7 +103,9 @@ namespace CivSim.Core.Data
         private static readonly LeverDef[] BuiltLevers;
         private static readonly ScenarioDef[] BuiltScenarios;
 
-        private static readonly string[] TechIds, CommodityIds, ActionIds, LeverIds, ScenarioIds, AmbitionIds, NeedIds;
+        private static readonly string[] BuiltTechIds, BuiltCommodityIds, ActionIds, LeverIds, ScenarioIds, AmbitionIds, NeedIds;
+        // M16 data: the ids of the technique and commodity rows installed now (added entries have no constant to name them).
+        private static string[] _techIds, _commodityIds;
 
         static DataPack()
         {
@@ -84,8 +114,9 @@ namespace CivSim.Core.Data
             BuiltActions = (ActionDef[])Actions.All.Clone();
             BuiltLevers = (LeverDef[])PlayerSystem.Defs.Clone();
             BuiltScenarios = (ScenarioDef[])Scenarios.All.Clone();
-            TechIds = ConstIds(typeof(Techs), Techs.All.Length);
-            CommodityIds = EnumIds(typeof(Commodity), Commodities.All.Length);
+            BuiltTechIds = ConstIds(typeof(Techs), Techs.All.Length);
+            BuiltCommodityIds = EnumIds(typeof(Commodity), Commodities.All.Length);
+            _techIds = BuiltTechIds; _commodityIds = BuiltCommodityIds;
             ActionIds = EnumIds(typeof(ActionKind), Actions.All.Length);
             LeverIds = EnumIds(typeof(LeverKind), PlayerSystem.Defs.Length);
             AmbitionIds = EnumIds(typeof(AmbitionKind), 7);
@@ -109,6 +140,7 @@ namespace CivSim.Core.Data
                 Axes = defs.Axes, Skills = defs.Skills, Traits = defs.Traits, Correlation = defs.Correlation, Events = defs.Events,
                 People = People.Of(defs),
                 Techs = Techs.All, Commodities = Commodities.All, Actions = Actions.All, Levers = PlayerSystem.Defs, Scenarios = Scenarios.All,
+                TechIds = _techIds, CommodityIds = _commodityIds,
             };
             var freq = (p ?? new SimParams()).InitialTraitFreq;
             c.Freq = new double[defs.Traits.Length];
@@ -129,7 +161,7 @@ namespace CivSim.Core.Data
         {
             if (pack == null) { Reset(); return DefaultDefs.Create(); }
             var c = Build(pack, partial);
-            Install(c.Techs, c.Commodities, c.Actions, c.Levers, c.Scenarios);
+            Install(c.Techs, c.TechIds, c.Commodities, c.CommodityIds, c.Actions, c.Levers, c.Scenarios);
             Current = pack;
             return c.Defs();
         }
@@ -167,18 +199,19 @@ namespace CivSim.Core.Data
         /// <summary>Restores the built-in tables (the very rows the code made).</summary>
         public static void Reset()
         {
-            Install(BuiltTechs, BuiltCommodities, BuiltActions, BuiltLevers, BuiltScenarios);
+            Install(BuiltTechs, BuiltTechIds, BuiltCommodities, BuiltCommodityIds, BuiltActions, BuiltLevers, BuiltScenarios);
             Current = null;
         }
 
         /// <summary>The built-in definitions as a pack, whatever is installed now (Write gives the installed tables).</summary>
         public static JsonValue Builtin() { return ToJson(BuiltinContent()); }
 
-        private static void Install(TechDef[] techs, CommodityDef[] commodities, ActionDef[] actions, LeverDef[] levers, ScenarioDef[] scenarios)
+        private static void Install(TechDef[] techs, string[] techIds, CommodityDef[] commodities, string[] commodityIds, ActionDef[] actions, LeverDef[] levers, ScenarioDef[] scenarios)
         {
-            // Counts are fixed in this version (Build refuses others), so rows are replaced in place.
-            for (int i = 0; i < Techs.All.Length; i++) Techs.All[i] = techs[i];
-            for (int i = 0; i < Commodities.All.Length; i++) Commodities.All[i] = commodities[i];
+            // M16 data: techniques and commodities may be added, so their tables are replaced whole (new arrays of the
+            // given rows); the fixed tables' rows are replaced in place.
+            Techs.All = (TechDef[])techs.Clone(); _techIds = techIds;
+            Commodities.All = (CommodityDef[])commodities.Clone(); _commodityIds = commodityIds;
             for (int i = 0; i < Actions.All.Length; i++) Actions.All[i] = actions[i];
             for (int i = 0; i < PlayerSystem.Defs.Length; i++) PlayerSystem.Defs[i] = levers[i];
             for (int i = 0; i < Scenarios.All.Length; i++) Scenarios.All[i] = scenarios[i];
@@ -211,6 +244,8 @@ namespace CivSim.Core.Data
             public People People;
             public TechDef[] Techs;
             public CommodityDef[] Commodities;
+            /// <summary>The techniques' and commodities' ids (M16 data: added ones have no constant to name them).</summary>
+            public string[] TechIds, CommodityIds;
             public ActionDef[] Actions;
             public LeverDef[] Levers;
             public ScenarioDef[] Scenarios;
@@ -245,6 +280,7 @@ namespace CivSim.Core.Data
                 Freq = (double[])new SimParams().InitialTraitFreq.Clone(), FreqSet = new bool[defs.Traits.Length],
                 Techs = new TechDef[BuiltTechs.Length], Commodities = new CommodityDef[BuiltCommodities.Length], Actions = new ActionDef[BuiltActions.Length],
                 Levers = new LeverDef[BuiltLevers.Length], Scenarios = new ScenarioDef[BuiltScenarios.Length],
+                TechIds = BuiltTechIds, CommodityIds = BuiltCommodityIds,
             };
             if (c.Freq.Length != defs.Traits.Length) Array.Resize(ref c.Freq, defs.Traits.Length);
             for (int i = 0; i < c.Techs.Length; i++) c.Techs[i] = Copy(BuiltTechs[i]);
@@ -269,12 +305,12 @@ namespace CivSim.Core.Data
         private static TechDef Copy(TechDef d)
         {
             return new TechDef { Id = d.Id, Name = d.Name, Domain = d.Domain, Tier = d.Tier, Prereqs = (int[])d.Prereqs.Clone(), Need = d.Need, Resource = d.Resource,
-                Yield = d.Yield, Craft = d.Craft, Spoilage = d.Spoilage, Plague = d.Plague, Invention = d.Invention, Degrade = d.Degrade, Defense = d.Defense };
+                Yield = d.Yield, Craft = d.Craft, Spoilage = d.Spoilage, Plague = d.Plague, Invention = d.Invention, Degrade = d.Degrade, Defense = d.Defense, Disabled = d.Disabled };
         }
 
         private static CommodityDef Copy(CommodityDef d)
         {
-            return new CommodityDef { Id = d.Id, Name = d.Name, DepositChance = d.DepositChance, Need = d.Need, Decay = d.Decay, Value = d.Value };
+            return new CommodityDef { Id = d.Id, Name = d.Name, DepositChance = d.DepositChance, Need = d.Need, Decay = d.Decay, Value = d.Value, Kind = d.Kind };
         }
 
         private static ActionDef Copy(ActionDef d)
@@ -298,10 +334,24 @@ namespace CivSim.Core.Data
 
         private delegate void Setter<T>(T target, JsonValue v, Reader r, string field);
 
+        /// <summary>A kind of entry's fields. An optional field (M16) is written only when Get gives a value (not null)
+        /// and is never missing.</summary>
         private sealed class Spec<T>
         {
-            public readonly List<(string Name, Func<T, JsonValue> Get, Setter<T> Set)> Fields = new List<(string, Func<T, JsonValue>, Setter<T>)>();
-            public Spec<T> F(string name, Func<T, JsonValue> get, Setter<T> set) { Fields.Add((name, get, set)); return this; }
+            public readonly List<(string Name, Func<T, JsonValue> Get, Setter<T> Set, bool Optional)> Fields = new List<(string, Func<T, JsonValue>, Setter<T>, bool)>();
+            public Spec<T> F(string name, Func<T, JsonValue> get, Setter<T> set, bool optional = false) { Fields.Add((name, get, set, optional)); return this; }
+        }
+
+        /// <summary>How a section takes new entries (M16 data): a noun for messages, the most entries in all and why,
+        /// a new row with neutral values for an id at an index, how the longer table goes into the content, and the
+        /// fields a new entry must give.</summary>
+        private sealed class Adder<T>
+        {
+            public string Noun, MaxWhy;
+            public int Max;
+            public Func<string, int, T> Make;
+            public Action<T[], string[]> Grow;
+            public string[] Required;
         }
 
         private static Spec<AxisDef> AxisSpec(Content c)
@@ -359,7 +409,7 @@ namespace CivSim.Core.Data
                 .F("name", x => S(x.Name), (x, v, r, f) => { if (r.Text(v, f, out var s)) x.Name = s; })
                 .F("domain", x => E(x.Domain), (x, v, r, f) => { if (r.Enum<TechDomain>(v, f, out var e)) x.Domain = e; })
                 .F("tier", x => I(x.Tier), (x, v, r, f) => { if (r.Integer(v, f, 1, 3, out var i)) x.Tier = i; })
-                .F("prereqs", x => Refs(x.Prereqs, TechIds), (x, v, r, f) => { var a = r.Prereqs(v, f, x.Id, TechIds); if (a != null) x.Prereqs = a; })
+                .F("prereqs", x => Refs(x.Prereqs, c.TechIds), (x, v, r, f) => { var a = r.Prereqs(v, f, x.Id, c.TechIds); if (a != null) x.Prereqs = a; }) // M16 data: added ids too
                 .F("need", x => E(x.Need), (x, v, r, f) => { if (r.Enum<TechNeed>(v, f, out var e)) x.Need = e; })
                 .F("resource", x => E(x.Resource), (x, v, r, f) => { if (r.Enum<TechResource>(v, f, out var e)) x.Resource = e; })
                 .F("yield", x => N(x.Yield), (x, v, r, f) => { if (r.Number(v, f, 0, 10, out var d)) x.Yield = d; })
@@ -368,7 +418,8 @@ namespace CivSim.Core.Data
                 .F("plague", x => N(x.Plague), (x, v, r, f) => { if (r.Number(v, f, 0, 10, out var d)) x.Plague = d; })
                 .F("invention", x => N(x.Invention), (x, v, r, f) => { if (r.Number(v, f, 0, 10, out var d)) x.Invention = d; })
                 .F("degrade", x => N(x.Degrade), (x, v, r, f) => { if (r.Number(v, f, 0, 10, out var d)) x.Degrade = d; })
-                .F("defense", x => N(x.Defense), (x, v, r, f) => { if (r.Number(v, f, 0, 1, out var d)) x.Defense = d; });
+                .F("defense", x => N(x.Defense), (x, v, r, f) => { if (r.Number(v, f, 0, 1, out var d)) x.Defense = d; })
+                .F("disabled", x => x.Disabled ? JsonValue.Of(true) : null, (x, v, r, f) => { if (r.Bool(v, f, out var b)) x.Disabled = b; }, optional: true); // M16 data
         }
 
         private static Spec<CommodityDef> CommoditySpec(Content c)
@@ -378,7 +429,14 @@ namespace CivSim.Core.Data
                 .F("depositChance", x => N(x.DepositChance), (x, v, r, f) => { if (r.Number(v, f, 0, 1, out var d)) x.DepositChance = d; })
                 .F("need", x => N(x.Need), (x, v, r, f) => { if (r.Number(v, f, 0, 1, out var d)) x.Need = d; })
                 .F("decay", x => N(x.Decay), (x, v, r, f) => { if (r.Number(v, f, 0, 1, out var d)) x.Decay = d; })
-                .F("value", x => N(x.Value), (x, v, r, f) => { if (r.Number(v, f, 0, 1e6, out var d, loOpen: true)) x.Value = d; });
+                .F("value", x => N(x.Value), (x, v, r, f) => { if (r.Number(v, f, 0, 1e6, out var d, loOpen: true)) x.Value = d; })
+                // M16 data: an added commodity's kind (written for added ones only; the built-ins' kinds are their rules).
+                .F("kind", x => Array.IndexOf(c.Commodities, x) >= Commodities.BuiltinCount ? E(x.Kind) : null, (x, v, r, f) =>
+                {
+                    if (Array.IndexOf(c.Commodities, x) < Commodities.BuiltinCount) { r.Fail(f, "a built-in commodity's kind is fixed (salt is a staple; copper, tin and iron are metals; fine goods a luxury)"); return; }
+                    if (v != null && v.Kind == JsonKind.String && (v.Text == "staple" || v.Text == "luxury")) x.Kind = v.Text == "staple" ? CommodityKind.Staple : CommodityKind.Luxury;
+                    else r.Fail(f, "expected staple (always wanted, like salt) or luxury (wanted with wealth, like fine goods)" + (v != null && v.Kind == JsonKind.String ? ", not '" + v.Text + "'" : "") + (v != null && v.Text == "metal" ? ": metals' rules are in code" : ""));
+                }, optional: true);
         }
 
         private static Spec<ActionDef> ActionSpec(Content c)
@@ -433,8 +491,8 @@ namespace CivSim.Core.Data
             o.Set("correlation", corr);
             o.Set("events", Rows(c.Events, Ids(c.Events), EventSpec(c)));
             o.Set("people", Row(c.People, null, PeopleSpec(c)));
-            o.Set("techniques", Rows(c.Techs, TechIds, TechSpec(c)));
-            o.Set("commodities", Rows(c.Commodities, CommodityIds, CommoditySpec(c)));
+            o.Set("techniques", Rows(c.Techs, c.TechIds, TechSpec(c)));
+            o.Set("commodities", Rows(c.Commodities, c.CommodityIds, CommoditySpec(c)));
             o.Set("actions", Rows(c.Actions, ActionIds, ActionSpec(c)));
             o.Set("levers", Rows(c.Levers, LeverIds, LeverSpec(c)));
             o.Set("scenarios", Rows(c.Scenarios, ScenarioIds, ScenarioSpec(c)));
@@ -453,7 +511,11 @@ namespace CivSim.Core.Data
         {
             var o = JsonValue.Object();
             if (id != null) o.Set("id", JsonValue.Of(id));
-            foreach (var f in spec.Fields) o.Set(f.Name, f.Get(row));
+            foreach (var f in spec.Fields)
+            {
+                var v = f.Get(row);
+                if (v != null || !f.Optional) o.Set(f.Name, v); // M16 data: an optional field only when it has a value
+            }
             return o;
         }
 
@@ -501,8 +563,8 @@ namespace CivSim.Core.Data
 
             var c = BuiltinContent();
             // Ids are fixed: dimensions keep their built-in ids even if a pack renames their display names.
-            r.Section(pack, "axes", c.Axes, Ids(c.Axes), AxisSpec(c));
-            r.Section(pack, "skills", c.Skills, Ids(c.Skills), SkillSpec(c));
+            r.Section(pack, "axes", c.Axes, Ids(c.Axes), AxisSpec(c), fixedWhy: "axes cannot be added in this version: the rules read each axis by its place");
+            r.Section(pack, "skills", c.Skills, Ids(c.Skills), SkillSpec(c), fixedWhy: "skills cannot be added in this version: the rules read each skill by its place");
             for (int t = 0; t < c.Traits.Length; t++)
             {
                 // The built-in hoarder has no modifier (null, filled with zeros by WorldDefs): make every vector whole first.
@@ -515,18 +577,43 @@ namespace CivSim.Core.Data
                 if (e.SkillNudge == null) e.SkillNudge = new double[c.Skills.Length];
                 if (e.TraitFactor == null) { e.TraitFactor = new double[c.Traits.Length]; for (int t = 0; t < c.Traits.Length; t++) e.TraitFactor[t] = 1; }
             }
-            r.Section(pack, "traits", c.Traits, Ids(c.Traits), TraitSpec(c));
+            int nAxes = c.Axes.Length;
+            r.Section(pack, "traits", c.Traits, Ids(c.Traits), TraitSpec(c), new Adder<TraitDef> // M16 data: traits may be added
+            {
+                Noun = "trait", Max = MaxTraits, MaxWhy = "every cohort keeps a count per trait",
+                Make = (id, i) => new TraitDef { Id = id, Name = id, ExclusionGroup = -1, AxisAffinity = new double[nAxes], AxisModifier = new double[nAxes] },
+                Grow = (rows, ids) => { c.Traits = rows; Array.Resize(ref c.Freq, rows.Length); Array.Resize(ref c.FreqSet, rows.Length); },
+                Required = new[] { "name", "frequency" },
+            });
+            // M16 data: every trait vector covers the added traits too (an event's factor 1, an action's bonus 0).
+            foreach (var e in c.Events) e.TraitFactor = Pad(e.TraitFactor, c.Traits.Length, 1);
+            foreach (var a in c.Actions) a.TraitBonus = Pad(a.TraitBonus, c.Traits.Length, 0);
             r.Correlation(pack, c);
-            r.Section(pack, "events", c.Events, Ids(c.Events), EventSpec(c));
+            r.Section(pack, "events", c.Events, Ids(c.Events), EventSpec(c), fixedWhy: "formative events cannot be added in this version: the code raises each where its hardship happens");
             r.Single(pack, "people", c.People, PeopleSpec(c));
             if (c.People.FormativeMinAge > c.People.FormativeMaxAge) r.Errors.Add("people.formativeMinAge: must not be above formativeMaxAge");
-            r.Section(pack, "techniques", c.Techs, TechIds, TechSpec(c));
+            r.Section(pack, "techniques", c.Techs, c.TechIds, TechSpec(c), new Adder<TechDef> // M16 data: techniques may be added
+            {
+                Noun = "technique", Max = MaxTechniques, MaxWhy = "more is surely a mistake",
+                Make = (id, i) => new TechDef { Id = i, Name = id, Tier = 1 },
+                Grow = (rows, ids) => { c.Techs = rows; c.TechIds = ids; },
+                Required = new[] { "name", "domain", "tier" },
+            });
             var names = new HashSet<string>();
             foreach (var d in c.Techs) if (!names.Add(d.Name)) r.Errors.Add("techniques: the name '" + d.Name + "' is used twice (the chronicle finds techniques by name)");
-            r.Section(pack, "commodities", c.Commodities, CommodityIds, CommoditySpec(c));
-            r.Section(pack, "actions", c.Actions, ActionIds, ActionSpec(c));
-            r.Section(pack, "levers", c.Levers, LeverIds, LeverSpec(c));
-            r.Section(pack, "scenarios", c.Scenarios, ScenarioIds, ScenarioSpec(c));
+            r.Section(pack, "commodities", c.Commodities, c.CommodityIds, CommoditySpec(c), new Adder<CommodityDef> // M16 data: commodities may be added
+            {
+                Noun = "commodity", Max = MaxCommodities, MaxWhy = "a polity's monopolies are bits of a 32-bit integer",
+                Make = (id, i) => new CommodityDef { Id = (Commodity)i, Name = id, Kind = CommodityKind.Staple },
+                Grow = (rows, ids) => { c.Commodities = rows; c.CommodityIds = ids; },
+                Required = new[] { "name", "kind", "depositChance", "need", "decay", "value" },
+            });
+            for (int k = Commodities.BuiltinCount; k < c.Commodities.Length; k++) // M16 data: an added commodity is told apart by its name
+                for (int j = 0; j < k; j++)
+                    if (c.Commodities[j].Name == c.Commodities[k].Name) { r.Errors.Add("commodities[" + c.CommodityIds[k] + "].name: '" + c.Commodities[k].Name + "' is already the name of '" + c.CommodityIds[j] + "'"); break; }
+            r.Section(pack, "actions", c.Actions, ActionIds, ActionSpec(c), fixedWhy: "actions cannot be added in this version: each carries its rules in code");
+            r.Section(pack, "levers", c.Levers, LeverIds, LeverSpec(c), fixedWhy: "levers cannot be added in this version: each carries its rules in code");
+            r.Section(pack, "scenarios", c.Scenarios, ScenarioIds, ScenarioSpec(c), fixedWhy: "scenarios cannot be added in this version: each is won by a rule in code");
             if (!r.Partial) for (int t = 0; t < c.FreqSet.Length; t++) c.FreqSet[t] = true;
 
             var prm = pack.Get("params");
@@ -557,7 +644,11 @@ namespace CivSim.Core.Data
 
             private void Error(string field, string msg) { Errors.Add(_path + (field != null ? (_path.Length > 0 ? "." : "") + field : "") + ": " + msg); }
 
-            public void Section<T>(JsonValue pack, string key, T[] rows, string[] ids, Spec<T> spec)
+            /// <summary>Reads a section of entries keyed by id into rows (the built-in table's copies). With an adder (M16
+            /// data), an entry with a new id is a new row after the built-in ones, in the pack's order, and the longer
+            /// table goes into the content; without one, a new id is an error that says why (fixedWhy). In a full pack
+            /// every built-in id must be there: nothing can be removed.</summary>
+            public void Section<T>(JsonValue pack, string key, T[] rows, string[] ids, Spec<T> spec, Adder<T> add = null, string fixedWhy = null)
             {
                 _path = key;
                 var v = pack.Get(key);
@@ -567,26 +658,62 @@ namespace CivSim.Core.Data
                     return;
                 }
                 if (v.Kind != JsonKind.Array) { Error(null, "expected an array of entries, each with an \"id\""); return; }
-                if (!Partial && v.Items.Count != rows.Length)
-                    Error(null, v.Items.Count + " entries, but this version has exactly " + rows.Length + " (counts are fixed: change entries, do not add or remove them)");
-                var seen = new bool[rows.Length];
+                int nBuilt = rows.Length;
+                var seen = new bool[nBuilt];
+                var index = new int[v.Items.Count];
+                var added = new List<string>();
                 for (int k = 0; k < v.Items.Count; k++)
                 {
+                    index[k] = -1;
                     _path = key;
                     var item = v.Items[k];
                     if (item.Kind != JsonKind.Object) { Error(null, "entry " + k + " is not an object"); continue; }
                     var idv = item.Get("id");
                     if (idv == null || idv.Kind != JsonKind.String) { Error(null, "entry " + k + " has no \"id\""); continue; }
                     int idx = Array.IndexOf(ids, idv.Text);
-                    if (idx < 0) { Error(null, "unknown id '" + idv.Text + "' (ids: " + string.Join(", ", ids) + ")"); continue; }
-                    if (seen[idx]) { Error(null, "'" + idv.Text + "' is given twice"); continue; }
-                    seen[idx] = true;
-                    _path = key + "[" + idv.Text + "]";
-                    Fields(item, rows[idx], spec, "id");
+                    if (idx < 0)
+                    {
+                        if (add == null) { Error(null, "unknown id '" + idv.Text + "' (ids: " + string.Join(", ", ids) + "); " + fixedWhy); continue; }
+                        if (!IsId(idv.Text)) { Error(null, "'" + idv.Text + "' is not a valid id for a new " + add.Noun + " (snake_case: lowercase letters and digits in words joined by single underscores, starting with a letter)"); continue; }
+                        if (added.Contains(idv.Text)) { Error(null, "'" + idv.Text + "' is given twice"); continue; }
+                        if (nBuilt + added.Count >= add.Max) { Error(null, "'" + idv.Text + "': at most " + add.Max + " " + key + " in all (" + add.MaxWhy + ")"); continue; }
+                        idx = nBuilt + added.Count;
+                        added.Add(idv.Text);
+                    }
+                    else
+                    {
+                        if (seen[idx]) { Error(null, "'" + idv.Text + "' is given twice"); continue; }
+                        seen[idx] = true;
+                    }
+                    index[k] = idx;
+                }
+                if (added.Count > 0)
+                {
+                    var grown = new T[nBuilt + added.Count];
+                    var grownIds = new string[grown.Length];
+                    Array.Copy(rows, grown, nBuilt); Array.Copy(ids, grownIds, nBuilt);
+                    for (int i = 0; i < added.Count; i++) { grown[nBuilt + i] = add.Make(added[i], nBuilt + i); grownIds[nBuilt + i] = added[i]; }
+                    add.Grow(grown, grownIds);
+                    rows = grown; ids = grownIds;
+                }
+                for (int k = 0; k < v.Items.Count; k++)
+                {
+                    if (index[k] < 0) continue;
+                    int idx = index[k];
+                    _path = key + "[" + ids[idx] + "]";
+                    if (idx >= nBuilt)
+                    {
+                        // A new entry gives at least the required fields, in a full pack or a partial one.
+                        var missing = new List<string>();
+                        foreach (var f in add.Required) if (v.Items[k].Get(f) == null) missing.Add(f);
+                        if (missing.Count > 0) Error(null, "'" + ids[idx] + "' is not a built-in id, so it is a new " + add.Noun + ", which needs " + string.Join(", ", add.Required) + " (missing " + string.Join(", ", missing) + ")");
+                    }
+                    Fields(v.Items[k], rows[idx], spec, "id", idx < nBuilt);
                 }
                 _path = key;
-                if (!Partial && v.Items.Count == rows.Length)
-                    for (int i = 0; i < rows.Length; i++) if (!seen[i]) Error(null, "missing '" + ids[i] + "'");
+                if (!Partial)
+                    for (int i = 0; i < nBuilt; i++)
+                        if (!seen[i]) Error(null, "missing '" + ids[i] + "' (a full pack lists every built-in entry: entries cannot be removed" + (key == "techniques" ? "; to take a technique out, give it \"disabled\": true" : "") + ")");
             }
 
             public void Single<T>(JsonValue pack, string key, T row, Spec<T> spec)
@@ -595,10 +722,12 @@ namespace CivSim.Core.Data
                 var v = pack.Get(key);
                 if (v == null) { if (!Partial) Errors.Add("missing section '" + key + "'"); return; }
                 if (v.Kind != JsonKind.Object) { Error(null, "expected an object"); return; }
-                Fields(v, row, spec, null);
+                Fields(v, row, spec, null, true);
             }
 
-            private void Fields<T>(JsonValue item, T row, Spec<T> spec, string idKey)
+            /// <summary>Sets a row's fields from an entry. checkMissing: in a full pack, every field that is not optional
+            /// must be there (a new entry's required fields are checked by Section instead).</summary>
+            private void Fields<T>(JsonValue item, T row, Spec<T> spec, string idKey, bool checkMissing)
             {
                 foreach (var kv in item.Fields)
                 {
@@ -607,8 +736,19 @@ namespace CivSim.Core.Data
                     if (fi < 0) { Error(null, "unknown field '" + kv.Key + "' (fields: " + string.Join(", ", spec.Fields.ConvertAll(f => f.Name)) + ")"); continue; }
                     spec.Fields[fi].Set(row, kv.Value, this, kv.Key);
                 }
-                if (!Partial)
-                    foreach (var f in spec.Fields) if (item.Get(f.Name) == null) Error(null, "missing field '" + f.Name + "'");
+                if (!Partial && checkMissing)
+                    foreach (var f in spec.Fields) if (!f.Optional && item.Get(f.Name) == null) Error(null, "missing field '" + f.Name + "'");
+            }
+
+            /// <summary>An error at the current entry's field (for setters with their own checks).</summary>
+            public void Fail(string field, string msg) { Error(field, msg); }
+
+            public bool Bool(JsonValue v, string field, out bool b)
+            {
+                b = false;
+                if (v == null || v.Kind != JsonKind.Bool) { Error(field, "expected true or false"); return false; }
+                b = v.Bool;
+                return true;
             }
 
             public void Correlation(JsonValue pack, Content c)
@@ -732,6 +872,30 @@ namespace CivSim.Core.Data
         }
 
         // ---------- ids ----------
+
+        /// <summary>A valid id for a new entry: snake_case ("bellows", "glass_beads", "tier2_armour").</summary>
+        private static bool IsId(string s)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length > 64 || s[0] < 'a' || s[0] > 'z' || s[s.Length - 1] == '_') return false;
+            for (int i = 0; i < s.Length; i++)
+            {
+                char ch = s[i];
+                bool ok = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || (ch == '_' && s[i - 1] != '_');
+                if (!ok) return false;
+            }
+            return true;
+        }
+
+        /// <summary>A vector lengthened to n with the default (the same array if long enough already).</summary>
+        private static double[] Pad(double[] v, int n, double def)
+        {
+            if (v != null && v.Length >= n) return v;
+            var a = new double[n];
+            int m = v == null ? 0 : v.Length;
+            if (v != null) Array.Copy(v, a, m);
+            for (int i = m; i < n; i++) a[i] = def;
+            return a;
+        }
 
         private static string[] Ids(AxisDef[] a) { var s = new string[a.Length]; for (int i = 0; i < a.Length; i++) s[i] = a[i].Id; return s; }
         private static string[] Ids(SkillDef[] a) { var s = new string[a.Length]; for (int i = 0; i < a.Length; i++) s[i] = a[i].Id; return s; }

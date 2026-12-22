@@ -371,6 +371,35 @@ namespace CivSim.Editor
             bool builtinUsed = ui.UsePack(builtin);
             Check(builtinUsed && DataPack.Current != null && app.World.StateHash() == builtinHash && ui.PackText.Contains("Data pack in force") && !ui.PackText.Contains("partial"),
                 "packs: builtin.json used as a pack gives the built-in hash (" + app.World.StateHash().ToString("x16") + ")");
+            // M16: a pack that adds entries (techniques, a trait, commodities): the map, its layers, the plan editor and the
+            // trade views take the longer tables; added commodities get their own colours and names.
+            string adds = Path.Combine(folder, "example-additions.json");
+            if (File.Exists(adds))
+            {
+                bool addUsed = ui.UsePack(adds);
+                var aw = app.World;
+                var aTwin = World.Create(DataPack.Check(JsonValue.Parse(File.ReadAllText(adds))), DataPack.Params(JsonValue.Parse(File.ReadAllText(adds)), new SimParams()), seed);
+                string layersBad = null;
+                try
+                {
+                    foreach (MapView.MapMode m in Enum.GetValues(typeof(MapView.MapMode))) { app.Map.Mode = m; app.Map.Refresh(aw, app.SelectedSettlement); }
+                    app.Map.Mode = MapView.MapMode.Resources; app.Map.Refresh(aw, app.SelectedSettlement); app.Map.Mode = MapView.MapMode.State;
+                    app.StepSeasons(40);
+                    foreach (ViewerUI.Tab t in Enum.GetValues(typeof(ViewerUI.Tab))) ui.SelectTab(t);
+                }
+                catch (Exception e) { layersBad = e.GetType().Name + ": " + e.Message; }
+                int nk = Commodities.Count;
+                bool colours = Enumerable.Range(Commodities.BuiltinCount, nk - Commodities.BuiltinCount).All(k => MapView.CommodityColor(k) != MapView.StaplesColor)
+                    && Enumerable.Range(0, nk).Select(MapView.CommodityColor).Distinct().Count() == nk;
+                bool dots = Enumerable.Range(0, aw.Sites.Count).All(i => Enumerable.Range(0, nk).All(k => app.Map.DepositDotColor(i, k) == MapView.CommodityColor(k)));
+                var deposit = ViewerUI.DepositCommodities;
+                ui.SelectTab(ViewerUI.Tab.Player);
+                Simulator.Run(aTwin, 40);
+                Check(addUsed && layersBad == null && nk > Commodities.BuiltinCount && Techs.Count > 14 && colours && dots && deposit.Length == 4 + nk - Commodities.BuiltinCount && aw.StateHash() == aTwin.StateHash(),
+                    "packs: example-additions.json (" + Techs.Count + " techniques, " + nk + " commodities: " + string.Join(", ", Enumerable.Range(Commodities.BuiltinCount, nk - Commodities.BuiltinCount).Select(Commodities.Name))
+                    + ") draws every map layer and tab and steps 10 years like its twin (" + aw.StateHash().ToString("x16") + "), its commodities with their own colours and in the deposit levers"
+                    + (layersBad != null ? "; " + layersBad : ""));
+            }
             ui.ResetPack();
             Check(DataPack.Current == null && app.Pack == null && app.World.StateHash() == builtinHash, "packs: Reset at the end: the built-in definitions are in force again");
         }

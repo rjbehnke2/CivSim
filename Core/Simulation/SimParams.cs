@@ -29,7 +29,10 @@ namespace CivSim.Core.Simulation
         /// Prehistory events stay in the chronicle with negative seasons; nobody is promoted before year 0.</summary>
         public int BurnInYears = 60;
         public double[] InitialAxisStd = { 1, 1, 1, 1, 1, 1 };
-        public double[] InitialTraitFreq = { 0.08, 0.03, 0.10, 0.12, 0.06, 0.10, 0.08, 0.10 };
+        /// <summary>Each trait's share of the starting population, in WorldDefs.Traits order: one entry per trait. The
+        /// default covers the 8 built-in traits; a data pack that adds traits lengthens it (DataPack.Params), and a world
+        /// whose WorldDefs hold more traits than this has entries cannot be made.</summary>
+        public double[] InitialTraitFreq = { 0.08, 0.03, 0.10, 0.12, 0.06, 0.10, 0.08, 0.10 }; // M16 data: sized by the traits, not fixed at 8
 
         // ---- Demography ----
         public int AgeBandCount = 10;

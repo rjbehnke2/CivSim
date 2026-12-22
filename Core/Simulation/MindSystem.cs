@@ -175,8 +175,7 @@ namespace CivSim.Core.Simulation
             var p = w.Params;
             if (ch.Grudges.Count == 0) return;
             var c = Home(w, ch);
-            var eff = ch.EffectiveAxes(w.Defs);
-            double z = Z(c, DefaultDefs.Aggression, eff) - Z(c, DefaultDefs.Patience, eff);
+            double z = Z(c, DefaultDefs.Aggression, ch.EffectiveAxis(w.Defs, DefaultDefs.Aggression)) - Z(c, DefaultDefs.Patience, ch.EffectiveAxis(w.Defs, DefaultDefs.Patience));
             double keep = 1 - p.GrudgeDecay * Math.Exp(-0.3 * z);
             for (int i = ch.Grudges.Count - 1; i >= 0; i--)
             {
@@ -217,8 +216,7 @@ namespace CivSim.Core.Simulation
         /// pursuing the matching ambition.</summary>
         private static double Want(World w, Character ch, int axis, int trait, AmbitionKind amb)
         {
-            var eff = ch.EffectiveAxes(w.Defs);
-            double f = 1 + 0.3 * Z(Home(w, ch), axis, eff);
+            double f = 1 + 0.3 * Z(Home(w, ch), axis, ch.EffectiveAxis(w.Defs, axis));
             if (trait >= 0 && Array.IndexOf(ch.Traits, trait) >= 0) f += 0.5;
             if (ch.Ambition == amb) f += 0.5;
             return Math.Max(0.4, f);
@@ -274,15 +272,36 @@ namespace CivSim.Core.Simulation
         {
             var t = ReligionSystem.TempleOf(w, s);
             if (t != null) return t.Faith;
+            // M16 performance: one pass over the cohorts for every idea's holders (integer sums, so the same counts as
+            // IdeaSystem.Share), then the beliefs held here in id order, as the loop over all ideas visited them; an idea
+            // nobody holds here has share 0 and never beats the threshold.
+            long pop = s.Population;
+            if (pop <= 0) return 0;
+            var held = _townHeld; held.Clear();
+            var ids = _townIds; ids.Clear();
+            foreach (var c in s.AllCohorts)
+                for (int i = 0; i < c.Ideas.Count; i++)
+                {
+                    int id = c.Ideas.IdAt(i);
+                    if (held.TryGetValue(id, out long v)) held[id] = v + c.Ideas.CountAt(i);
+                    else { held[id] = c.Ideas.CountAt(i); ids.Add(id); }
+                }
+            ids.Sort();
             int best = 0; double top = 0.1;
-            foreach (var idea in w.Ideas)
+            foreach (int id in ids)
             {
+                var idea = w.IdeaById(id);
                 if (!idea.IsBelief || idea.ExtinctSeason > 0) continue;
-                double sh = IdeaSystem.Share(s, idea.Id);
+                double sh = (double)held[id] / pop;
                 if (sh > top) { top = sh; best = idea.Id; }
             }
             return best;
         }
+
+        [ThreadStatic] private static Dictionary<int, long> _townHeldStatic;
+        [ThreadStatic] private static List<int> _townIdsStatic;
+        private static Dictionary<int, long> _townHeld { get { return _townHeldStatic ?? (_townHeldStatic = new Dictionary<int, long>()); } }
+        private static List<int> _townIds { get { return _townIdsStatic ?? (_townIdsStatic = new List<int>()); } }
 
         // ---------- ambitions ----------
 
@@ -374,7 +393,7 @@ namespace CivSim.Core.Simulation
         public static int FaithTowns(World w, int idea)
         {
             int n = 0;
-            foreach (var s in w.Settlements) if (s.Alive && s.Population > 0 && TownBelief(w, s) == idea) n++;
+            foreach (var s in w.Settlements) if (TownBelief(w, s) == idea && s.Alive && s.Population > 0) n++; // M16: the cheap test first
             return n;
         }
 
@@ -622,6 +641,12 @@ namespace CivSim.Core.Simulation
         public static double Z(Cohort c, int axis, double[] eff)
         {
             return Math.Max(-3, Math.Min(3, c.AxisZ(axis, eff[axis])));
+        }
+
+        /// <summary>Z for one effective axis value (Character.EffectiveAxis).</summary>
+        public static double Z(Cohort c, int axis, double eff)
+        {
+            return Math.Max(-3, Math.Min(3, c.AxisZ(axis, eff)));
         }
 
         private static double Clamp01(double v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }

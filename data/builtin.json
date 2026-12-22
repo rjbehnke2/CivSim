@@ -1,7 +1,7 @@
 {
   "format": "civsim-data",
   "version": 1,
-  "comment": "The CivSim definitions as data (DataPack.Write). Ids and counts are fixed in this version; names, numbers and texts may change. Vectors list only the entries that differ from the default (0, or 1 for trait factors). Correlation rows and columns follow the axes' order.",
+  "comment": "The CivSim definitions as data (DataPack.Write). Names, numbers and texts may change; techniques, traits and commodities may be added (an entry with a new id), and a technique disabled; nothing can be removed. Vectors list only the entries that differ from the default (0, or 1 for trait factors). Correlation rows and columns follow the axes' order.",
   "axes": [
     {
       "id": "ambition",

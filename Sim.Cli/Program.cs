@@ -25,6 +25,7 @@ public static class Program
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         if (args.Length == 0 || args[0] == "-h" || args[0] == "--help") { Usage(); return 0; }
         if (args[0] == "data") return DataCommands.Run(args);
+        if (args[0] == "bench") return Bench.Run(args);
         Dictionary<string, string> opt;
         int optStart = StoryCommands.TakesId(args) || SaveCommands.TakesFile(args) ? 2 : 1;
         try { opt = ParseOptions(args, optStart); }

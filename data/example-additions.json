@@ -1,0 +1,25 @@
+{
+  "format": "civsim-data",
+  "version": 1,
+  "base": "builtin",
+  "comment": "An example mod, 'Amber Roads': a partial pack that adds entries (M16). Two techniques: glassmaking (a craft after pottery, found where there are materials) and the watermill (a farming technique after the plough and mathematics that wears the land less). A trait, the shrewd, drawn to the ambitious and curious, who hoard and invest more and are marked by famines and harsh taxes. Two commodities: amber, a luxury wanted with wealth like fine goods, and wool, a staple wanted everywhere like salt. Everything built-in is unchanged.",
+  "techniques": [
+    { "id": "glassmaking", "name": "glassmaking", "domain": "craft", "tier": 2, "prereqs": ["pottery"], "resource": "materials", "craft": 1.08, "comment": "new" },
+    { "id": "watermill", "name": "the watermill", "domain": "farming", "tier": 3, "prereqs": ["plough", "mathematics"], "need": "famine", "resource": "fertility", "yield": 1.06, "degrade": 0.9, "comment": "new: prerequisites are earlier techniques, built-in or added" }
+  ],
+  "traits": [
+    { "id": "shrewd", "name": "Shrewd", "frequency": 0.06, "affinity": { "ambition": 0.3, "curiosity": 0.3 }, "modifier": { "ambition": 0.2, "patience": 0.1 }, "comment": "new" }
+  ],
+  "events": [
+    { "id": "famine", "traitFactor": { "shrewd": 1.3 }, "comment": "a built-in event marks the new trait" },
+    { "id": "harsh_tax", "traitFactor": { "shrewd": 1.4 } }
+  ],
+  "actions": [
+    { "id": "hoard", "traitBonus": { "shrewd": 0.4 }, "comment": "built-in actions favour the new trait" },
+    { "id": "invest", "traitBonus": { "shrewd": 0.5 } }
+  ],
+  "commodities": [
+    { "id": "amber", "name": "amber", "kind": "luxury", "depositChance": 0.08, "need": 0.002, "decay": 0.02, "value": 18, "comment": "new: like fine goods" },
+    { "id": "wool", "name": "wool", "kind": "staple", "depositChance": 0.2, "need": 0.008, "decay": 0.15, "value": 2, "comment": "new: like salt (salt's preserving food stays salt's own)" }
+  ]
+}

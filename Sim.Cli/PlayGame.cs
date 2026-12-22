@@ -112,7 +112,7 @@ public static class PlayGame
             r.Measure = measure;
             r.Outcome = st.Outcome; r.OutcomeSeason = st.Outcome != 0 ? st.OutcomeSeason : w.Season;
             r.Score = st.Score; r.Progress = st.Progress; r.Thrift = st.Thrift; r.ThriftScore = st.ThriftScore; r.Spent = st.Spent; r.HelpedBy = st.HelpedBy;
-            r.Log = SaveGame.Of(w).Log;
+            r.Log = SaveGame.Of(w, snapshot: false).Log;
             Collect(w, st, r, made);
         }
         catch (Exception e) { r.Error = e.GetType().Name + ": " + e.Message + " @ " + FirstFrame(e); }

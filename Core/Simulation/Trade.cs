@@ -5,8 +5,15 @@ using CivSim.Core.Rng;
 
 namespace CivSim.Core.Simulation
 {
-    /// <summary>Traded resources besides food and goods (M11). Order is fixed: arrays on settlements use it.</summary>
+    /// <summary>Traded resources besides food and goods (M11): the five built-in ones. Order is fixed: arrays on
+    /// settlements use it. A data pack may add commodities after these (M16); they have no enum name, only an index.</summary>
     public enum Commodity { Salt, Copper, Tin, Iron, Luxury }
+
+    /// <summary>How a commodity is wanted (M16 data): a staple always, as salt is; a metal once its technique is known
+    /// (copper, tin and iron only: their rules are in code); a luxury with wealth, as fine goods are. Shortages are
+    /// recorded for staples and metals, not luxuries. Added commodities are staples or luxuries; salt's preserving food,
+    /// the metals' part in metalworking and fine goods' splendour at court stay those built-ins' own rules.</summary>
+    public enum CommodityKind { Staple, Metal, Luxury } // M16 data
 
     /// <summary>A traded resource: found at some sites (deposits), worked by artisans, wanted by everyone (salt), by
     /// metalworkers (copper and tin for bronze, iron), or by the rich and powerful (luxuries).</summary>
@@ -22,18 +29,25 @@ namespace CivSim.Core.Simulation
         public double Decay;
         /// <summary>Price in food per unit where supply just meets need.</summary>
         public double Value;
+        /// <summary>How it is wanted (staple, metal or luxury); see CommodityKind.</summary>
+        public CommodityKind Kind; // M16 data: lets an added commodity behave like salt or like fine goods
     }
 
     public static class Commodities
     {
-        public const int Count = 5;
-        public static readonly CommodityDef[] All =
+        /// <summary>How many commodities the code defines (the Commodity enum); added ones follow them.</summary>
+        public const int BuiltinCount = 5; // M16 data
+        /// <summary>How many commodities there are now: the built-in five and any a data pack adds.</summary>
+        public static int Count { get { return All.Length; } } // M16 data: was the constant 5
+        /// <summary>The commodity table (Commodities.All order is the arrays' order). DataPack.Apply replaces the whole
+        /// array (M16), so a pack that adds commodities is installed before the worlds that use it are made.</summary>
+        public static CommodityDef[] All = // M16 data: no longer readonly, so a pack can install a longer table
         {
-            new CommodityDef { Id = Commodity.Salt, Name = "salt", DepositChance = 0.15, Need = 0.01, Decay = 0.1, Value = 3 },
-            new CommodityDef { Id = Commodity.Copper, Name = "copper", DepositChance = 0.12, Need = 0.005, Decay = 0.1, Value = 6 },
-            new CommodityDef { Id = Commodity.Tin, Name = "tin", DepositChance = 0.07, Need = 0.002, Decay = 0.1, Value = 10 },
-            new CommodityDef { Id = Commodity.Iron, Name = "iron", DepositChance = 0.12, Need = 0.006, Decay = 0.1, Value = 6 },
-            new CommodityDef { Id = Commodity.Luxury, Name = "fine goods", DepositChance = 0.10, Need = 0.003, Decay = 0.05, Value = 15 },
+            new CommodityDef { Id = Commodity.Salt, Name = "salt", DepositChance = 0.15, Need = 0.01, Decay = 0.1, Value = 3, Kind = CommodityKind.Staple },
+            new CommodityDef { Id = Commodity.Copper, Name = "copper", DepositChance = 0.12, Need = 0.005, Decay = 0.1, Value = 6, Kind = CommodityKind.Metal },
+            new CommodityDef { Id = Commodity.Tin, Name = "tin", DepositChance = 0.07, Need = 0.002, Decay = 0.1, Value = 10, Kind = CommodityKind.Metal },
+            new CommodityDef { Id = Commodity.Iron, Name = "iron", DepositChance = 0.12, Need = 0.006, Decay = 0.1, Value = 6, Kind = CommodityKind.Metal },
+            new CommodityDef { Id = Commodity.Luxury, Name = "fine goods", DepositChance = 0.10, Need = 0.003, Decay = 0.05, Value = 15, Kind = CommodityKind.Luxury },
         };
         public static string Name(int k) { return All[k].Name; }
     }
@@ -86,16 +100,14 @@ namespace CivSim.Core.Simulation
 
         // ---------- markets ----------
 
-        /// <summary>How much of a commodity a settlement wants (0..1): salt always, metals once its technique is known,
-        /// luxuries with wealth.</summary>
+        /// <summary>How much of a commodity a settlement wants (0..1), by its kind: staples (salt) always, metals once
+        /// their technique is known (copper and tin for bronze, iron for iron), luxuries with wealth.</summary>
         public static double Wanted(World w, Settlement s, int k)
         {
-            switch ((Commodity)k)
+            switch (Commodities.All[k].Kind) // M16 data: by kind, so added staples and luxuries are wanted like salt and fine goods
             {
-                case Commodity.Salt: return 1;
-                case Commodity.Copper:
-                case Commodity.Tin: return TechSystem.Knows(s, Techs.Bronze) ? 1 : 0;
-                case Commodity.Iron: return TechSystem.Knows(s, Techs.Iron) ? 1 : 0;
+                case CommodityKind.Staple: return 1;
+                case CommodityKind.Metal: return TechSystem.Knows(s, k == (int)Commodity.Iron ? Techs.Iron : Techs.Bronze) ? 1 : 0;
                 default: return Math.Min(1, 0.3 + 0.7 * Economy.GoodsPerCapita(s) / w.Params.LuxuryWealth);
             }
         }
@@ -676,8 +688,9 @@ namespace CivSim.Core.Simulation
             foreach (var s in w.Settlements)
             {
                 if (!s.Alive || s.Stock == null) continue;
-                for (int k = 0; k < (int)Commodity.Luxury; k++)
+                for (int k = 0; k < Commodities.Count; k++)
                 {
+                    if (Commodities.All[k].Kind == CommodityKind.Luxury) continue; // M16 data: was k < Luxury (staples and metals only)
                     if (s.ShortageEvent[k] != 0 && s.Supply[k] >= p.ShortageHigh) s.ShortageEvent[k] = 0;
                     if (s.Wanted[k] < 0.5 || s.ShortageEvent[k] != 0 || s.Supply[k] >= p.ShortageLow || s.PrevSupply[k] < p.ShortageHigh || w.Season - s.ShortageSeason[k] < 4 * p.ShortageYears) continue;
                     var ev = w.NewEvent(WorldEventType.Shortage, s, 1 - s.Supply[k]);

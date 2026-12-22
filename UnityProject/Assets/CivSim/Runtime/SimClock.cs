@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics;
 using CivSim.Core.Simulation;
 
@@ -70,6 +71,9 @@ namespace CivSim.Viewer
             return n;
         }
 
+        /// <summary>Called before each season is stepped (M16: the viewer's snapshot keeper).</summary>
+        public Action<World> BeforeStep;
+
         /// <summary>One season, timed.</summary>
         public void Step(World w)
         {
@@ -77,6 +81,7 @@ namespace CivSim.Viewer
             Stepping = true;
             try
             {
+                if (BeforeStep != null) BeforeStep(w);
                 Simulator.Step(w);
                 LastStepMs = sw.Elapsed.TotalMilliseconds;
                 TotalSteps++;

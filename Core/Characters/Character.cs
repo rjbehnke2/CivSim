@@ -92,5 +92,13 @@ namespace CivSim.Core.Characters
             }
             return e;
         }
+
+        /// <summary>EffectiveAxes(defs)[axis] without the array (M16 performance): the same additions in the same order.</summary>
+        public double EffectiveAxis(WorldDefs defs, int axis)
+        {
+            double e = BaseAxes[axis];
+            for (int k = 0; k < Traits.Length; k++) e += defs.Traits[Traits[k]].AxisModifier[axis];
+            return e;
+        }
     }
 }

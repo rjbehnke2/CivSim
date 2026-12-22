@@ -238,6 +238,8 @@ namespace CivSim.Viewer
             World = w;
             LastCreateMs = ms;
             Clock.AfterStep = History.AfterStep;
+            Keeper = new SnapshotKeeper(SnapshotYears); // M16: snapshots while playing, for fast saves, loads and rewinds
+            Clock.BeforeStep = stepping => Keeper.Step(stepping);
             History.Reset(w);
             SelectedSettlement = 0;
             Map.Build(World);
@@ -253,8 +255,19 @@ namespace CivSim.Viewer
         /// <summary>Where the Player tab saves and loads.</summary>
         public static string SavePath { get { return Path.Combine(Application.persistentDataPath, "civsim-save.json"); } }
 
-        /// <summary>A save of the world as it stands (SaveGame.Of: seed, parameters, the player's log).</summary>
-        public SaveGame Save() { return World != null ? SaveGame.Of(World) : null; }
+        /// <summary>Years between the snapshots kept while playing (M16).</summary>
+        public const int SnapshotYears = 20;
+
+        /// <summary>The snapshots taken while this world was played (and those a loaded save brought), for rewinding.</summary>
+        public SnapshotKeeper Keeper { get; private set; } = new SnapshotKeeper(SnapshotYears);
+
+        /// <summary>How the last load went: "snapshot at year Y, then N seasons replayed", or "replayed N seasons" (and why
+        /// a snapshot was passed over).</summary>
+        public string LastLoad { get; private set; }
+
+        /// <summary>A save of the world as it stands (SaveGame.Of: seed, parameters, the player's log, a snapshot of now
+        /// and the ones kept while playing).</summary>
+        public SaveGame Save() { return World != null ? SaveGame.Of(World, null, null, true, Keeper.Taken) : null; }
 
         public bool SaveTo(string path)
         {
@@ -264,14 +277,15 @@ namespace CivSim.Viewer
             return true;
         }
 
-        public bool LoadFrom(string path) { return File.Exists(path) && Load(SaveGame.Parse(File.ReadAllText(path))); }
+        public bool LoadFrom(string path, bool full = false) { return File.Exists(path) && Load(SaveGame.Parse(File.ReadAllText(path)), full); }
 
         /// <summary>
-        /// Load a save: a new world from its seed and parameters, then its log replayed through the viewer's clock (so the
-        /// history charts fill as it goes); the state hash must match the save's, or the load is undone (false).
-        /// Replaying takes as long as running the years did.
+        /// Load a save: its latest snapshot at or before its season restored (M16), else a new world from its seed and
+        /// parameters, then the rest of its log replayed through the viewer's clock (so the history charts fill from
+        /// there); the state hash must match the save's, or the load is undone (false). Full: replay every season from
+        /// the start instead, so the charts cover the whole history (as slow as running the years was).
         /// </summary>
-        public bool Load(SaveGame g)
+        public bool Load(SaveGame g, bool full = false)
         {
             if (Generating || Clock.Stepping || g == null) return false;
             var keep = World; ulong keepSeed = Seed;
@@ -279,11 +293,17 @@ namespace CivSim.Viewer
             Clock.Playing = false;
             var sw = Stopwatch.StartNew();
             World w;
-            try { w = Replay.Begin(g); } // installs the save's pack (M15: or resets to the built-ins)
+            Snapshot used; string refused;
+            try { w = Replay.Start(g, g.Season, !full, out refused, out used); } // installs the save's pack (or resets to the built-ins)
             catch (FormatException e) { Debug.LogWarning("[CivSim viewer] the save's data pack does not load: " + e.Message); return false; }
             Pack = g.Data; PackFile = "";
             Install(w, g.Seed, sw.Elapsed.TotalMilliseconds);
+            foreach (var s in g.Snapshots) if (s.Season <= w.Season) Keeper.Taken.Add(s); // kept for rewinding (oldest first)
+            int from = w.Season;
             Replay.To(g, g.Season, w, Clock.Step);
+            LastLoad = (used != null ? "snapshot at year " + World.YearOf(used.Season) + ", then " : "") + "replayed " + (g.Season - from) + " seasons"
+                + (refused != null ? " (" + refused + ")" : "") + " in " + sw.Elapsed.TotalMilliseconds.ToString("F0") + " ms";
+            Debug.Log("[CivSim viewer] loaded: " + LastLoad);
             if (g.Hash != 0 && w.StateHash() != g.Hash)
             {
                 Debug.LogWarning("[CivSim viewer] the save does not replay to the same world; kept the current one");
@@ -297,8 +317,9 @@ namespace CivSim.Viewer
             return true;
         }
 
-        /// <summary>Go back to the start of `year` (replaying this world's own log up to then); the choices made after
-        /// it are dropped, so playing on is a branch. Returns false if there is nothing to go back to.</summary>
+        /// <summary>Go back to the start of `year` (from the nearest snapshot kept before it, replaying this world's own log
+        /// from there); the choices made after it are dropped, so playing on is a branch. Returns false if there is nothing
+        /// to go back to.</summary>
         public bool RewindTo(int year)
         {
             if (World == null || Generating || Clock.Stepping) return false;

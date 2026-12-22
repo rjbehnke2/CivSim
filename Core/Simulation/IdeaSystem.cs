@@ -158,17 +158,28 @@ namespace CivSim.Core.Simulation
         {
             var p = w.Params;
             int nS = w.Settlements.Count, nI = w.Ideas.Count;
-            // Local shares, from the state at the start of the step.
+            // Local shares, from the state at the start of the step. M16 performance: present[si] lists, ascending, the
+            // ideas held there (share > 0); the loops below visit only those, since every term they skip adds zero.
             var share = new double[nS][];
+            var present = new List<int>[nS];
+            var pops = new long[nS]; // nobody moves during the step, so each population is read once
             for (int si = 0; si < nS; si++)
             {
                 var s = w.Settlements[si];
                 share[si] = new double[nI + 1];
-                long pop = s.Population;
+                var here = present[si] = new List<int>();
+                long pop = pops[si] = s.Population;
                 if (!s.Alive || pop <= 0) continue;
+                var row = share[si];
                 foreach (var c in s.AllCohorts)
-                    for (int i = 0; i < c.Ideas.Count; i++) share[si][c.Ideas.IdAt(i)] += c.Ideas.CountAt(i);
-                for (int j = 1; j <= nI; j++) share[si][j] /= pop;
+                    for (int i = 0; i < c.Ideas.Count; i++)
+                    {
+                        int id = c.Ideas.IdAt(i);
+                        if (row[id] == 0) here.Add(id);
+                        row[id] += c.Ideas.CountAt(i);
+                    }
+                here.Sort();
+                foreach (int j in here) row[j] /= pop;
             }
             // Exposure from neighbours, more along busy trade links.
             var exposure = new double[nS][];
@@ -176,17 +187,22 @@ namespace CivSim.Core.Simulation
             foreach (var e in w.Edges)
             {
                 var a = Links.At(w, e.A); var b = Links.At(w, e.B);
-                if (a == null || b == null || !a.Alive || !b.Alive || a.Population <= 0 || b.Population <= 0) continue;
+                if (a == null || b == null || !a.Alive || !b.Alive || pops[a.Id - 1] <= 0 || pops[b.Id - 1] <= 0) continue;
                 double need = Simulator.AnnualConsumption(a, p) + Simulator.AnnualConsumption(b, p);
                 double trade = p.TradeEnabled ? TradeSystem.LinkTrade(w, a, b) // M11: ideas travel with merchants
                     : Math.Min(1, (a.FoodTradedYear + b.FoodTradedYear + a.GoodsTradedYear + b.GoodsTradedYear) / Math.Max(1, 0.1 * need));
                 double k = p.IdeaContactRate * Map.Access(e.Distance, p) * (1 + p.IdeaTradeWeight * trade);
-                for (int j = 1; j <= nI; j++)
+                // A religion spreads faster along its holy site's links (pilgrims).
+                foreach (int j in present[b.Id - 1])
                 {
-                    // A religion spreads faster along its holy site's links (pilgrims).
                     var idea = w.IdeaById(j);
                     double kj = idea.Temples > 0 && (idea.HolySite == a.Id || idea.HolySite == b.Id) ? k * (1 + p.HolySiteContact) : k;
                     exposure[a.Id - 1][j] += kj * share[b.Id - 1][j];
+                }
+                foreach (int j in present[a.Id - 1])
+                {
+                    var idea = w.IdeaById(j);
+                    double kj = idea.Temples > 0 && (idea.HolySite == a.Id || idea.HolySite == b.Id) ? k * (1 + p.HolySiteContact) : k;
                     exposure[b.Id - 1][j] += kj * share[a.Id - 1][j];
                 }
             }
@@ -196,7 +212,7 @@ namespace CivSim.Core.Simulation
                 foreach (var (from, str) in w.Settlements[si].Contacts)
                 {
                     double k = p.IdeaContactRate * p.ContactIdeas * str;
-                    for (int j = 1; j <= nI; j++) exposure[si][j] += k * share[from - 1][j];
+                    foreach (int j in present[from - 1]) exposure[si][j] += k * share[from - 1][j];
                 }
 
             // A notable preaching (M12) exposes their town to their idea.
@@ -213,13 +229,20 @@ namespace CivSim.Core.Simulation
                 if (of != 0 && of <= nI) exposure[si][of] += p.OfficialFaithExposure * share[capital.Id - 1][of];
             }
 
+            var held = new long[nI + 1]; // SpreadInCohort's snapshot, zeroed after each cohort
+            ResetResistance(nI + 1);
+            var touched = new List<int>();
             for (int si = 0; si < nS; si++)
             {
                 var s = w.Settlements[si];
-                if (!s.Alive || s.Population <= 0) continue;
+                if (!s.Alive || pops[si] <= 0) continue;
+                // The ideas with a local share or some exposure here, ascending: the only ones the loops below act on.
+                touched.Clear();
+                var sh = share[si]; var ex = exposure[si];
+                for (int j = 1; j <= nI; j++) if (sh[j] > 0 || ex[j] > 0) touched.Add(j);
                 // An idea reaching this settlement for the first time may arrive changed.
                 var variant = new Dictionary<int, int>();
-                for (int j = 1; j <= nI; j++)
+                foreach (int j in touched)
                 {
                     if (share[si][j] > 0 || exposure[si][j] <= 0 || w.IdeaById(j).Extinct || s.SeenIdeas.Contains(j)) continue;
                     double u = rng.NextDouble();
@@ -238,12 +261,12 @@ namespace CivSim.Core.Simulation
                 }
                 for (int b = 1; b < s.BandCount; b++)
                     foreach (var c in s.Bands[b])
-                        SpreadInCohort(w, s, c, share[si], exposure[si], variant, boosted, rng);
+                        SpreadInCohort(w, s, c, share[si], exposure[si], variant, boosted, touched, held, rng);
             }
         }
 
         private static void SpreadInCohort(World w, Settlement s, Cohort c, double[] share, double[] exposure, Dictionary<int, int> variant,
-                                           Dictionary<int, List<int>> boosted, Pcg32 rng)
+                                           Dictionary<int, List<int>> boosted, List<int> touched, long[] held, Pcg32 rng)
         {
             var p = w.Params;
             long n = c.Count;
@@ -260,12 +283,14 @@ namespace CivSim.Core.Simulation
                 recep *= orthodoxMajority ? p.CrisisDeepen : 1 + p.CrisisOpenness;
             }
             boosted.TryGetValue(c.Key.Group, out var leaderIdeas);
-            // Snapshot of this cohort's holders.
-            var held = new long[nI + 1];
-            for (int i = 0; i < c.Ideas.Count; i++) if (c.Ideas.IdAt(i) <= nI) held[c.Ideas.IdAt(i)] = c.Ideas.CountAt(i);
+            // Snapshot of this cohort's holders (a shared buffer, all zero on entry and cleared on the way out). Every
+            // idea held is in touched, as the cohort's holders count towards the local share.
+            var heldIds = _heldIds ?? (_heldIds = new List<int>());
+            heldIds.Clear();
+            for (int i = 0; i < c.Ideas.Count; i++) if (c.Ideas.IdAt(i) <= nI) { held[c.Ideas.IdAt(i)] = c.Ideas.CountAt(i); heldIds.Add(c.Ideas.IdAt(i)); }
             long believers = c.Ideas.BeliefTotal();
 
-            for (int j = 1; j <= nI; j++)
+            foreach (int j in touched)
             {
                 var idea = w.IdeaById(j);
                 double h = share[j] + exposure[j];
@@ -288,7 +313,7 @@ namespace CivSim.Core.Simulation
                     {
                         int k = c.Ideas.IdAt(i);
                         if (!c.Ideas.IsBeliefAt(i) || k == j) continue;
-                        fromOthers += c.Ideas.CountAt(i) * Math.Exp(-Math.Max(0, w.IdeaById(k).Effects[DefaultDefs.Orthodoxy]));
+                        fromOthers += c.Ideas.CountAt(i) * OrthodoxyResistance(w, k);
                     }
                     gain = Simulator.StochasticRound(rate * (Math.Max(0, n - believers) + p.BeliefSwitch * fromOthers), rng);
                 }
@@ -303,7 +328,35 @@ namespace CivSim.Core.Simulation
                 if (idea.IsBelief) believers = c.Ideas.BeliefTotal();
                 if (got > 0 && target != idea && target.Holders == 0) target.Holders = got;
             }
+            foreach (int j in heldIds) held[j] = 0;
             c.Ideas.Clamp(n);
+        }
+
+        [ThreadStatic] private static List<int> _heldIds;
+
+        // M16 performance: exp(-max(0, orthodoxy)) per belief, memoized for one Spread pass (an idea's effects are fixed
+        // once it is made, and the same input gives the same bits).
+        [ThreadStatic] private static double[] _resistance;
+
+        private static void ResetResistance(int n)
+        {
+            if (_resistance == null || _resistance.Length < n) _resistance = new double[Math.Max(64, 2 * n)];
+            for (int i = 0; i < _resistance.Length; i++) _resistance[i] = double.NaN;
+        }
+
+        private static double OrthodoxyResistance(World w, int id)
+        {
+            var r = _resistance;
+            if (id >= r.Length)
+            {
+                int old = r.Length;
+                Array.Resize(ref _resistance, Math.Max(2 * old, id + 1));
+                r = _resistance;
+                for (int i = old; i < r.Length; i++) r[i] = double.NaN;
+            }
+            double v = r[id];
+            if (double.IsNaN(v)) r[id] = v = Math.Exp(-Math.Max(0, w.IdeaById(id).Effects[DefaultDefs.Orthodoxy]));
+            return v;
         }
 
         /// <summary>A variant arising as an idea reaches a new settlement (no founder): the parent's effects plus noise.</summary>
@@ -380,21 +433,31 @@ namespace CivSim.Core.Simulation
             int nI = w.Ideas.Count, nA = w.Defs.Axes.Length;
             var holders = new long[nI + 1];
             var places = new int[nI + 1];
+            // M16 performance: one local-count buffer for every settlement, and the ideas held there in ascending order,
+            // so the loops visit only those (the same order and the same sums as scanning every idea).
+            var local = new long[nI + 1];
+            var here = new List<int>();
             foreach (var s in w.Settlements)
             {
                 if (s.IdeaEffect == null) s.IdeaEffect = new double[nA];
                 Array.Clear(s.IdeaEffect, 0, nA);
                 long pop = s.Population;
                 if (!s.Alive || pop <= 0) continue;
-                var local = new long[nI + 1];
+                foreach (int j in here) local[j] = 0;
+                here.Clear();
                 foreach (var c in s.AllCohorts)
-                    for (int i = 0; i < c.Ideas.Count; i++) local[c.Ideas.IdAt(i)] += c.Ideas.CountAt(i);
+                    for (int i = 0; i < c.Ideas.Count; i++)
+                    {
+                        int id = c.Ideas.IdAt(i);
+                        if (local[id] == 0) here.Add(id);
+                        local[id] += c.Ideas.CountAt(i);
+                    }
+                here.Sort();
                 foreach (var ch in s.Notables) foreach (var id in ch.Ideas) holders[id]++;
-                for (int j = 1; j <= nI; j++) if (local[j] > 0) s.SeenIdeas.Add(j);
+                foreach (int j in here) s.SeenIdeas.Add(j);
                 int major = 0; long best = 0; double shareSum = 0;
-                for (int j = 1; j <= nI; j++)
+                foreach (int j in here)
                 {
-                    if (local[j] == 0) continue;
                     holders[j] += local[j];
                     var idea = w.IdeaById(j);
                     if (local[j] >= 0.1 * pop) places[j]++;

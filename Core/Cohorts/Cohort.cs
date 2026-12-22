@@ -134,8 +134,9 @@ namespace CivSim.Core.Cohorts
                 if (into != null) into.TraitCounts[t] = m;
                 tc[t] -= m;
             }
-            var ideas = Ideas.TakeShare(k, n, rng); // same draws as Take, for deaths too
-            if (into != null) { into.Ideas = ideas; into.Grievance = Grievance; }
+            // Same draws as Take, for deaths too; the holders are written into the slice's own set (M16: no allocation).
+            if (into != null) { if (into.Ideas == null) into.Ideas = new IdeaSet(); into.Grievance = Grievance; }
+            Ideas.TakeShareInto(k, n, rng, into?.Ideas);
             for (int i = 0; i < Axes.Length; i++) TakeAverage(Axes[i], k, n, f, into != null ? into.Axes[i] : null);
             for (int i = 0; i < Skills.Length; i++) TakeAverage(Skills[i], k, n, f, into != null ? into.Skills[i] : null);
             if (Count == 0) { Array.Clear(tc, 0, tc.Length); Ideas.Clear(); }

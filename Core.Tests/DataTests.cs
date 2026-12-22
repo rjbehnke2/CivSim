@@ -23,6 +23,11 @@ public static partial class Program
         Run("Data: a mod pack changes the world, and a save made with it replays exactly", Test_DataModWorld);
         Run("Data: JSON numbers round-trip bit for bit", Test_DataNumbers);
         Run("Data: data/builtin.json is Write(), and data/example-mod.json applies", Test_DataFiles);
+        Run("Data (M16): a pack adds techniques, traits and commodities that act in the world, deterministically", Test_DataAdditions);
+        Run("Data (M16): a world with additions saves, loads and rewinds; Write round-trips it", Test_DataAdditionsSave);
+        Run("Data (M16): every error in added entries at once; fixed sections say why", Test_DataAdditionsValidation);
+        Run("Data (M16): a disabled technique is never invented nor taught", Test_DataDisable);
+        Run("Data (M16): more than 64 techniques, and data/example-additions.json", Test_DataManyTechs);
     }
 
     static string BuiltinPackText() { return DataPack.Write(DefaultDefs.Create()).Write(true); }
@@ -163,19 +168,20 @@ public static partial class Program
             p = BuiltinPack(); Entry(p, "techniques", "plough").Fields.RemoveAll(f => f.Key == "yield"); Fails(p, "techniques[plough]: missing field 'yield'", "missing field");
             p = BuiltinPack(); p.Get("people").Fields.RemoveAll(f => f.Key == "maxTraits"); Fails(p, "people: missing field 'maxTraits'", "missing knob");
             // Unknown names.
-            p = BuiltinPack(); Entry(p, "techniques", "plough").Set("id", JsonValue.Of("steam")); Fails(p, "unknown id 'steam'", "unknown technique");
+            p = BuiltinPack(); Entry(p, "techniques", "plough").Set("id", JsonValue.Of("steam")); Fails(p, "missing 'plough' (a full pack lists every built-in entry: entries cannot be removed", "a built-in technique left out (M16: steam is an addition, plough is missing)");
             p = BuiltinPack(); Entry(p, "techniques", "plough").Set("yeild", JsonValue.Of(1.2)); Fails(p, "unknown field 'yeild'", "unknown field");
             p = BuiltinPack(); Entry(p, "traits", "kind").Get("affinity").Set("charm", JsonValue.Of(0.5)); Fails(p, "unknown axis 'charm'", "unknown axis in a vector");
             p = BuiltinPack(); Entry(p, "events", "famine").Get("traitFactor").Set("greedy", JsonValue.Of(2.0)); Fails(p, "unknown trait 'greedy'", "unknown trait in a vector");
             p = BuiltinPack(); Entry(p, "actions", "preach").Get("ambitionFit").Set("love", JsonValue.Of(1.0)); Fails(p, "unknown ambition 'love'", "unknown ambition");
             p = BuiltinPack(); Entry(p, "techniques", "plough").Set("domain", JsonValue.Of("magic")); Fails(p, "expected one of farming", "unknown enum value");
             p = BuiltinPack(); Entry(p, "levers", "drought").Set("id", JsonValue.Of("earthquake")); Fails(p, "unknown id 'earthquake'", "unknown lever");
+            p = BuiltinPack(); Entry(p, "levers", "drought").Set("id", JsonValue.Of("earthquake")); Fails(p, "levers cannot be added in this version: each carries its rules in code", "a lever cannot be added");
             p = BuiltinPack(); Entry(p, "scenarios", "flame").Set("id", JsonValue.Of("conquer")); Fails(p, "unknown id 'conquer'", "unknown scenario");
             p = BuiltinPack(); p.Set("params", JsonValue.Parse("{\"NoSuchParam\":1}")); Fails(p, "params: unknown field SimParams.NoSuchParam", "unknown param");
-            // Wrong counts (fixed in this version), duplicates.
-            p = BuiltinPack(); p.Get("techniques").Add(JsonValue.Parse("{\"id\":\"steam\"}")); Fails(p, "15 entries, but this version has exactly 14", "a technique too many");
-            p = BuiltinPack(); p.Get("commodities").Items.RemoveAt(4); Fails(p, "4 entries, but this version has exactly 5", "a commodity too few");
-            p = BuiltinPack(); p.Get("actions").Items.RemoveAt(0); Fails(p, "19 entries, but this version has exactly 20", "an action too few");
+            // Entries left out (nothing can be removed, M16), an addition without its fields, duplicates.
+            p = BuiltinPack(); p.Get("techniques").Add(JsonValue.Parse("{\"id\":\"steam\"}")); Fails(p, "techniques[steam]: 'steam' is not a built-in id, so it is a new technique, which needs name, domain, tier (missing name, domain, tier)", "a new technique without its fields");
+            p = BuiltinPack(); p.Get("commodities").Items.RemoveAt(4); Fails(p, "commodities: missing 'luxury'", "a commodity left out");
+            p = BuiltinPack(); p.Get("actions").Items.RemoveAt(0); Fails(p, "actions: missing 'plot_coup'", "an action left out");
             p = BuiltinPack(); p.Get("techniques").Items[1] = JsonValue.Parse(p.Get("techniques").Items[0].ToString()); Fails(p, "'irrigation' is given twice", "a duplicate id");
             p = BuiltinPack(); Entry(p, "techniques", "calendar").Set("name", JsonValue.Of("writing")); Fails(p, "the name 'writing' is used twice", "a duplicate technique name");
             // Wrong types and ranges.
@@ -430,6 +436,290 @@ public static partial class Program
             var w = World.Create(defs, p, 2);
             for (int s = 0; s < 8; s++) Simulator.Step(w);
             Check(w.Population > 0, "a world runs with it");
+        }
+        finally { DataPack.Reset(); }
+    }
+
+    // ---------- M16: adding entries ----------
+
+    /// <summary>A partial pack adding two techniques, a trait and two commodities (data/example-additions.json's
+    /// entries), plus `extra` sections.</summary>
+    static JsonValue AddPack(string extra = "")
+    {
+        return PartialPack("\"techniques\":[{\"id\":\"glassmaking\",\"name\":\"glassmaking\",\"domain\":\"craft\",\"tier\":1,\"prereqs\":[\"pottery\"],\"resource\":\"materials\",\"craft\":1.08},"
+            + "{\"id\":\"watermill\",\"name\":\"the watermill\",\"domain\":\"farming\",\"tier\":3,\"prereqs\":[\"plough\",\"mathematics\"],\"need\":\"famine\",\"yield\":1.06,\"degrade\":0.9}],"
+            + "\"traits\":[{\"id\":\"shrewd\",\"name\":\"Shrewd\",\"frequency\":0.06,\"affinity\":{\"ambition\":0.3,\"curiosity\":0.3},\"modifier\":{\"ambition\":0.2}}],"
+            + "\"events\":[{\"id\":\"famine\",\"traitFactor\":{\"shrewd\":1.3}}],\"actions\":[{\"id\":\"hoard\",\"traitBonus\":{\"shrewd\":0.4}}],"
+            + "\"commodities\":[{\"id\":\"amber\",\"name\":\"amber\",\"kind\":\"luxury\",\"depositChance\":0.08,\"need\":0.002,\"decay\":0.02,\"value\":18},"
+            + "{\"id\":\"wool\",\"name\":\"wool\",\"kind\":\"staple\",\"depositChance\":0.2,\"need\":0.008,\"decay\":0.15,\"value\":2}]" + extra);
+    }
+
+    /// <summary>A world made as a caller makes one under a pack (the pack installed already).</summary>
+    static World PackWorld(JsonValue pack, ulong seed, int settlements, Action<SimParams> tweak = null)
+    {
+        var p = new SimParams { Settlements = settlements, PopulationPerSettlement = 10_000 };
+        tweak?.Invoke(p);
+        DataPack.Params(pack, p);
+        return World.Create(DataPack.Check(pack), p, seed);
+    }
+
+    static void Test_DataAdditions()
+    {
+        ulong h0 = DataWorldHash(5, 12, 40);
+        var pack = AddPack();
+        try
+        {
+            var defs = DataPack.Apply(pack);
+            Check(Techs.Count == 16 && Techs.All.Length == 16 && Commodities.Count == 7 && defs.Traits.Length == 9, "the tables hold the added entries (" + Techs.Count + " techniques, " + Commodities.Count + " commodities, " + defs.Traits.Length + " traits)");
+            var glass = Techs.All[14]; var mill = Techs.All[15];
+            Check(glass.Id == 14 && glass.Name == "glassmaking" && glass.Domain == TechDomain.Craft && glass.Prereqs.SequenceEqual(new[] { Techs.Pottery }) && glass.Craft == 1.08 && glass.Yield == 1 && glass.Defense == 0 && glass.Need == TechNeed.None,
+                "an added technique: its fields, and neutral values for those it leaves out");
+            Check(mill.Id == 15 && mill.Prereqs.SequenceEqual(new[] { Techs.Plough, Techs.Mathematics }) && mill.Tier == 3 && mill.Resource == TechResource.None, "and one after two built-in techniques");
+            Check(Commodities.All[5].Id == (Commodity)5 && Commodities.All[5].Kind == CommodityKind.Luxury && Commodities.All[6].Kind == CommodityKind.Staple && Names.Commodity(6) == "wool", "added commodities: their index, kind and name");
+            Check(Commodities.All[(int)Commodity.Salt].Kind == CommodityKind.Staple && Commodities.All[(int)Commodity.Tin].Kind == CommodityKind.Metal && Commodities.All[(int)Commodity.Luxury].Kind == CommodityKind.Luxury, "the built-ins keep their kinds");
+            var sh = defs.Traits[8];
+            Check(sh.Id == "shrewd" && sh.ExclusionGroup == -1 && sh.AxisAffinity[DefaultDefs.Ambition] == 0.3 && sh.AxisModifier[DefaultDefs.Ambition] == 0.2 && sh.AxisModifier[DefaultDefs.Patience] == 0, "an added trait");
+            Check(defs.Events.All(e => e.TraitFactor.Length == 9) && defs.Events[DefaultDefs.Famine].TraitFactor[8] == 1.3 && defs.Events[DefaultDefs.Plague].TraitFactor[8] == 1 && defs.Events[DefaultDefs.Famine].TraitFactor[DefaultDefs.Hoarder] == 2.5,
+                "every event's trait factors cover the new trait (1 unless given)");
+            Check(Actions.All.All(a => a.TraitBonus.Length == 9) && Actions.Of(ActionKind.Hoard).TraitBonus[8] == 0.4 && Actions.Of(ActionKind.Preach).TraitBonus[8] == 0 && Actions.Of(ActionKind.Hoard).TraitBonus[DefaultDefs.Hoarder] == 1.2,
+                "every action's trait bonuses cover it (0 unless given)");
+            var prm = DataPack.Params(pack, new SimParams());
+            Check(prm.InitialTraitFreq.Length == 9 && prm.InitialTraitFreq[8] == 0.06 && prm.InitialTraitFreq[DefaultDefs.Kind] == 0.12, "Params lengthens the starting frequencies");
+
+            // The world: arrays sized from the tables, the new entries at work, and determinism.
+            Action<SimParams> fast = q => { q.TechBase = 0.003; };
+            var w = PackWorld(pack, 21, 16, fast);
+            for (int st = 0; st < 60 * 4; st++) Simulator.Step(w);
+            var w2 = PackWorld(pack, 21, 16, fast);
+            for (int st = 0; st < 60 * 4; st++) Simulator.Step(w2);
+            Check(w.StateHash() == w2.StateHash(), "a world with additions is deterministic (" + w.StateHash().ToString("x16") + ")");
+            var live = w.Settlements.Where(x => x.Alive && x.Population > 0).ToList();
+            Check(w.TechInventions.Length == 16 && w.Sites.All(x => x.Deposits.Length == 7) && live.All(x => x.Techs.Length == 16 && x.Stock.Length == 7 && x.ShortageEvent.Length == 7)
+                && live.All(x => x.AllCohorts.All(c => c.TraitCounts.Length == 9)), "world, site, settlement and cohort arrays are sized from the tables");
+            Check(w.TechInventions[14] > 0 && w.Chronicle.Any(e => e.Type == WorldEventType.TechInvented && e.Detail == "glassmaking"), "the added technique is invented (" + w.TechInventions[14] + " times) and chronicled");
+            var knowsGlass = live.FirstOrDefault(x => x.Techs[14]);
+            Check(knowsGlass != null, "a settlement knows glassmaking");
+            if (knowsGlass != null)
+            {
+                double before = knowsGlass.TechCraft;
+                knowsGlass.Techs[14] = false; TechSystem.Recompute(knowsGlass, w.Params); double without = knowsGlass.TechCraft;
+                knowsGlass.Techs[14] = true; TechSystem.Recompute(knowsGlass, w.Params);
+                Near(before / without, 1.08, 1e-9, "and its craft multiplier is the pack's");
+            }
+            Check(live.Where(x => !(x.Techs[Techs.Plough] && x.Techs[Techs.Mathematics])).All(x => TechSystem.InventionRate(w, x, 15) == 0), "the watermill needs its prerequisites");
+            Check(live.All(x => x.Wanted[6] == 1) && live.All(x => x.Wanted[5] == x.Wanted[(int)Commodity.Luxury]), "wool is wanted everywhere like salt, amber with wealth like fine goods");
+            Check(w.Sites.Any(x => x.Deposits[6]) && live.Any(x => TradeSystem.HasDeposit(w, x, 6) && x.Stock[6] > 0), "wool is found and worked");
+            Check(!w.Chronicle.Any(e => e.Type == WorldEventType.Shortage && e.Commodity == 5), "no shortages of amber (a luxury)");
+            long shrewd = live.Sum(x => x.AllCohorts.Sum(c => c.TraitCounts[8]));
+            var shrewdChar = w.Characters.FirstOrDefault(c => c.Traits != null && c.Traits.Contains(8));
+            Check(shrewd > 0 && shrewdChar != null, "people and characters have the new trait (" + shrewd + " people)");
+            if (shrewdChar != null) Check(Biography.Of(w, shrewdChar.Id).Contains("hrewd"), "a biography names it");
+            var wb = World.Create(DefaultDefs.Create(), new SimParams { Settlements = 16, PopulationPerSettlement = 10_000, TechBase = 0.003 }, 21);
+            DataPack.Reset();
+            for (int st = 0; st < 20; st++) Simulator.Step(wb);
+            DataPack.Apply(pack);
+            var w3 = PackWorld(pack, 21, 16, fast);
+            for (int st = 0; st < 20; st++) Simulator.Step(w3);
+            Check(w3.StateHash() != wb.StateHash(), "and it differs from the built-in world");
+        }
+        finally { DataPack.Reset(); }
+        Check(Techs.Count == 14 && Commodities.Count == 5 && Techs.All.Length == Techs.BuiltinCount && Commodities.Count == Commodities.BuiltinCount, "Reset gives back the built-in tables");
+        Check(DataWorldHash(5, 12, 40) == h0, "and the built-in world");
+    }
+
+    static void Test_DataAdditionsSave()
+    {
+        var pack = AddPack();
+        try
+        {
+            // Write round-trips a resolved pack with additions: added entries are written whole, kinds for added
+            // commodities only.
+            var full = DataPack.Resolve(pack);
+            Check(full.Get("techniques").Items.Count == 16 && full.Get("traits").Items.Count == 9 && full.Get("commodities").Items.Count == 7, "a resolved pack lists the additions");
+            var g0 = Entry(full, "techniques", "glassmaking");
+            Check(g0.Has("yield") && g0.Has("defense") && !g0.Has("disabled") && Entry(full, "commodities", "amber").Get("kind").Text == "luxury" && !Entry(full, "commodities", "salt").Has("kind"),
+                "added entries written whole; kind only for added commodities, disabled only when true");
+            var d2 = DataPack.Apply(full);
+            var p2 = DataPack.Params(full, new SimParams());
+            Check(DataPack.Write(d2, p2).Write(true) == full.Write(true), "Write of the installed full pack is the pack");
+            Check(DataPack.Resolve(full).Write(true) == full.Write(true), "and it resolves to itself");
+
+            DataPack.Apply(pack);
+            var w = PackWorld(pack, 33, 12, q => q.TechBase = 0.003);
+            for (int st = 0; st < 40; st++) Simulator.Step(w);
+            var target = w.Settlements.First(x => x.Alive && x.Population > 0 && !w.Sites[x.SiteId - 1].Deposits[6]);
+            var iv = PlayerSystem.Apply(w, new InterventionPlan { Kind = LeverKind.RevealDeposit, Settlement = target.Id, Strength = 1, Years = 1, Commodity = 6 });
+            Check(iv != null && w.Sites[target.SiteId - 1].Deposits[6], "the player can reveal a vein of an added commodity");
+            for (int st = 0; st < 40; st++) Simulator.Step(w);
+            Check(w.Chronicle.Any(e => e.Commodity == 6 && EventText.Sentence(new StoryIndex(w), e, -1, true).Contains("wool")), "the chronicle names it");
+            ulong hash = w.StateHash();
+            var text = SaveGame.Of(w, pack, "additions").Write();
+            DataPack.Reset();
+            var g = SaveGame.Parse(text);
+            var loaded = Replay.Load(g);
+            Check(loaded.StateHash() == hash && Techs.Count == 16 && Commodities.Count == 7, "the save installs its pack and replays to the same hash");
+            var mid = Replay.To(g, g.Season - 24);
+            for (int st = 0; st < 24; st++) Simulator.Step(mid);
+            Check(mid.StateHash() == hash, "a rewind stepped on reaches it too");
+            DataPack.Reset();
+            var gFull = SaveGame.Parse(text); gFull.Data = DataPack.Resolve(pack);
+            Check(Replay.Load(gFull).StateHash() == hash, "and so does the save holding the resolved pack");
+            DataPack.Reset();
+            var gNone = SaveGame.Parse(text); gNone.Data = null;
+            bool threw = false;
+            try { Replay.Load(gNone); } catch (Exception) { threw = true; }
+            Check(threw, "without its pack the save is refused");
+        }
+        finally { DataPack.Reset(); }
+    }
+
+    static void Test_DataAdditionsValidation()
+    {
+        try
+        {
+            const string T = "\"domain\":\"craft\",\"tier\":1";
+            const string C = "\"depositChance\":0.1,\"need\":0.01,\"decay\":0.1,\"value\":3";
+            var bad = PartialPack(
+                "\"techniques\":[{\"id\":\"Steam Engine\",\"name\":\"steam engine\"," + T + "},{\"id\":\"steam__engine\",\"name\":\"steam engines\"," + T + "},"
+                + "{\"id\":\"steam\",\"name\":\"steam\"," + T + ",\"prereqs\":[\"kiln\"]},{\"id\":\"kiln\",\"name\":\"kiln\"," + T + "},{\"id\":\"kiln\",\"name\":\"kilns\"," + T + "},"
+                + "{\"id\":\"bellows\",\"name\":\"bellows\"},{\"id\":\"forge\",\"name\":\"pottery\"," + T + "}],"
+                + "\"traits\":[{\"id\":\"shrewd\",\"name\":\"Shrewd\"},{\"id\":\"grim\",\"name\":\"Grim\",\"frequency\":2}],"
+                + "\"commodities\":[{\"id\":\"amber\",\"name\":\"amber\",\"kind\":\"metal\"," + C + "},{\"id\":\"salt\",\"kind\":\"staple\"},{\"id\":\"wool\",\"name\":\"salt\",\"kind\":\"staple\"," + C + "}],"
+                + "\"actions\":[{\"id\":\"bribe\",\"verb\":\"bribed\"}],\"axes\":[{\"id\":\"charm\",\"name\":\"Charm\"}],\"skills\":[{\"id\":\"sailing\",\"name\":\"Sailing\"}],"
+                + "\"events\":[{\"id\":\"flood\",\"name\":\"Flood\"}],\"levers\":[{\"id\":\"meteor\",\"cost\":5}],\"scenarios\":[{\"id\":\"conquer\",\"name\":\"Conquer\"}]");
+            var want = new[]
+            {
+                "techniques: 'Steam Engine' is not a valid id for a new technique (snake_case",
+                "techniques: 'steam__engine' is not a valid id",
+                "techniques[steam].prereqs: 'kiln' is out of range: a prerequisite must be an earlier technique than 'steam'",
+                "techniques: 'kiln' is given twice",
+                "techniques[bellows]: 'bellows' is not a built-in id, so it is a new technique, which needs name, domain, tier (missing domain, tier)",
+                "techniques: the name 'pottery' is used twice",
+                "traits[shrewd]: 'shrewd' is not a built-in id, so it is a new trait, which needs name, frequency (missing frequency)",
+                "traits[grim].frequency: 2 is out of range [0, 1]",
+                "commodities[amber].kind: expected staple (always wanted, like salt) or luxury (wanted with wealth, like fine goods), not 'metal': metals' rules are in code",
+                "commodities[salt].kind: a built-in commodity's kind is fixed",
+                "commodities[wool].name: 'salt' is already the name of 'salt'",
+                "actions: unknown id 'bribe' (ids: plot_coup",
+                "actions cannot be added in this version: each carries its rules in code",
+                "axes: unknown id 'charm'", "axes cannot be added in this version",
+                "skills: unknown id 'sailing'", "skills cannot be added in this version",
+                "events: unknown id 'flood'", "formative events cannot be added in this version",
+                "levers: unknown id 'meteor'", "levers cannot be added in this version",
+                "scenarios: unknown id 'conquer'", "scenarios cannot be added in this version: each is won by a rule in code",
+            };
+            try
+            {
+                DataPack.Apply(bad);
+                Check(false, "a pack with bad additions should fail");
+            }
+            catch (DataPackException e)
+            {
+                foreach (var x in want) Check(e.Errors.Any(y => y.Contains(x)), "reported: " + x + (e.Errors.Any(y => y.Contains(x)) ? "" : " (got: " + string.Join(" | ", e.Errors) + ")"));
+                Check(e.Errors.Count == 17, "17 errors, all at once (" + e.Errors.Count + ")");
+            }
+            Check(DataPack.Current == null && Techs.Count == 14 && Commodities.Count == 5, "nothing was installed");
+
+            // Limits, and an added trait or technique named in a vector or a prerequisite before it exists.
+            var many = new System.Text.StringBuilder();
+            for (int i = 0; i < 27; i++) many.Append((i > 0 ? "," : "") + "{\"id\":\"ore" + i + "\",\"name\":\"ore " + i + "\",\"kind\":\"staple\"," + C + "}");
+            Fails(PartialPack("\"commodities\":[" + many + "]"), "'ore26': at most 31 commodities in all (a polity's monopolies are bits of a 32-bit integer)", "too many commodities");
+            var techs = new System.Text.StringBuilder();
+            for (int i = 0; i < 243; i++) techs.Append((i > 0 ? "," : "") + "{\"id\":\"t" + i + "\",\"name\":\"t" + i + "\"," + T + "}");
+            Fails(PartialPack("\"techniques\":[" + techs + "]"), "'t242': at most 256 techniques in all", "too many techniques");
+            Fails(PartialPack("\"techniques\":[{\"id\":\"plough\",\"prereqs\":[\"kiln\"]},{\"id\":\"kiln\",\"name\":\"kiln\"," + T + "}]"), "'kiln' is out of range: a prerequisite must be an earlier technique than 'plough'", "a built-in technique cannot need an added one");
+            Fails(PartialPack("\"actions\":[{\"id\":\"preach\",\"traitBonus\":{\"shrewd\":1}}]"), "unknown trait 'shrewd'", "a trait bonus for a trait no pack adds");
+            // A full pack with additions: the new entries need only their required fields; built-in ones every field.
+            var fullAdd = BuiltinPack();
+            fullAdd.Get("techniques").Add(JsonValue.Parse("{\"id\":\"kiln\",\"name\":\"kiln\"," + T + "}"));
+            fullAdd.Get("traits").Add(JsonValue.Parse("{\"id\":\"grim\",\"name\":\"Grim\",\"frequency\":0.05}"));
+            fullAdd.Get("commodities").Add(JsonValue.Parse("{\"id\":\"wool\",\"name\":\"wool\",\"kind\":\"staple\"," + C + "}"));
+            var dfa = DataPack.Apply(fullAdd);
+            Check(Techs.Count == 15 && dfa.Traits.Length == 9 && Commodities.Count == 6, "a full pack can add entries too");
+        }
+        finally { DataPack.Reset(); }
+    }
+
+    static void Test_DataDisable()
+    {
+        Check(BuiltinPack().Get("techniques").Items.All(x => !x.Has("disabled")) && BuiltinPack().Get("commodities").Items.All(x => !x.Has("kind")), "the built-in pack writes no optional fields");
+        try
+        {
+            Action<SimParams> fast = q => { q.TechBase = 0.004; };
+            var none = PartialPack("");
+            var off = PartialPack("\"techniques\":[{\"id\":\"writing\",\"disabled\":true}]");
+            DataPack.Apply(none);
+            var wb = PackWorld(none, 8, 16, fast);
+            for (int st = 0; st < 80 * 4; st++) Simulator.Step(wb);
+            Check(wb.TechInventions[Techs.Writing] > 0, "with the built-ins, writing is invented in this world (" + wb.TechInventions[Techs.Writing] + " times)");
+            DataPack.Apply(off);
+            Check(Techs.All[Techs.Writing].Disabled && !Techs.All[Techs.Plough].Disabled, "writing is disabled");
+            var w = PackWorld(off, 8, 16, fast);
+            for (int st = 0; st < 80 * 4; st++) Simulator.Step(w);
+            Check(w.TechInventions[Techs.Writing] == 0 && w.TechInventions[Techs.Calendar] == 0 && w.TechInventions[Techs.Mathematics] == 0, "neither it nor what needs it is invented");
+            Check(w.Settlements.All(x => x.Techs == null || (!x.Techs[Techs.Writing] && !x.Techs[Techs.Calendar] && !x.Techs[Techs.Mathematics])), "and no one knows them");
+            Check(w.Settlements.Where(x => x.Alive).All(x => TechSystem.InventionRate(w, x, Techs.Writing) == 0), "its invention rate is 0 everywhere");
+            Check(w.TechInventions.Sum() > 0, "other techniques are invented");
+            // Taught: a settlement that somehow knows it does not pass it on.
+            var a = w.Settlements.First(x => x.Alive && x.Population > 0);
+            a.Techs[Techs.Writing] = true;
+            for (int st = 0; st < 20 * 4; st++) Simulator.Step(w);
+            Check(w.Settlements.Where(x => x.Id != a.Id && x.FoundedFrom != a.Id).All(x => x.Techs == null || !x.Techs[Techs.Writing]), "it does not spread from the one that knows it (only its own settlers carry it)");
+            var written = DataPack.Write(DataPack.Check(off));
+            Check(Entry(written, "techniques", "writing").Get("disabled").Bool && !Entry(written, "techniques", "plough").Has("disabled"), "Write gives \"disabled\": true for it alone");
+            DataPack.Reset();
+            Fails(PartialPack("\"techniques\":[{\"id\":\"writing\",\"disabled\":\"yes\"}]"), "techniques[writing].disabled: expected true or false", "disabled must be true or false");
+        }
+        finally { DataPack.Reset(); }
+        // "disabled": false everywhere is the built-in world.
+        var allOn = new System.Text.StringBuilder();
+        for (int t = 0; t < Techs.Count; t++) allOn.Append((t > 0 ? "," : "") + "{\"id\":\"" + DataPack.Snake(typeof(Techs).GetFields().First(f => f.IsLiteral && f.Name != "BuiltinCount" && (int)f.GetRawConstantValue() == t).Name) + "\",\"disabled\":false}");
+        ulong h0 = DataWorldHash(4, 10, 30);
+        try { Check(DataWorldHash(4, 10, 30, DataPack.Apply(PartialPack("\"techniques\":[" + allOn + "]"))) == h0, "\"disabled\": false on every technique gives the built-in world"); }
+        finally { DataPack.Reset(); }
+    }
+
+    static void Test_DataManyTechs()
+    {
+        try
+        {
+            // 60 added techniques: 74 in all, more than one 64-bit word in the state hash.
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < 60; i++) sb.Append((i > 0 ? "," : "") + "{\"id\":\"lore" + i + "\",\"name\":\"lore " + i + "\",\"domain\":\"knowledge\",\"tier\":1" + (i > 0 ? ",\"prereqs\":[\"lore" + (i - 1) + "\"]" : "") + ",\"invention\":1.01}");
+            var pack = PartialPack("\"techniques\":[" + sb + "]");
+            DataPack.Apply(pack);
+            Check(Techs.Count == 74, "74 techniques");
+            Action<SimParams> fast = q => { q.TechBase = 0.02; };
+            var w = PackWorld(pack, 3, 10, fast);
+            for (int st = 0; st < 40 * 4; st++) Simulator.Step(w);
+            var w2 = PackWorld(pack, 3, 10, fast);
+            for (int st = 0; st < 40 * 4; st++) Simulator.Step(w2);
+            Check(w.StateHash() == w2.StateHash(), "deterministic with 74 techniques");
+            var s = w.Settlements.First(x => x.Alive && x.Techs != null);
+            ulong h = w.StateHash();
+            s.Techs[70] = !s.Techs[70];
+            Check(w.StateHash() != h, "a technique past the 64th changes the hash");
+            s.Techs[6] = !s.Techs[6];
+            ulong h2 = w.StateHash();
+            s.Techs[70] = !s.Techs[70];
+            Check(w.StateHash() != h2 && w.StateHash() != h, "and so does one in the first word, apart from it");
+            s.Techs[6] = !s.Techs[6];
+            Check(w.StateHash() == h, "flipped back, the same hash");
+            int deep = w.Settlements.Where(x => x.Techs != null).Max(x => Enumerable.Range(14, 60).Count(t => x.Techs[t]));
+            Check(deep > 0, "added techniques are learned (" + deep + " at most in one settlement)");
+
+            // data/example-additions.json.
+            var root = RepoRoot();
+            Check(root != null, "found the repo root");
+            if (root == null) return;
+            var ex = JsonValue.Parse(File.ReadAllText(Path.Combine(root, "data", "example-additions.json")));
+            Check(DataPack.IsPartial(ex) && ex.Get("comment")?.AsString()?.Length > 40, "the additions example is partial and explains itself");
+            var defs = DataPack.Apply(ex);
+            Check(Techs.Count > 14 && Commodities.Count > 5 && defs.Traits.Length > 8, "it adds at least one technique, trait and commodity (" + (Techs.Count - 14) + ", " + (defs.Traits.Length - 8) + ", " + (Commodities.Count - 5) + ")");
+            Check(Commodities.All.Skip(5).Any(c => c.Kind == CommodityKind.Luxury) && Commodities.All.Skip(5).Any(c => c.Kind == CommodityKind.Staple), "a luxury and a staple");
+            var we = PackWorld(ex, 2, 10);
+            for (int st = 0; st < 20 * 4; st++) Simulator.Step(we);
+            Check(we.Population > 0, "a world runs with it");
         }
         finally { DataPack.Reset(); }
     }

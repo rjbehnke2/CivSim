@@ -236,7 +236,7 @@ namespace CivSim.Core.Simulation
             foreach (var idea in Ideas) { h = Mix(h, (ulong)idea.Id); h = Mix(h, Bits(idea.Appeal)); h = Mix(h, (ulong)idea.Holders); foreach (var x in idea.Effects) h = Mix(h, Bits(x)); }
             foreach (var s in Settlements)
             {
-                if (s.Techs != null) { ulong m = 0; for (int i = 0; i < s.Techs.Length; i++) if (s.Techs[i]) m |= 1UL << i; h = Mix(h, m); }
+                if (s.Techs != null) { ulong m = 0; for (int i = 0; i < s.Techs.Length; i++) { if (i > 0 && (i & 63) == 0) { h = Mix(h, m); m = 0; } if (s.Techs[i]) m |= 1UL << i; } h = Mix(h, m); } // M16 data: 64 techniques a word, so 64 or fewer hash as before
                 h = Mix(h, Bits(s.SoilQuality));
             }
             foreach (var pol in Polities)

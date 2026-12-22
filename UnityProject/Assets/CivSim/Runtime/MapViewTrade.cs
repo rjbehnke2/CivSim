@@ -202,7 +202,7 @@ namespace CivSim.Viewer
                 for (int k = 0; k < Commodities.Count; k++)
                 {
                     var dot = NewSprite(Commodities.All[k].Name, group, discSprite, 4);
-                    dot.color = CommodityColors[k];
+                    dot.color = CommodityColor(k); // M16: packs may add commodities
                     dot.transform.localScale = new Vector3(DepositSize, DepositSize, 1);
                     dot.gameObject.SetActive(false);
                     depositDots[i][k] = dot;
@@ -272,8 +272,15 @@ namespace CivSim.Viewer
 
         // ---------- shared definitions (the UI and the check use these too) ----------
 
-        /// <summary>A commodity's colour (Commodities.All index), or the staples' for -1 (or anything out of range).</summary>
-        public static Color CommodityColor(int k) { return k >= 0 && k < CommodityColors.Length ? CommodityColors[k] : StaplesColor; }
+        /// <summary>A commodity's colour (Commodities.All index; one made up for a commodity a pack adds), or the staples' for -1
+        /// (or anything out of range).</summary>
+        public static Color CommodityColor(int k)
+        {
+            if (k >= 0 && k < CommodityColors.Length) return CommodityColors[k];
+            // M16: a commodity a data pack adds gets its own colour, spread round the hue circle by the golden ratio
+            if (k >= 0 && k < Commodities.Count) return Color.HSVToRGB((0.13f + 0.618034f * k) % 1f, 0.5f, 0.92f);
+            return StaplesColor;
+        }
 
         /// <summary>The busiest link's route level (TradeRoute.Level), 0 when none.</summary>
         public static double MaxRouteLevel(World w)

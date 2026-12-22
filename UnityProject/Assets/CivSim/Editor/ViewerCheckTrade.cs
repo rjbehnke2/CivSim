@@ -135,7 +135,7 @@ namespace CivSim.Editor
                 else if (r.Road)
                 {
                     roadsShown++;
-                    var want = r.Goods >= 0 && r.Goods < nk ? MapView.CommodityColors[r.Goods] : MapView.StaplesColor;
+                    var want = r.Goods >= 0 && r.Goods < nk ? MapView.CommodityColor(r.Goods) : MapView.StaplesColor;
                     float width = MapView.RoadMinWidth + MapView.RoadWidthScale * (float)t;
                     if (map.RoadColor(i) != want || Mathf.Abs(map.RoadWidth(i) - width) > 1e-4f) miss("edge " + i + " road colour or width");
                 }
@@ -162,7 +162,7 @@ namespace CivSim.Editor
                 var want = Enumerable.Range(0, nk).Where(k => w.Sites[i].Deposits[k]).ToList();
                 var shown = map.DepositDotsShown(i);
                 if (!shown.SequenceEqual(want)) miss("site " + (i + 1) + " deposits " + string.Join(",", shown) + " vs " + string.Join(",", want));
-                foreach (int k in shown) if (map.DepositDotColor(i, k) != MapView.CommodityColors[k]) miss("site " + (i + 1) + " deposit colour " + k);
+                foreach (int k in shown) if (map.DepositDotColor(i, k) != MapView.CommodityColor(k)) miss("site " + (i + 1) + " deposit colour " + k);
                 dots += shown.Count;
             }
             Check(wrong == 0 && lines + roadsShown > 0 && dots == deposits, "Trade map: " + lines + " trade lines (width by level against the busiest link's), " + roadsShown + " roads in their commodity's colour, "

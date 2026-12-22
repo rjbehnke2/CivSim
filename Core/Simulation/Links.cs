@@ -245,9 +245,9 @@ namespace CivSim.Core.Simulation
                 var c = from.Main(b);
                 long k = Simulator.StochasticRound(rate * p.MigrationAgeWeight[b] * c.Count, rng);
                 if (k <= 0 || c.Count <= 1) continue;
-                var slice = Splitter.TakeShifted(c, Math.Min(k, c.Count - 1), axisShift, null, rng);
-                moved += slice.Count;
-                to.Main(b).Absorb(slice);
+                long kk = Math.Min(k, c.Count - 1);
+                Splitter.MoveShifted(c, to.Main(b), kk, axisShift, null, rng); // M16: TakeShifted + Absorb without allocating
+                moved += c.Axes.Length > 0 ? kk : 0; // the slice's count
             }
             return moved;
         }

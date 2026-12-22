@@ -38,7 +38,18 @@ namespace CivSim.Viewer
         public const int WhisperPeopleShown = 40, InspireIdeasShown = 30;
         public const string HandSuffix = "  [your hand]";
         public static readonly string[] CategoryNames = { "Climate and weather", "Disease", "Resources and land", "Nudging people", "Realms", "Fate" };
-        public static readonly int[] DepositCommodities = { (int)Commodity.Salt, (int)Commodity.Copper, (int)Commodity.Tin, (int)Commodity.Iron };
+        /// <summary>The commodities a deposit lever can name: the built-in ones with deposits, then any a data pack adds (M16).</summary>
+        public static int[] DepositCommodities
+        {
+            get
+            {
+                var list = new List<int> { (int)Commodity.Salt, (int)Commodity.Copper, (int)Commodity.Tin, (int)Commodity.Iron };
+                for (int k = Commodities.BuiltinCount; k < Commodities.Count; k++) list.Add(k);
+                return list.ToArray();
+            }
+        }
+
+        static List<string> CommodityChoices() { return new[] { "the land decides" }.Concat(DepositCommodities.Select(Commodities.Name)).ToList(); }
 
         Button playerTabButton, actButton, useSelectionButton, otherEndButton, useCharacterButton, scenarioStartButton;
         readonly Button[] storytellerButtons = new Button[4];
@@ -199,11 +210,13 @@ namespace CivSim.Viewer
             Section("Saves");
             var saveRow = new VisualElement(); saveRow.AddToClassList("button-row");
             var saveButton = new Button(() => { SaveStatus = app.SaveTo(ViewerApp.SavePath) ? "Saved: year " + app.World.Year + ", " + app.World.Player.Log.Count + " choices." : "Could not save now."; RefreshSaves(); }) { text = "Save" };
-            var loadButton = new Button(() => { SaveStatus = app.LoadFrom(ViewerApp.SavePath) ? "Loaded: year " + app.World.Year + ", replayed exactly." : "No save to load, or it does not replay."; RefreshSaves(); }) { text = "Load" };
+            var loadButton = new Button(() => { SaveStatus = app.LoadFrom(ViewerApp.SavePath) ? "Loaded: year " + app.World.Year + " (" + app.LastLoad + "); the charts start there." : "No save to load, or it does not replay."; RefreshSaves(); }) { text = "Load" };
+            // M16: a full load replays every season from the start, so the history charts cover the whole run (slower)
+            var fullLoadButton = new Button(() => { SaveStatus = app.LoadFrom(ViewerApp.SavePath, full: true) ? "Loaded: year " + app.World.Year + " (" + app.LastLoad + "), with the whole history." : "No save to load, or it does not replay."; RefreshSaves(); }) { text = "Load with history" };
             rewindSlider = new SliderInt("Rewind to year", 0, 1) { value = 0, showInputField = true };
             rewindSlider.AddToClassList("player-field");
             var rewindButton = new Button(() => { int y = rewindSlider.value; SaveStatus = app.RewindTo(y) ? "Back at year " + y + "; what you do now is a new branch." : "Nothing to rewind to."; RefreshSaves(); }) { text = "Rewind" };
-            foreach (var b in new[] { saveButton, loadButton, rewindButton }) { b.AddToClassList("small-button"); saveRow.Add(b); }
+            foreach (var b in new[] { saveButton, loadButton, fullLoadButton, rewindButton }) { b.AddToClassList("small-button"); saveRow.Add(b); }
             playerScroll.Add(rewindSlider);
             playerScroll.Add(saveRow);
             saveText = Text("");
@@ -265,7 +278,7 @@ namespace CivSim.Viewer
             grudgeTargetDropdown.RegisterValueChangedCallback(_ => { int i = grudgeTargetDropdown.index; if (i >= 0 && i < grudgeTargetIds.Count) SetPlanGrudge(plan.GrudgeKind, grudgeTargetIds[i]); });
             ideaDropdown = new DropdownField("Idea", new List<string>(), -1);
             ideaDropdown.RegisterValueChangedCallback(_ => { int i = ideaDropdown.index; if (i >= 0 && i < ideaIds.Count) SetPlanIdea(ideaIds[i]); });
-            commodityDropdown = new DropdownField("Commodity", new[] { "the land decides" }.Concat(DepositCommodities.Select(c => ((Commodity)c).ToString().ToLowerInvariant())).ToList(), 0);
+            commodityDropdown = new DropdownField("Commodity", CommodityChoices(), 0);
             commodityDropdown.RegisterValueChangedCallback(_ => { int i = commodityDropdown.index; SetPlanCommodity(i <= 0 ? -1 : DepositCommodities[i - 1]); });
             foreach (var d in new[] { ambitionDropdown, grudgeKindDropdown, grudgeTargetDropdown, ideaDropdown, commodityDropdown }) { d.AddToClassList("player-field"); planExtras.Add(d); }
             InitFateControls(); // M15: condition, omen sign, an order's follow-up
@@ -492,7 +505,7 @@ namespace CivSim.Viewer
                     : p.Kind == LeverKind.Inspire ? " (" + (p.Idea > 0 && p.Idea <= w.Ideas.Count ? "the idea " + w.IdeaById(p.Idea).Name : "a new idea") + ")" : "";
                 return "for " + who + extra;
             }
-            string deposit = (p.Kind == LeverKind.RevealDeposit || p.Kind == LeverKind.ExhaustDeposit) && p.Commodity >= 0 ? " (" + ((Commodity)p.Commodity).ToString().ToLowerInvariant() + ")" : "";
+            string deposit = (p.Kind == LeverKind.RevealDeposit || p.Kind == LeverKind.ExhaustDeposit) && p.Commodity >= 0 ? " (" + (p.Commodity < Commodities.Count ? Commodities.Name(p.Commodity) : "?") + ")" : "";
             if (p.Kind == LeverKind.Prophecy) return "in " + S(p.Settlement) + " (foretelling " + ConditionPhrase(w, p) + ")"; // M15
             if (p.Kind == LeverKind.Contingency)
                 return "on " + S(p.Settlement) + " (if " + ConditionPhrase(w, p) + ", then " + (p.Then != null && p.Then.Kind != LeverKind.Contingency ? PlayerSystem.Def(p.Then.Kind).Name + " " + PlaceLine(w, p.Then) : "nothing chosen") + ")";
@@ -741,6 +754,7 @@ namespace CivSim.Viewer
             grudgeTargetDropdown.EnableInClassList("hidden", e.Kind != LeverKind.Whisper);
             ideaDropdown.EnableInClassList("hidden", e.Kind != LeverKind.Inspire);
             commodityDropdown.EnableInClassList("hidden", e.Kind != LeverKind.RevealDeposit && e.Kind != LeverKind.ExhaustDeposit);
+            if (commodityDropdown.choices.Count != DepositCommodities.Length + 1) commodityDropdown.choices = CommodityChoices(); // M16: a pack may add commodities
             ShowFateFields();
         }
 
@@ -774,7 +788,7 @@ namespace CivSim.Viewer
             grudgeTargetDropdown.SetValueWithoutNotify(e.GrudgeTarget > 0 ? GrudgeTargetName(w, e.GrudgeKind, e.GrudgeTarget) ?? "" : "");
             ideaDropdown.SetValueWithoutNotify(e.Idea > 0 && e.Idea <= w.Ideas.Count ? w.IdeaById(e.Idea).Name : "a new idea");
             ambitionDropdown.SetValueWithoutNotify(e.Ambition == AmbitionKind.None ? "" : AmbitionName(e.Ambition));
-            commodityDropdown.SetValueWithoutNotify(e.Commodity < 0 ? "the land decides" : ((Commodity)e.Commodity).ToString().ToLowerInvariant());
+            commodityDropdown.SetValueWithoutNotify(e.Commodity < 0 || e.Commodity >= Commodities.Count ? "the land decides" : Commodities.Name(e.Commodity));
             ShowFateValues(w);
         }
 

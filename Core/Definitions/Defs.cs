@@ -135,8 +135,11 @@ namespace CivSim.Core.Definitions
         public const int Ambition = 0, Empathy = 1, Orthodoxy = 2, Curiosity = 3, Aggression = 4, Patience = 5;
         // Skill order: farming, crafting, combat, scholarship, leadership
         public const int Farming = 0, Crafting = 1, Combat = 2, Scholarship = 3, Leadership = 4;
-        // Trait order
+        // Trait order: the built-in traits the rules refer to; a data pack may add traits after them (M16), which act
+        // through their frequency, exclusion group, affinity, modifier, event factors and action bonuses only.
         public const int Zealot = 0, Visionary = 1, Defiant = 2, Kind = 3, Cruel = 4, Brave = 5, Craven = 6, Hoarder = 7;
+        /// <summary>How many traits the code defines (the constants above); WorldDefs.Traits may hold more.</summary>
+        public const int BuiltinTraitCount = 8; // M16 data: added traits come after the built-in ones
         // Formative event order
         public const int Famine = 0, Plague = 1, Conquest = 2, Migration = 3, HarshTax = 4, Raid = 5;
 
@@ -206,7 +209,7 @@ namespace CivSim.Core.Definitions
         /// <summary>Sparse trait-factor helper: F(trait, factor, ...); unlisted traits get 1.</summary>
         private static double[] F(params double[] pairs)
         {
-            var v = new double[8];
+            var v = new double[BuiltinTraitCount]; // M16 data: the built-in events' factors cover the built-in traits (DataPack pads them for added ones)
             for (int i = 0; i < v.Length; i++) v[i] = 1.0;
             for (int i = 0; i < pairs.Length; i += 2) v[(int)pairs[i]] = pairs[i + 1];
             return v;
