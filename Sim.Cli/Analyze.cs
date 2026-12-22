@@ -231,7 +231,8 @@ public static class Analyze
 
     static WorldResult One(ulong seed, int years, int settlementCount)
     {
-        var w = World.Create(DefaultDefs.Create(), new SimParams { Settlements = settlementCount }, seed);
+        var p0 = new SimParams { Settlements = settlementCount };
+        var w = World.Create(DataCommands.Defs(p0), p0, seed);
         var p = w.Params;
         var r = new WorldResult { StartPop = w.Population, LowestPop = w.Population };
         var st = new Dictionary<int, SettlementResult>();

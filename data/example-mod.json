@@ -1,0 +1,26 @@
+{
+  "format": "civsim-data",
+  "version": 1,
+  "base": "builtin",
+  "comment": "An example mod, 'Hard Soil': a partial pack on the built-in definitions that names only what it changes. Irrigation gives more but wears the land faster, and writing speeds invention more, so knowledge comes faster and soil exhaustion matters more. Salt is rarer and dearer. Famines mark the young more deeply as hoarders, and visionaries are rarer at the start. Plague costs the player a little more and a vision a little less. Inventions come a fifth faster everywhere (params).",
+  "traits": [
+    { "id": "visionary", "frequency": 0.02, "comment": "was 0.03" }
+  ],
+  "events": [
+    { "id": "famine", "traitFactor": { "hoarder": 3.0 }, "comment": "was 2.5; the other factors stay" }
+  ],
+  "techniques": [
+    { "id": "irrigation", "yield": 1.2, "degrade": 1.8, "comment": "was 1.12 and 1.5" },
+    { "id": "writing", "invention": 1.6, "comment": "was 1.4" }
+  ],
+  "commodities": [
+    { "id": "salt", "depositChance": 0.1, "value": 4, "comment": "was 0.15 and 3" }
+  ],
+  "levers": [
+    { "id": "plague", "cost": 24, "comment": "was 20" },
+    { "id": "vision", "cost": 20, "subtlety": 0.35, "comment": "was 25 and 0.3" }
+  ],
+  "params": {
+    "TechBase": 0.00024
+  }
+}

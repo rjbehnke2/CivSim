@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using CivSim.Core.Characters;
 using CivSim.Core.Definitions;
 using CivSim.Core.Player;
+using CivSim.Core.Save;
 using CivSim.Core.Simulation;
 using CivSim.Core.Story;
 using CivSim.Viewer;
@@ -197,6 +199,8 @@ namespace CivSim.Editor
             if (ui.ActEnabled != ok) return "Act enabled " + ui.ActEnabled;
             bool addressable = d.Target == LeverTarget.Character ? p.Character > 0 && p.Character <= w.Characters.Count
                 : d.Target == LeverTarget.Link ? p.Settlement > 0 && p.Settlement <= w.Settlements.Count && p.Other > 0 && p.Other <= w.Settlements.Count
+                : d.Target == LeverTarget.Polity ? p.Polity > 0 && p.Polity <= w.Polities.Count  // M14
+                : d.Target == LeverTarget.House ? p.House > 0 && p.House <= w.Characters.Count
                 : p.Settlement > 0 && p.Settlement <= w.Settlements.Count;
             var reach = addressable ? PlayerSystem.Reach(w, p) : new List<int>();
             if (!ui.PlanReach.SequenceEqual(reach)) return "reach [" + string.Join(",", ui.PlanReach) + "] vs [" + string.Join(",", reach) + "]";
@@ -286,10 +290,11 @@ namespace CivSim.Editor
                     if (m != null) { bad = kind + " (reach " + (d.MaxRadius + 1) + "): " + m; break; }
                     ui.SetPlanRadius(r);
                 }
-                if (d.Target == LeverTarget.Character) ui.SetPlanCharacter(0); else ui.SetPlanSettlement(0);
+                if (d.Target == LeverTarget.Character) ui.SetPlanCharacter(0); else if (d.Target == LeverTarget.House) ui.SetPlanHouse(0); else ui.SetPlanSettlement(0);
                 m = PlanMismatch(app, ui);
                 checkedPlans++;
-                string missing = d.Target == LeverTarget.Character ? "no such person, or they cannot be reached" : "no such settlement";
+                string missing = d.Target == LeverTarget.Character ? "no such person, or they cannot be reached" : d.Target == LeverTarget.Polity ? "no such realm"
+                    : d.Target == LeverTarget.House ? "no such house" : "no such settlement";
                 if (m == null && (ui.PlanAllowed || ui.PlanWhy != missing)) m = "a missing target is not refused as Core says: '" + ui.PlanWhy + "'";
                 if (m != null) { bad = kind + " (no target): " + m; break; }
             }
@@ -410,15 +415,15 @@ namespace CivSim.Editor
             var h = app.History;
             ui.SelectTab(ViewerUI.Tab.History);
             int first = h.Count > 0 ? h.Years[0] - h.Spans[0] + 1 : int.MaxValue, last = h.Count > 0 ? h.Years[h.Count - 1] : int.MinValue;
-            var perCat = new int[4];
+            var perCat = new int[HistoryRecorder.Categories];
             foreach (var e in w.Chronicle)
             {
                 var c = CategoryOfIntervention(e);
                 int y = World.YearOf(e.Season);
                 if (c.HasValue && y >= first && y <= last) perCat[(int)c.Value]++;
             }
-            bool totals = Enumerable.Range(0, 4).All(c => (int)h.Interventions[c].Sum() == perCat[c]);
-            bool chartsOk = ui.InfluenceChart.SampleCount == h.Count && ui.InterventionsChart.Lines.Count == 4 && ui.HandDeathsChart.SampleCount == h.Count && ui.ScenarioChart.SampleCount == (ps.Scenario != null ? ps.Scenario.History.Count : 0)
+            bool totals = Enumerable.Range(0, HistoryRecorder.Categories).All(c => (int)h.Interventions[c].Sum() == perCat[c]);
+            bool chartsOk = ui.InfluenceChart.SampleCount == h.Count && ui.InterventionsChart.Lines.Count == HistoryRecorder.Categories && ui.HandDeathsChart.SampleCount == h.Count && ui.ScenarioChart.SampleCount == (ps.Scenario != null ? ps.Scenario.History.Count : 0)
                 && (h.Count == 0 || ui.InfluenceChart.Lines[0].Value(h.Count - 1) == h.Influence[h.Count - 1]);
             Check(totals && chartsOk, label + ": player history: interventions per group over the samples ["
                 + string.Join(", ", perCat) + "] match the chronicle, influence now " + F1(ps.Influence) + ", reported deaths " + (h.Count > 0 ? h.InterventionDeaths[h.Count - 1] : 0)
@@ -428,6 +433,34 @@ namespace CivSim.Editor
         }
 
         /// <summary>The ninth pass: views on the main world, then a twin-world game played through the viewer.</summary>
+        /// <summary>Saves (M14) on the played world: saving and loading through the viewer replays to the same world as
+        /// Core's Replay does, refilling the history; rewinding gives the world Replay.To gives; the played world is
+        /// loaded back at the end for the checks that follow.</summary>
+        static void CheckSaves(ViewerApp app, ViewerUI ui)
+        {
+            var w = app.World;
+            ulong h = w.StateHash(); int season = w.Season, choices = w.Player.Log.Count;
+            var g = app.Save();
+            var direct = Replay.Load(SaveGame.Parse(g.Write()));
+            Check(direct.StateHash() == h && choices > 0, "saves: the played world's save (" + choices + " choices, year " + w.Year + ") replays in Core to the same hash");
+            string path = Path.Combine(Path.GetTempPath(), "civsim-viewercheck-save.json");
+            bool saved = app.SaveTo(path), loaded = app.LoadFrom(path);
+            var l = app.World;
+            Check(saved && loaded && l != w && l.StateHash() == h && l.Season == season && l.Player.Log.Count == choices && l.Player.Interventions.Count == w.Player.Interventions.Count,
+                "saves: saving and loading through the viewer gives the same world (hash " + l.StateHash().ToString("x16") + ")");
+            Check(app.History.Count > 0 && PlayerSampleMismatch(l, app.History) == null, "saves: loading refills the history charts by replaying (" + app.History.Count + " samples)");
+            int year = Math.Max(0, l.Year - 10);
+            var expect = Replay.To(g, 4 * year);
+            bool rewound = app.RewindTo(year);
+            Check(rewound && app.World.StateHash() == expect.StateHash() && app.World.Season == 4 * year && app.World.Player.Log.Count == expect.Player.Log.Count,
+                "saves: rewinding to year " + year + " through the viewer gives the world Replay.To gives (" + app.World.Player.Log.Count + " of " + choices + " choices kept)");
+            Check(!app.RewindTo(app.World.Year + 1), "saves: there is no rewinding into the future");
+            ui.SelectTab(ViewerUI.Tab.Player);
+            Check(ui.SaveStatus != null, "saves: the Saves section shows");
+            Check(app.LoadFrom(path) && app.World.StateHash() == h, "saves: the played world loads back");
+            File.Delete(path);
+        }
+
         static void CheckPlayer(ViewerApp app, ViewerUI ui)
         {
             CheckPlayerViews(app, ui, "main world");
@@ -458,7 +491,7 @@ namespace CivSim.Editor
             ui.SelectTab(ViewerUI.Tab.Player);
             var mode = StorytellerMode.Drama;
             ui.SetStoryteller(mode);
-            twin.Player.Storyteller = mode;
+            PlayerSystem.SetStoryteller(twin, mode);
             Check(w.Player.Storyteller == mode && ui.StorytellerText.StartsWith("Storyteller: Drama"), "the storyteller control sets Core's mode: '" + ui.StorytellerText + "'");
             var cat = Scenarios.All;
             int pick = Array.FindIndex(cat, d => Scenarios.Available(w, d.Id, out _));
@@ -513,6 +546,7 @@ namespace CivSim.Editor
             Check(w.StateHash() == twin.StateHash() && sampleBad == null, "30 more years with the storyteller on Drama: twins agree (year " + w.Year + ", " + w.Player.Interventions.Count
                 + " interventions, " + w.Player.Interventions.Count(iv => iv.ByStoryteller) + " by the storyteller), and every player history sample matches the world" + (sampleBad != null ? ": " + sampleBad : ""));
             CheckPlayerViews(app, ui, "played world");
+            CheckSaves(app, ui);
             ui.SetStoryteller(StorytellerMode.Off);
             CheckPasses(app, ui);
             CheckPlayerSynthetic(app, ui);

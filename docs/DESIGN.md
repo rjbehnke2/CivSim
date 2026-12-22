@@ -36,11 +36,12 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | Ideas system (religion, tech, culture) | **Implemented and tested (first pass)** | M8 adds technology: 14 authored techniques invented from need, resources, literacy and contact, spread along links, lost by shrinking towns; soil wear (section 6.19). M7 adds religion: temples, priests, prophets, holy sites, rivalry (section 6.17). M6: beliefs and customs held as shares per cohort; founded by notables, spread by contact, trade, migration and movements; schisms, local variants and blends. Section 6.14. Religion and technology build on it |
 | Polities and conflict | **Implemented and tested (first pass)** | M9: chiefdoms, councils and theocracies formed by colonies, strong notables, union and secession; rulers and houses; taxes, granaries, order, aid, laws and legitimacy (section 6.20). M10: wars fought in seasonal campaigns, conquest, sack, absorption, tribute, levies, generals and weariness (section 6.21) |
 | Chronicle (causal event log) | **Implemented; storytelling first pass** | Every event cites its causes; `Core/Story` names people and places and tells why-chains, biographies and timelines (section 6.18) |
-| Player agency | **Implemented and tested (first pass)** | M13: the player as an unseen force with 16 levers (climate and weather, disease, resources and land, nudging people), influence with subtlety pricing, a forecast before acting, consequence reports and Why? back to the player's hand, an optional storyteller (Calm, Drama, Chaos) and seven scored scenarios (section 6.24) |
+| Player agency | **Implemented and tested (second pass)** | M13: the player as an unseen force with 16 levers (climate and weather, disease, resources and land, nudging people), influence with subtlety pricing, a forecast before acting, consequence reports and Why? back to the player's hand, an optional storyteller (Calm, Drama, Chaos) and seven scored scenarios (section 6.24). M14: 7 more levers on realms and fate (a ruler's death, a mutiny, a border incident, an omen, a prophecy, a curse, standing orders), a bot playtester and tuning from it (section 6.25) |
+| Saves and data | **Implemented and tested** | M14: saves as replays with a hash check, rewinding and branching, JSON data packs for every definition table, partial packs for mods (section 6.25) |
 | Notable budget | **Implemented and tested** | M13: a living budget that scales with the world, yearly and per-town promotion caps with priorities by role, a hard cap (section 6.24) |
 | Unity project | **Created; Core compiles and runs in Unity** | M1.5. Unity 6000.7.1f1, URP 3D template, editor smoke test only |
-| Unity viewer / UI | **Ninth pass** | Map with faith, temple, holy-site, rivalry, technology, soil, polity, war, trade, resource, people and intervention layers (reach rings, closed passes); a Player tab (influence, lever palette, plan editor with cost, check, reach and forecast, interventions and their consequences, storyteller, scenarios) and a "your hand" view of the chronicle and Why?; settlement, temple, technology, polity, war, trade, character (mind and relationships), people, chronicle, Why?, timeline, faiths, technology, polities, wars, trade and history-chart panels (UI Toolkit). 286 viewer checks. Sections 6.16, 6.18 |
-| Headless batch runner (`Sim.Cli`) | **Implemented** | M2b: `run`, `batch` (distributions across seeds), `people` (biographies with causal chains); `analyze` (balance report, section 6.8) |
+| Unity viewer / UI | **Ninth pass** | Map with faith, temple, holy-site, rivalry, technology, soil, polity, war, trade, resource, people and intervention layers (reach rings, closed passes); a Player tab (influence, lever palette, plan editor with cost, check, reach and forecast, interventions and their consequences, storyteller, scenarios) and a "your hand" view of the chronicle and Why?; settlement, temple, technology, polity, war, trade, character (mind and relationships), people, chronicle, Why?, timeline, faiths, technology, polities, wars, trade and history-chart panels (UI Toolkit). 286 viewer checks. M14: Save, Load and Rewind, realm and house targets, Realms and Fate groups; 293 viewer checks. Sections 6.16, 6.18, 6.25 |
+| Headless batch runner (`Sim.Cli`) | **Implemented** | M2b: `run`, `batch` (distributions across seeds), `people` (biographies with causal chains); `analyze` (balance report, section 6.8). M14: `--save`, `load`, `rewind`, `data export`/`check`, `--data`, `play` (the bot playtester) |
 
 ---
 
@@ -139,6 +140,14 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D90 | **Scenarios** (the user's "goals and scenarios"): seven optional goals (keep a faith alive, unite the land, no dark age, a great city, peace, a dynasty, feed them all), each with a deterministic target, a span, a final outcome, and a score of 80 × progress + 20 × progress × thrift (the share of the player's influence left unspent). No scenario is a free run. |
 | D91 | **The notable budget** (roadmap item and risk "promotion storms"): the hard cap (2000 living) binds everyone; rulers, generals and a theocracy's high priest pass every other limit; high priests, prophets, merchants and riot leaders must fit a living budget of max(60, 4 per settlement), 16 living per town, max(12, 0.25 per settlement) rises a year world-wide and 5 a town, each role only up to a share of a limit (riot leaders 0.7, merchants 0.8, prophets 0.9, priests 1.0), so riot leaders are refused first. The player's raise passes the quotas but counts toward them. Default worlds are unchanged; a storm world raises 41% fewer riot leaders. |
 | D92 | **Parallel work, third round** (the user's "run it in parallel"): the main session wrote the skeleton (intervention data, the player system, hooks in the loop and every promotion site gated, stubs, empty tests, conventions) and the people levers; five agents built the environment levers, scenarios and storyteller, the consequence story, the notable budget and the viewer's ninth pass, each owning its files, merged by copying and re-verified together. |
+| D93 | **A save is a replay** (the user's "save/load"): seed, the parameters that differ from the defaults, the data pack, the season, the state hash and the player's log (`PlayerState.Log`: interventions, storyteller changes, scenarios started and stopped, each with its season). Loading builds the world again and re-applies the log at the same seasons before each step; the hash must match or the load is refused. Storyteller interventions and standing orders firing are not logged: replay makes them again. Saves are small and can't drift from the rules, but loading costs as much as playing the years again. |
+| D94 | **Rewinding and branching** (Q8): a rewind is the save's log cut at a season and replayed to it; playing on from there branches history, and the old save is untouched. There is no rewinding into the future. The viewer has Save, Load and a "rewind to year" slider; the CLI has `--save`, `load` and `rewind`. |
+| D95 | **Definitions in JSON data packs** (the user's "JSON definitions"; Q13 partly answered): axes, skills, traits, the correlation matrix, formative events, people settings, techniques, commodities, actions, levers and scenarios are written as a pack (`data/builtin.json`, `civsim data export`) and can be replaced by one. Ids and counts are fixed in this version (the code finds things by them); names, numbers and texts change. A partial pack (`"base": "builtin"`) names only what it changes. Every problem in a pack is reported at once and nothing is installed. A pack is process-wide: rows are replaced in the static tables until the next pack or `Reset`. The built-in pack gives identical hashes. Rules stay in code. |
+| D96 | **Levers on realms** (Q6's open part): a ruler's death (through the ordinary death, so succession and disputes follow), a mutiny (a general killed by their own army in a war), a border incident between neighbours (enmity and war urge; war is never forced, a truce breaks only at strength 0.8 or more) and an omen (legitimacy up or down, an ill omen feeding a coup plot). They use no randomness. A war declared within 5 years of an incident cites it. |
+| D97 | **Levers that act later** (Q6's open part): a prophecy (a seer is raised; if what was foretold happens at the place in time, the seer gains standing and the faith gains believers there and next door, else both lose), a curse on a house (lost standing and wealth, deaths, and grudges among the survivors) and a standing order "if this, then that" (when a condition comes about at a place, another lever acts). The seven conditions are famine, plague, war, a ruler's fall, growth, riot and raid. A standing order's follow-up is prepaid and refunded if it lapses or no longer applies; orders can't be nested, and the storyteller never sets one. |
+| D98 | **A bot playtester** (`civsim play`): seven strategies (none, random, the three storytellers, greedy and thrifty planners for each scenario) play every scenario from year 60 over many seeds. Twin games with one action left out measure each lever's payoff per 100 influence. Forecasts are compared with what followed, and the storyteller's choices are counted. Proposals are applied in memory with `--tuned`. The strategies use only Check, Preview and Apply, and replaying a game's log reaches the same hash. |
+| D99 | **Tuning from the playtest**: influence returns 9 a year (was 6) and each ring of reach costs 0.8 (was 1.5); enriching the soil costs 18 (was 10, it paid three times any other lever). Scenario thresholds come from the measured spread with no player (unite 0.3 of settlements, a city 1.45× its size, no war for peace, 0.7 famines per settlement-century, learning falling 0.0125, a dynasty for 7 generations). The storyteller's rules were adjusted so they fire (Drama 10 a year every 2 years, rivalry 0.5, proud 0.55; Calm soil 0.9, plagues within a season, and a famine in the past year counts as hunger). Keep the flame now picks a faith that doesn't already hold its towns. None of this touches a world without a player. |
+| D100 | **Parallel work, fourth round** (the user's "1, 2 and 3 in parallel"): the main session wrote the skeleton (the player log, lever categories and targets, JSON, saves, replay, CLI and viewer hooks) and built saves, rewinding and the viewer's part; three agents built the data packs, the realm and fate levers, and the bot playtester. One hook outside an agent's files (War.cs) was applied at merge, and the playtester's proposals were then adopted (D99). |
 | D77 | **Parallel core work** (the user's choice of "one extra agent" over three): the main session wrote a compiling skeleton (commodity data, event types, settings, route stubs with neutral defaults, empty test files) and gave a core agent sole ownership of `Routes.cs`, `SimParams.Routes.cs` and `RouteTests.cs`; `SimParams` became a partial class for that. A viewer agent built the trade display against the skeleton's API at the same time | No merge conflicts; the agent's requests outside its files (test tweaks, roads in transport loss) were applied at merge |
 
 ---
@@ -892,6 +901,27 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
   - Over budget, notables are refused rather than faded early.
 - Reference hashes: 6.7 setup `882afc2e42dd3961`, groups reference world `4af9b4f10406cb10`; both identical under Mono and .NET.
 
+### 6.25 M14: Saves, data packs, more levers and a playtester (complete, first pass)
+
+- **What exists:**
+  - `Core/Data/Json.cs` and `ObjectJson.cs` (main session): an ordered JSON value that keeps numbers as text (doubles written "R", so they round-trip bit for bit), and reflection over public fields in ordinal order for parameters.
+  - `Core/Save/SaveGame.cs` (main session): `SaveGame` (D93) with `Of`, `Write`, `Parse`, `Cut`, and `Replay` (`Begin`, `Load`, `To`, `Rewind`, `Do`). `PlayerSystem` logs every player choice (`PlayerAction`). The CLI's `SaveCommands.cs`; the viewer's Saves section (Save, Load, a "rewind to year" slider), which refills its history charts by replaying.
+  - `Core/Data/DataPack.cs` (data agent): `Write`, `Apply`, `Check`, `Resolve`, `Params`, `Reset`, `Builtin`, `Current`, and `DataPackException` listing every error (D95). `data/builtin.json` (1,186 lines, regenerated by `civsim data export` and checked by a test) and `data/example-mod.json` ("Hard Soil", a partial pack). `Sim.Cli/DataCommands.cs`: `data export`, `data check` (the changes from the built-ins), `--data` on run, batch, people and analyze.
+  - `Core/Player/RealmLevers.cs` and `FateLevers.cs` (levers agent): the seven levers (D96, D97), their forecasts (a chance of war or of the prophecy coming true, `Forecast.Chance`) and texts in both voices; fate state on the intervention (`Intervention.Fate.cs`); parameters in `SimParams.Levers2.cs`. The storyteller's Chaos uses them and Drama has an old-enemies incident rule. One hook: `WarSystem.Declare` cites a recent incident.
+  - `Sim.Cli/Play*.cs` (playtest agent): `civsim play` (D98) with `--scenario`, `--strategy`, `--seeds`, `--twins`, `--tuned off|on|both` and `--probe`.
+  - Plan targets for realms (`Polity`, `OtherPolity`) and houses (`House`), with condition, sign and follow-up fields; `Reach` and checks refuse unset targets without throwing. `PlayerSystem.HouseSeat` finds a living founder's house.
+- **Saves:** a world run 80 years, saved, loaded and run 20 more reaches the hash of a direct 100-year run; a rewind to year 50 and a load match; a modded world saves its pack and loads in a fresh process; a save without its pack is refused by the hash check.
+- **Playtest (24 seeds, wins with no player / greedy, before the levers merged):** before tuning flame 67/75, unite 0/0, dark age 100/100, city 4/38, peace 71/79, dynasty 62/62, feed 25/38; after unite 12/8, dark age 50/58, city 8/54, peace 29/33, dynasty 23/31, feed 12/29. With the new levers (8 seeds) none dominates: the best payoffs per 100 influence are standing orders +0.38, omens +0.35 and incidents +0.24, the worst whispers −0.26. Drama intervenes 12 times in 30 years (was 8, nearly all whispers) and now uses droughts, whispers and visions.
+- **Tests:** 3,636 checks, all passing (new: `SaveTests.cs` 5 tests, `DataTests.cs` 8, `Lever2Tests.cs` 12): JSON round trips of awkward doubles; saves replayed, cut, refused; packs validated case by case, partial packs, identical hashes with the built-in pack over 100 years, modded saves; every new lever's effect against a twin, its causal trail and both voices; unset plans refused; determinism.
+- **Balance (60 worlds × 300 years, no interventions):** the analyze report is identical to 6.24 line for line; everything M14 adds acts only through the player, the storyteller or a data pack.
+- **Known gaps:**
+  - Loading and rewinding replay every season from the start; snapshots would make them fast.
+  - Data packs can't add or remove entries yet, and rules stay in code.
+  - The viewer's plan editor can aim the new levers but has no controls for a condition, an omen's sign or a standing order's follow-up.
+  - No dark age is decided by noise (no technique is ever lost world-wide), Dynasty can't be played in about half the worlds, and Peace and Feed lack strong levers.
+  - Forecasts undercount deaths from exhausting soil (about 6×) and drought (about 1.7×), and overstate the famine good years avert (about 45%).
+- Reference hashes unchanged: 6.7 setup `882afc2e42dd3961`, groups reference world `4af9b4f10406cb10`; both identical under Mono and .NET.
+
 ### 6.19 M8: Technology (complete, first pass)
 
 - **What exists:**
@@ -942,12 +972,13 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - [x] Intervention budget / storyteller model: influence priced by subtlety, an optional storyteller (D87, D88)
 - [x] Interpretable consequences (the player can tell what their action did): forecasts, consequence reports, Why? to the player's hand (D89)
 - [x] Goals and scenarios (D90)
+- [x] Levers on realms and levers that act later (D96, D97); a bot playtester and tuning from it (D98, D99)
 
 ### Phase 5: Unity viewer
 - [x] World/map view (first pass, 6.16)
 - [x] Time controls and fast-forward (first pass)
 - [x] Chronicle, timeline, and character panels (UI Toolkit): first pass, with names, "Why?" explanations, biographies, a timeline tab and faiths (6.16)
-- [ ] Save/load, JSON-loaded definitions
+- [x] Save/load, JSON-loaded definitions: M14, saves as replays with rewinding (D93, D94), data packs (D95)
 
 ### Standing work
 - [x] Batch-run tuning harness (distribution reports across seeds): `civsim batch` (M2b); extend metrics as systems arrive
@@ -968,9 +999,9 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 - **Q5. Real versus fictional world.** Real Earth, procedural fantasy-free world, or either? *Procedural.*
 
 ### Player agency
-- ~~**Q6. Exact lever set.**~~ First pass: 16 levers that trigger events or shift conditions for a span (D86). Still open: geography beyond passes, levers on polities and wars, levers that act later (a prophecy, a curse).
+- ~~**Q6. Exact lever set.**~~ 16 levers that trigger events or shift conditions for a span (D86), 7 on realms and fate (D96, D97). Still open: geography beyond passes (rivers, coasts).
 - ~~**Q7. Constraint model.**~~ Influence priced by subtlety, no cooldowns (D87).
-- **Q8. Rewinding.** Can the player rewind or branch history? (Determinism makes this feasible.) *Decide before the save format hardens.*
+- ~~**Q8. Rewinding.**~~ Yes: a rewind cuts the save's log and replays; playing on branches (D94).
 
 ### Simulation details
 - ~~**Q-D1. Demotion and character change.**~~ Resolved: fold in the current values (D29).
@@ -995,7 +1026,7 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 - **Q10. Presentation and art.** Map-and-text (Dwarf Fortress/Paradox style) or illustrated? *Map-and-text keeps UI/art costs low.*
 - **Q11. Team.** Solo for now? Any collaborators for art/UI?
 - **Q12. Generated text.** Chronicle text from templates only, or optionally from an LLM? (Templates are deterministic and free; an LLM adds cost, variability, and platform questions.)
-- **Q13. Modding.** Data-driven definitions in JSON make modding easy; is it a goal?
+- **Q13. Modding.** Partly answered: data packs change names, numbers and texts (D95). Still open: adding entries (new techniques, traits, levers) and rules as data.
 - **Q14. Name.** Working title only for now.
 
 ---
@@ -1007,7 +1038,9 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | Emergent history is noise or repeats | Batch-run distribution tuning from M2b onward; add systems one at a time |
 | Scope creep ("simulate everything") | Single era, abstract map, phased roadmap |
 | Player can't tell why things happened | Build chronicle and causal links early (Phase 3), not last |
-| Interventions feel like random button presses | M13: forecasts before acting, consequence reports, Why? to the player's hand (D89); watch in play |
+| Interventions feel like random button presses | M13: forecasts before acting, consequence reports, Why? to the player's hand (D89); M14: a bot playtester measures each lever's payoff and the forecasts against outcomes (D98) |
+| A data pack silently changes hashes or breaks an old save | The built-in pack gives identical hashes (tested over 100 years); a save carries its pack and the hash check refuses a mismatch (D93, D95) |
+| Long games load slowly (replay from the start) | Snapshots in the save, next |
 | Promotion causes economy discontinuities | Output-equivalence test (written in M5; exact) |
 | ~~Promotion storms during crises~~ | Addressed in M13: per-settlement and world caps, a scaled budget (D91) |
 | Unity pricing or terms change | Core is engine-independent; re-check terms before shipping |
@@ -1055,3 +1088,5 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-21 | Unity viewer, eighth pass (6.18): mind and relationships in the character panel, People map mode and tab, character history charts; 226 viewer checks |
 | 2026-12-21 | M13 (6.24): player agency; the player as an unseen force with 16 levers, influence priced by subtlety, forecasts, consequence reports and Why? to the player's hand, a storyteller, seven scenarios; the notable budget and promotion-storm caps (D85-D92; five agents in parallel); 3,225 checks; loop hash `882afc2e42dd3961`, groups hash `4af9b4f10406cb10` (both match Mono) |
 | 2026-12-21 | Unity viewer, ninth pass (6.18): Player tab, plan editor, interventions and consequences, your-hand view, closed and opened passes, player history charts; 286 viewer checks |
+| 2026-12-22 | M14 (6.25): saves as replays, rewinding and branching, JSON data packs and partial packs, 7 levers on realms and fate, a bot playtester and tuning from it (D93-D100; three agents in parallel); Q8 resolved, Q6 and Q13 partly answered; 3,636 checks; loop hash `882afc2e42dd3961`, groups hash `4af9b4f10406cb10` (unchanged, match Mono) |
+| 2026-12-22 | Unity viewer, tenth pass (6.25): Save, Load and Rewind, realm and house targets, Realms and Fate lever groups; 293 viewer checks |

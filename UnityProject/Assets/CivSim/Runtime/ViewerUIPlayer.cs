@@ -37,7 +37,7 @@ namespace CivSim.Viewer
         /// <summary>Notables and ideas offered as a whisper's or an inspiration's target.</summary>
         public const int WhisperPeopleShown = 40, InspireIdeasShown = 30;
         public const string HandSuffix = "  [your hand]";
-        public static readonly string[] CategoryNames = { "Climate and weather", "Disease", "Resources and land", "Nudging people" };
+        public static readonly string[] CategoryNames = { "Climate and weather", "Disease", "Resources and land", "Nudging people", "Realms", "Fate" };
         public static readonly int[] DepositCommodities = { (int)Commodity.Salt, (int)Commodity.Copper, (int)Commodity.Tin, (int)Commodity.Iron };
 
         Button playerTabButton, actButton, useSelectionButton, otherEndButton, useCharacterButton, scenarioStartButton;
@@ -47,7 +47,21 @@ namespace CivSim.Viewer
         Toggle playerViewToggle;
         Label playerHeader, influenceText, storytellerText, scenarioText, planTitle, targetText, costText, checkText, forecastText, actText;
         Slider strengthSlider;
-        SliderInt yearsSlider, radiusSlider;
+        SliderInt yearsSlider, radiusSlider, rewindSlider;
+        Label saveText;
+        /// <summary>What the last save, load or rewind did (the Saves section).</summary>
+        public string SaveStatus = "";
+
+        /// <summary>The Saves section: the rewind range (year 0 to now), the save file, the last action's result.</summary>
+        void RefreshSaves()
+        {
+            var w = app.World;
+            if (w == null || rewindSlider == null) return;
+            int now = Math.Max(1, w.Year);
+            if (rewindSlider.highValue != now) { rewindSlider.highValue = now; if (rewindSlider.value > now) rewindSlider.value = now; }
+            saveText.text = (SaveStatus.Length > 0 ? SaveStatus + "\n" : "") + w.Player.Log.Count + " choices so far; a save is the seed and these choices, replayed on load ("
+                + (System.IO.File.Exists(ViewerApp.SavePath) ? "a save exists" : "no save yet") + ").";
+        }
         DropdownField ambitionDropdown, grudgeKindDropdown, grudgeTargetDropdown, ideaDropdown, commodityDropdown, scenarioDropdown;
         LineChart influenceChart, interventionsChart, handDeathsChart, scenarioChart;
 
@@ -179,10 +193,22 @@ namespace CivSim.Viewer
             playerScroll.Add(scenarioStartButton);
             scenarioText = Text("");
 
+            Section("Saves");
+            var saveRow = new VisualElement(); saveRow.AddToClassList("button-row");
+            var saveButton = new Button(() => { SaveStatus = app.SaveTo(ViewerApp.SavePath) ? "Saved: year " + app.World.Year + ", " + app.World.Player.Log.Count + " choices." : "Could not save now."; RefreshSaves(); }) { text = "Save" };
+            var loadButton = new Button(() => { SaveStatus = app.LoadFrom(ViewerApp.SavePath) ? "Loaded: year " + app.World.Year + ", replayed exactly." : "No save to load, or it does not replay."; RefreshSaves(); }) { text = "Load" };
+            rewindSlider = new SliderInt("Rewind to year", 0, 1) { value = 0, showInputField = true };
+            rewindSlider.AddToClassList("player-field");
+            var rewindButton = new Button(() => { int y = rewindSlider.value; SaveStatus = app.RewindTo(y) ? "Back at year " + y + "; what you do now is a new branch." : "Nothing to rewind to."; RefreshSaves(); }) { text = "Rewind" };
+            foreach (var b in new[] { saveButton, loadButton, rewindButton }) { b.AddToClassList("small-button"); saveRow.Add(b); }
+            playerScroll.Add(rewindSlider);
+            playerScroll.Add(saveRow);
+            saveText = Text("");
+
             Section("Levers");
             leverList = new VisualElement();
             playerScroll.Add(leverList);
-            for (int c = 0; c < 4; c++)
+            for (int c = 0; c < CategoryNames.Length; c++)
             {
                 var head = new Label(CategoryNames[c]);
                 head.AddToClassList("faith-group");
@@ -353,8 +379,12 @@ namespace CivSim.Viewer
             var d = PlayerSystem.Def(p.Kind);
             if (d.Target == LeverTarget.Character) return CharacterInRange(w, p.Character) && SettlementInRange(w, w.CharacterById(p.Character).Settlement);
             if (d.Target == LeverTarget.Link) return SettlementInRange(w, p.Settlement) && SettlementInRange(w, p.Other);
+            if (d.Target == LeverTarget.Polity) return p.Polity > 0 && p.Polity <= w.Polities.Count;
+            if (d.Target == LeverTarget.House) return p.House > 0 && p.House <= w.Characters.Count;
             return SettlementInRange(w, p.Settlement);
         }
+
+        static string Realm(World w, int id) { return id > 0 && id <= w.Polities.Count ? Names.Polity(w, id) : null; }
 
         /// <summary>What the plan is aimed at, in words: "Target: Velmor", "Between Velmor and Ulby", "Person: Aldo Venn
         /// in Velmor", with a hint when something is still to be picked.</summary>
@@ -368,6 +398,11 @@ namespace CivSim.Viewer
             if (d.Target == LeverTarget.Link)
                 return "Between " + (SettlementInRange(w, p.Settlement) ? S(p.Settlement) : "(click a settlement)") + " and "
                     + (SettlementInRange(w, p.Other) ? S(p.Other) : "(click another)");
+            if (d.Target == LeverTarget.Polity)
+                return "Realm: " + (Realm(w, p.Polity) ?? "none (click a settlement of a realm)")
+                    + (p.Kind == LeverKind.Provoke ? " against " + (Realm(w, p.OtherPolity) ?? "(click a settlement of another realm)") : "");
+            if (d.Target == LeverTarget.House)
+                return "House: " + (p.House > 0 && p.House <= w.Characters.Count ? "the house of " + Names.Character(w, p.House) : "none (open a member of a house)");
             return "Target: " + (SettlementInRange(w, p.Settlement) ? S(p.Settlement) : "none (click a settlement on the map)");
         }
 
@@ -403,6 +438,8 @@ namespace CivSim.Viewer
             var d = PlayerSystem.Def(p.Kind);
             string S(int id) { return SettlementInRange(w, id) ? Names.Settlement(w, id) : "?"; }
             if (d.Target == LeverTarget.Link) return "between " + S(p.Settlement) + " and " + S(p.Other);
+            if (d.Target == LeverTarget.Polity) return "on " + (Realm(w, p.Polity) ?? "?") + (p.Kind == LeverKind.Provoke ? " against " + (Realm(w, p.OtherPolity) ?? "?") : "");
+            if (d.Target == LeverTarget.House) return "on the house of " + (p.House > 0 && p.House <= w.Characters.Count ? Names.Character(w, p.House) : "?");
             if (d.Target == LeverTarget.Character)
             {
                 string who = CharacterInRange(w, p.Character) ? Names.Character(w, p.Character) : "?";
@@ -544,9 +581,31 @@ namespace CivSim.Viewer
             RefreshPlan();
         }
 
-        public void SetPlanSettlement(int id) { plan.Settlement = id; linkEnd = 1; RefreshPlan(); }
-        public void SetPlanOther(int id) { plan.Other = id; linkEnd = 0; RefreshPlan(); }
-        public void SetPlanCharacter(int id) { plan.Character = id; choicesKey = null; RefreshPlan(); }
+        public void SetPlanSettlement(int id)
+        {
+            plan.Settlement = id; linkEnd = 1;
+            var w = app.World;
+            if (w != null && PlayerSystem.Def(plan.Kind).Target == LeverTarget.Polity) plan.Polity = SettlementInRange(w, id) ? w.Settlements[id - 1].PolityId : 0; // M14: a realm by one of its settlements
+            RefreshPlan();
+        }
+        public void SetPlanOther(int id)
+        {
+            plan.Other = id; linkEnd = 0;
+            var w = app.World;
+            if (w != null && SettlementInRange(w, id) && plan.Kind == LeverKind.Provoke) plan.OtherPolity = w.Settlements[id - 1].PolityId;
+            RefreshPlan();
+        }
+        /// <summary>M14: the house a curse falls on (its founder's character id).</summary>
+        public void SetPlanHouse(int founder) { plan.House = founder; RefreshPlan(); }
+        public void SetPlanSign(double sign) { plan.Sign = sign; RefreshPlan(); }
+        public void SetPlanCondition(int condition) { plan.Condition = condition; RefreshPlan(); }
+        public void SetPlanCharacter(int id)
+        {
+            plan.Character = id; choicesKey = null;
+            var w = app.World; // M14: and the house a curse would fall on
+            if (w != null && CharacterInRange(w, id)) { var ch = w.CharacterById(id); plan.House = ch.HouseId > 0 ? ch.HouseId : 0; }
+            RefreshPlan();
+        }
         public void SetPlanStrength(double v) { plan.Strength = v; strengthSlider.SetValueWithoutNotify((float)v); RefreshPlan(); }
         public void SetPlanYears(int v) { plan.Years = v; yearsSlider.SetValueWithoutNotify(v); RefreshPlan(); }
         public void SetPlanRadius(int v) { plan.Radius = v; radiusSlider.SetValueWithoutNotify(v); RefreshPlan(); }
@@ -568,7 +627,7 @@ namespace CivSim.Viewer
             if (sel <= 0 || app.World == null) return;
             var d = PlayerSystem.Def(plan.Kind);
             if (d.Target == LeverTarget.Character) return;
-            if (d.Target == LeverTarget.Link)
+            if (d.Target == LeverTarget.Link || plan.Kind == LeverKind.Provoke)
             {
                 if (tab != Tab.Player) return;
                 if (linkEnd == 0) SetPlanSettlement(sel); else SetPlanOther(sel);
@@ -582,6 +641,8 @@ namespace CivSim.Viewer
         {
             if (id <= 0 || plan.Character == id) return;
             plan.Character = id;
+            var hw = app.World; // M14: a curse falls on the house of whoever is opened
+            if (hw != null && CharacterInRange(hw, id)) { var ch = hw.CharacterById(id); plan.House = ch.HouseId > 0 ? ch.HouseId : 0; }
             choicesKey = null;
             if (tab == Tab.Player) RefreshPlan();
         }
@@ -598,9 +659,9 @@ namespace CivSim.Viewer
             if (d.MaxRadius > 0) { radiusSlider.highValue = d.MaxRadius; radiusSlider.lowValue = 0; radiusSlider.SetValueWithoutNotify(plan.Radius); }
             strengthSlider.SetValueWithoutNotify((float)plan.Strength);
             useSelectionButton.text = d.Target == LeverTarget.Link ? "Selected as one end" : "Use selected";
-            useSelectionButton.EnableInClassList("hidden", d.Target == LeverTarget.Character);
-            otherEndButton.EnableInClassList("hidden", d.Target != LeverTarget.Link);
-            useCharacterButton.EnableInClassList("hidden", d.Target != LeverTarget.Character);
+            useSelectionButton.EnableInClassList("hidden", d.Target == LeverTarget.Character || d.Target == LeverTarget.House);
+            otherEndButton.EnableInClassList("hidden", d.Target != LeverTarget.Link && plan.Kind != LeverKind.Provoke);
+            useCharacterButton.EnableInClassList("hidden", d.Target != LeverTarget.Character && d.Target != LeverTarget.House && plan.Kind != LeverKind.Mutiny);
             ambitionDropdown.EnableInClassList("hidden", plan.Kind != LeverKind.Vision);
             grudgeKindDropdown.EnableInClassList("hidden", plan.Kind != LeverKind.Whisper);
             grudgeTargetDropdown.EnableInClassList("hidden", plan.Kind != LeverKind.Whisper);
@@ -720,6 +781,7 @@ namespace CivSim.Viewer
 
         void RefreshPlayerTab(bool force)
         {
+            RefreshSaves();
             var w = app.World;
             if (w == null) return;
             var ps = w.Player;
@@ -862,7 +924,7 @@ namespace CivSim.Viewer
         {
             influenceChart.SetLines(n, year, new[] { L("influence", InfluenceColor, i => h.Influence[i]), L("storyteller", PoolColor, i => h.StorytellerPool[i]) });
             var lines = new List<LineChart.Line>();
-            for (int c = 0; c < 4; c++)
+            for (int c = 0; c < h.Interventions.Length; c++)
             {
                 var series = h.Interventions[c];
                 lines.Add(L(((LeverCategory)c).ToString().ToLowerInvariant(), MapView.CategoryColors[c], i => h.PerYear(series, i)));

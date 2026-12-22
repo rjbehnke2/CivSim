@@ -60,8 +60,11 @@ public static partial class Program
                     {
                         var idea = w.IdeaById(st.Target);
                         Check(idea.IsBelief && !idea.Extinct && idea.Holders > 0, d.Name + ": the target is a living faith");
-                        bool anyTown = w.Ideas.Any(i => i.IsBelief && !i.Extinct && i.Holders > 0 && w.Settlements.Any(s => s.Alive && s.MajorityBelief == i.Id));
-                        if (anyTown) Check(w.Settlements.Any(s => s.Alive && s.MajorityBelief == st.Target), d.Name + ": the target faith holds a town when any does");
+                        int goal = w.Params.ScenarioFlameTowns;
+                        int TownsOf(int id) => w.Settlements.Count(s => s.Alive && s.MajorityBelief == id);
+                        Check(TownsOf(st.Target) < goal, d.Name + ": the target faith does not already hold the goal's towns (M14)");
+                        bool anyTown = w.Ideas.Any(i => i.IsBelief && !i.Extinct && i.Holders > 0 && TownsOf(i.Id) > 0 && TownsOf(i.Id) < goal);
+                        if (anyTown) Check(TownsOf(st.Target) > 0, d.Name + ": the target faith holds a town when any small faith does");
                         break;
                     }
                     case ScenarioTarget.Polity:
@@ -87,7 +90,7 @@ public static partial class Program
             if (seed != 301) continue; // one world plays them all (time)
             foreach (var d in Scenarios.All)
             {
-                var w2 = ScenarioWorld(seed, 100, p => { p.ScenarioFlameYears = p.ScenarioUniteYears = p.ScenarioDarkYears = p.ScenarioCityYears = p.ScenarioPeaceYears = p.ScenarioFeedYears = 10; p.ScenarioGenerationYears = 3; });
+                var w2 = ScenarioWorld(seed, 100, p => { p.ScenarioFlameYears = p.ScenarioUniteYears = p.ScenarioDarkYears = p.ScenarioCityYears = p.ScenarioPeaceYears = p.ScenarioFeedYears = 10; p.ScenarioGenerationYears = 3; p.ScenarioDynastyGenerations = 4; });
                 var st = Scenarios.Start(w2, d.Id);
                 if (st == null) continue;
                 int outcomeSeason = 0; double final = 0; int records = 0, outcome = 0;

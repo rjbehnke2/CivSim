@@ -1,0 +1,1186 @@
+{
+  "format": "civsim-data",
+  "version": 1,
+  "comment": "The CivSim definitions as data (DataPack.Write). Ids and counts are fixed in this version; names, numbers and texts may change. Vectors list only the entries that differ from the default (0, or 1 for trait factors). Correlation rows and columns follow the axes' order.",
+  "axes": [
+    {
+      "id": "ambition",
+      "name": "Ambition"
+    },
+    {
+      "id": "empathy",
+      "name": "Empathy"
+    },
+    {
+      "id": "orthodoxy",
+      "name": "Orthodoxy"
+    },
+    {
+      "id": "curiosity",
+      "name": "Curiosity"
+    },
+    {
+      "id": "aggression",
+      "name": "Aggression"
+    },
+    {
+      "id": "patience",
+      "name": "Patience"
+    }
+  ],
+  "skills": [
+    {
+      "id": "farming",
+      "name": "Farming"
+    },
+    {
+      "id": "crafting",
+      "name": "Crafting"
+    },
+    {
+      "id": "combat",
+      "name": "Combat"
+    },
+    {
+      "id": "scholarship",
+      "name": "Scholarship"
+    },
+    {
+      "id": "leadership",
+      "name": "Leadership"
+    }
+  ],
+  "traits": [
+    {
+      "id": "zealot",
+      "name": "Zealot",
+      "frequency": 0.08,
+      "exclusionGroup": -1,
+      "affinity": {
+        "orthodoxy": 0.8
+      },
+      "modifier": {
+        "orthodoxy": 0.5
+      }
+    },
+    {
+      "id": "visionary",
+      "name": "Visionary",
+      "frequency": 0.03,
+      "exclusionGroup": -1,
+      "affinity": {
+        "orthodoxy": -0.3,
+        "curiosity": 0.6
+      },
+      "modifier": {
+        "curiosity": 0.4
+      }
+    },
+    {
+      "id": "defiant",
+      "name": "Defiant",
+      "frequency": 0.1,
+      "exclusionGroup": -1,
+      "affinity": {
+        "ambition": 0.4,
+        "orthodoxy": -0.4,
+        "aggression": 0.4
+      },
+      "modifier": {
+        "aggression": 0.3
+      }
+    },
+    {
+      "id": "kind",
+      "name": "Kind",
+      "frequency": 0.12,
+      "exclusionGroup": 0,
+      "affinity": {
+        "empathy": 0.7
+      },
+      "modifier": {
+        "empathy": 0.5
+      }
+    },
+    {
+      "id": "cruel",
+      "name": "Cruel",
+      "frequency": 0.06,
+      "exclusionGroup": 0,
+      "affinity": {
+        "empathy": -0.7
+      },
+      "modifier": {
+        "empathy": -0.5,
+        "aggression": 0.2
+      }
+    },
+    {
+      "id": "brave",
+      "name": "Brave",
+      "frequency": 0.1,
+      "exclusionGroup": 1,
+      "affinity": {
+        "aggression": 0.3
+      },
+      "modifier": {
+        "aggression": 0.2
+      }
+    },
+    {
+      "id": "craven",
+      "name": "Craven",
+      "frequency": 0.08,
+      "exclusionGroup": 1,
+      "affinity": {
+        "aggression": -0.4
+      },
+      "modifier": {
+        "aggression": -0.3
+      }
+    },
+    {
+      "id": "hoarder",
+      "name": "Hoarder",
+      "frequency": 0.1,
+      "exclusionGroup": -1,
+      "affinity": {
+        "patience": 0.2
+      },
+      "modifier": {}
+    }
+  ],
+  "correlation": [
+    [1,0,0,0,0.4,-0.1],
+    [0,1,0,0,-0.3,0.2],
+    [0,0,1,-0.3,0,0],
+    [0,0,-0.3,1,0,0],
+    [0.4,-0.3,0,0,1,-0.3],
+    [-0.1,0.2,0,0,-0.3,1]
+  ],
+  "events": [
+    {
+      "id": "famine",
+      "name": "Famine",
+      "phrase": "survived a famine",
+      "exposure": 0.6,
+      "axisNudge": {
+        "empathy": -0.15,
+        "patience": 0.3
+      },
+      "traitFactor": {
+        "cruel": 1.3,
+        "hoarder": 2.5
+      },
+      "skillNudge": {
+        "farming": 0.3
+      }
+    },
+    {
+      "id": "plague",
+      "name": "Plague",
+      "phrase": "lived through a plague",
+      "exposure": 0.5,
+      "axisNudge": {
+        "orthodoxy": 0.3,
+        "curiosity": -0.15
+      },
+      "traitFactor": {
+        "zealot": 1.8,
+        "craven": 1.3
+      },
+      "skillNudge": {}
+    },
+    {
+      "id": "conquest",
+      "name": "Conquest",
+      "phrase": "saw their home conquered",
+      "exposure": 0.7,
+      "axisNudge": {
+        "ambition": 0.1,
+        "orthodoxy": -0.1,
+        "aggression": 0.3
+      },
+      "traitFactor": {
+        "defiant": 2,
+        "cruel": 1.2,
+        "brave": 1.3
+      },
+      "skillNudge": {
+        "combat": 0.3
+      }
+    },
+    {
+      "id": "migration",
+      "name": "Migration",
+      "phrase": "migrated with their people",
+      "exposure": 0.8,
+      "axisNudge": {
+        "orthodoxy": -0.2,
+        "curiosity": 0.3
+      },
+      "traitFactor": {
+        "visionary": 1.5
+      },
+      "skillNudge": {
+        "crafting": 0.1
+      }
+    },
+    {
+      "id": "harsh_tax",
+      "name": "Harsh tax",
+      "phrase": "endured a crushing tax",
+      "exposure": 0.5,
+      "axisNudge": {
+        "ambition": 0.15,
+        "empathy": -0.1
+      },
+      "traitFactor": {
+        "defiant": 1.6,
+        "hoarder": 1.4
+      },
+      "skillNudge": {}
+    },
+    {
+      "id": "raid",
+      "name": "Raid",
+      "phrase": "survived a raid",
+      "exposure": 0.6,
+      "axisNudge": {
+        "aggression": 0.25,
+        "patience": -0.1
+      },
+      "traitFactor": {
+        "cruel": 1.2,
+        "brave": 1.4,
+        "craven": 1.4
+      },
+      "skillNudge": {
+        "combat": 0.25
+      }
+    }
+  ],
+  "people": {
+    "maxTraits": 4,
+    "traitFloor": 0.002,
+    "skillMax": 20,
+    "formativeMinAge": 5,
+    "formativeMaxAge": 25,
+    "maxBiographyEvents": 3,
+    "maxExposure": 0.95
+  },
+  "techniques": [
+    {
+      "id": "irrigation",
+      "name": "irrigation",
+      "domain": "farming",
+      "tier": 1,
+      "prereqs": [],
+      "need": "famine",
+      "resource": "fertility",
+      "yield": 1.12,
+      "craft": 1,
+      "spoilage": 1,
+      "plague": 1,
+      "invention": 1,
+      "degrade": 1.5,
+      "defense": 0
+    },
+    {
+      "id": "plough",
+      "name": "the plough",
+      "domain": "farming",
+      "tier": 1,
+      "prereqs": [],
+      "need": "famine",
+      "resource": "fertility",
+      "yield": 1.15,
+      "craft": 1,
+      "spoilage": 1,
+      "plague": 1,
+      "invention": 1,
+      "degrade": 1.3,
+      "defense": 0
+    },
+    {
+      "id": "crop_rotation",
+      "name": "crop rotation",
+      "domain": "farming",
+      "tier": 2,
+      "prereqs": ["plough"],
+      "need": "famine",
+      "resource": "fertility",
+      "yield": 1.05,
+      "craft": 1,
+      "spoilage": 1,
+      "plague": 1,
+      "invention": 1,
+      "degrade": 0.4,
+      "defense": 0
+    },
+    {
+      "id": "granaries",
+      "name": "granaries",
+      "domain": "storage",
+      "tier": 1,
+      "prereqs": [],
+      "need": "famine",
+      "resource": "none",
+      "yield": 1,
+      "craft": 1,
+      "spoilage": 0.8,
+      "plague": 1,
+      "invention": 1,
+      "degrade": 1,
+      "defense": 0
+    },
+    {
+      "id": "pottery",
+      "name": "pottery",
+      "domain": "craft",
+      "tier": 1,
+      "prereqs": [],
+      "need": "none",
+      "resource": "materials",
+      "yield": 1,
+      "craft": 1.1,
+      "spoilage": 1,
+      "plague": 1,
+      "invention": 1,
+      "degrade": 1,
+      "defense": 0
+    },
+    {
+      "id": "bronze",
+      "name": "bronze working",
+      "domain": "craft",
+      "tier": 2,
+      "prereqs": ["pottery"],
+      "need": "none",
+      "resource": "materials",
+      "yield": 1,
+      "craft": 1.2,
+      "spoilage": 1,
+      "plague": 1,
+      "invention": 1,
+      "degrade": 1,
+      "defense": 0.04
+    },
+    {
+      "id": "iron",
+      "name": "iron working",
+      "domain": "craft",
+      "tier": 3,
+      "prereqs": ["bronze"],
+      "need": "none",
+      "resource": "materials",
+      "yield": 1.08,
+      "craft": 1.15,
+      "spoilage": 1,
+      "plague": 1,
+      "invention": 1,
+      "degrade": 1,
+      "defense": 0.04
+    },
+    {
+      "id": "palisades",
+      "name": "palisades",
+      "domain": "war",
+      "tier": 1,
+      "prereqs": [],
+      "need": "raid",
+      "resource": "none",
+      "yield": 1,
+      "craft": 1,
+      "spoilage": 1,
+      "plague": 1,
+      "invention": 1,
+      "degrade": 1,
+      "defense": 0.08
+    },
+    {
+      "id": "bronze_arms",
+      "name": "bronze arms",
+      "domain": "war",
+      "tier": 2,
+      "prereqs": ["bronze"],
+      "need": "raid",
+      "resource": "none",
+      "yield": 1,
+      "craft": 1,
+      "spoilage": 1,
+      "plague": 1,
+      "invention": 1,
+      "degrade": 1,
+      "defense": 0.06
+    },
+    {
+      "id": "medicine",
+      "name": "herbal medicine",
+      "domain": "health",
+      "tier": 1,
+      "prereqs": [],
+      "need": "plague",
+      "resource": "none",
+      "yield": 1,
+      "craft": 1,
+      "spoilage": 1,
+      "plague": 0.85,
+      "invention": 1,
+      "degrade": 1,
+      "defense": 0
+    },
+    {
+      "id": "sanitation",
+      "name": "sanitation",
+      "domain": "health",
+      "tier": 2,
+      "prereqs": ["medicine"],
+      "need": "plague",
+      "resource": "none",
+      "yield": 1,
+      "craft": 1,
+      "spoilage": 1,
+      "plague": 0.85,
+      "invention": 1,
+      "degrade": 1,
+      "defense": 0
+    },
+    {
+      "id": "writing",
+      "name": "writing",
+      "domain": "knowledge",
+      "tier": 2,
+      "prereqs": [],
+      "need": "none",
+      "resource": "none",
+      "yield": 1,
+      "craft": 1,
+      "spoilage": 1,
+      "plague": 1,
+      "invention": 1.4,
+      "degrade": 1,
+      "defense": 0
+    },
+    {
+      "id": "calendar",
+      "name": "the calendar",
+      "domain": "knowledge",
+      "tier": 2,
+      "prereqs": ["writing"],
+      "need": "none",
+      "resource": "none",
+      "yield": 1.05,
+      "craft": 1,
+      "spoilage": 1,
+      "plague": 1,
+      "invention": 1.1,
+      "degrade": 1,
+      "defense": 0
+    },
+    {
+      "id": "mathematics",
+      "name": "mathematics",
+      "domain": "knowledge",
+      "tier": 3,
+      "prereqs": ["writing"],
+      "need": "none",
+      "resource": "none",
+      "yield": 1,
+      "craft": 1.05,
+      "spoilage": 1,
+      "plague": 1,
+      "invention": 1.3,
+      "degrade": 1,
+      "defense": 0
+    }
+  ],
+  "commodities": [
+    {
+      "id": "salt",
+      "name": "salt",
+      "depositChance": 0.15,
+      "need": 0.01,
+      "decay": 0.1,
+      "value": 3
+    },
+    {
+      "id": "copper",
+      "name": "copper",
+      "depositChance": 0.12,
+      "need": 0.005,
+      "decay": 0.1,
+      "value": 6
+    },
+    {
+      "id": "tin",
+      "name": "tin",
+      "depositChance": 0.07,
+      "need": 0.002,
+      "decay": 0.1,
+      "value": 10
+    },
+    {
+      "id": "iron",
+      "name": "iron",
+      "depositChance": 0.12,
+      "need": 0.006,
+      "decay": 0.1,
+      "value": 6
+    },
+    {
+      "id": "luxury",
+      "name": "fine goods",
+      "depositChance": 0.1,
+      "need": 0.003,
+      "decay": 0.05,
+      "value": 15
+    }
+  ],
+  "actions": [
+    {
+      "id": "plot_coup",
+      "category": "political",
+      "verb": "plotted against the ruler",
+      "risk": 0.4,
+      "moodBias": 0.5,
+      "axisWeights": {
+        "ambition": 1,
+        "aggression": 0.5,
+        "patience": -0.3
+      },
+      "traitBonus": {
+        "defiant": 0.5,
+        "craven": -0.8
+      },
+      "ambitionFit": {
+        "power": 1,
+        "revenge": 0.6
+      },
+      "needFit": {
+        "status": 0.6
+      }
+    },
+    {
+      "id": "seek_power",
+      "category": "political",
+      "verb": "sought power",
+      "risk": 0.1,
+      "moodBias": 0.1,
+      "axisWeights": {
+        "ambition": 1,
+        "patience": 0.3
+      },
+      "traitBonus": {},
+      "ambitionFit": {
+        "power": 1,
+        "wealth": 0.3
+      },
+      "needFit": {
+        "status": 0.8
+      }
+    },
+    {
+      "id": "push_law",
+      "category": "political",
+      "verb": "pressed for a law",
+      "risk": 0.05,
+      "moodBias": 0,
+      "axisWeights": {
+        "ambition": 0.3,
+        "empathy": 0.3,
+        "patience": 0.3
+      },
+      "traitBonus": {},
+      "ambitionFit": {
+        "wealth": 0.5,
+        "faith": 0.4,
+        "protect": 0.8
+      },
+      "needFit": {
+        "safety": 0.4
+      }
+    },
+    {
+      "id": "rally_unrest",
+      "category": "political",
+      "verb": "stirred up the people",
+      "risk": 0.25,
+      "moodBias": 0.8,
+      "axisWeights": {
+        "ambition": 0.4,
+        "aggression": 0.8,
+        "patience": -0.6
+      },
+      "traitBonus": {
+        "defiant": 0.8
+      },
+      "ambitionFit": {
+        "power": 0.6,
+        "revenge": 0.5
+      },
+      "needFit": {
+        "status": 0.4
+      }
+    },
+    {
+      "id": "back_ruler",
+      "category": "political",
+      "verb": "backed the ruler",
+      "risk": 0,
+      "moodBias": -0.5,
+      "axisWeights": {
+        "orthodoxy": 0.4,
+        "aggression": -0.3,
+        "patience": 0.6
+      },
+      "traitBonus": {},
+      "ambitionFit": {
+        "wealth": 0.3,
+        "protect": 0.5
+      },
+      "needFit": {
+        "safety": 0.6,
+        "belonging": 0.5
+      }
+    },
+    {
+      "id": "marry",
+      "category": "political",
+      "verb": "married into another house",
+      "risk": 0,
+      "moodBias": -0.2,
+      "axisWeights": {
+        "ambition": 0.4,
+        "empathy": 0.2,
+        "patience": 0.4
+      },
+      "traitBonus": {},
+      "ambitionFit": {
+        "power": 0.5,
+        "wealth": 0.5
+      },
+      "needFit": {
+        "status": 0.3,
+        "belonging": 0.8
+      }
+    },
+    {
+      "id": "recruit",
+      "category": "political",
+      "verb": "gathered followers",
+      "risk": 0,
+      "moodBias": 0,
+      "axisWeights": {
+        "ambition": 0.8,
+        "empathy": 0.2
+      },
+      "traitBonus": {},
+      "ambitionFit": {
+        "power": 0.8,
+        "revenge": 0.3,
+        "glory": 0.4
+      },
+      "needFit": {
+        "safety": 0.3,
+        "status": 0.6
+      }
+    },
+    {
+      "id": "invest",
+      "category": "economic",
+      "verb": "invested in a trade venture",
+      "risk": 0.1,
+      "moodBias": -0.1,
+      "axisWeights": {
+        "ambition": 0.5,
+        "curiosity": 0.4,
+        "patience": 0.3
+      },
+      "traitBonus": {
+        "hoarder": 0.3
+      },
+      "ambitionFit": {
+        "wealth": 1
+      },
+      "needFit": {
+        "wealth": 1
+      }
+    },
+    {
+      "id": "lead_settlers",
+      "category": "economic",
+      "verb": "led settlers to found a new town",
+      "risk": 0.2,
+      "moodBias": 0.3,
+      "axisWeights": {
+        "ambition": 0.5,
+        "curiosity": 0.6
+      },
+      "traitBonus": {
+        "brave": 0.4
+      },
+      "ambitionFit": {
+        "power": 0.4,
+        "wealth": 0.3,
+        "protect": 0.3
+      },
+      "needFit": {
+        "safety": 0.3,
+        "status": 0.4
+      }
+    },
+    {
+      "id": "fund_temple",
+      "category": "economic",
+      "verb": "endowed the temple",
+      "risk": 0,
+      "moodBias": -0.3,
+      "axisWeights": {
+        "empathy": 0.2,
+        "orthodoxy": 0.8
+      },
+      "traitBonus": {
+        "zealot": 0.6,
+        "hoarder": -0.5
+      },
+      "ambitionFit": {
+        "faith": 1
+      },
+      "needFit": {
+        "status": 0.3,
+        "belonging": 0.6
+      }
+    },
+    {
+      "id": "hoard",
+      "category": "economic",
+      "verb": "hoarded wealth",
+      "risk": 0.05,
+      "moodBias": 0.2,
+      "axisWeights": {
+        "ambition": 0.3,
+        "empathy": -0.6
+      },
+      "traitBonus": {
+        "kind": -0.6,
+        "hoarder": 1.2
+      },
+      "ambitionFit": {
+        "wealth": 0.7
+      },
+      "needFit": {
+        "safety": 0.3,
+        "wealth": 0.8
+      }
+    },
+    {
+      "id": "give_alms",
+      "category": "economic",
+      "verb": "gave to the poor",
+      "risk": 0,
+      "moodBias": -0.4,
+      "axisWeights": {
+        "empathy": 1
+      },
+      "traitBonus": {
+        "kind": 1,
+        "cruel": -0.8,
+        "hoarder": -1
+      },
+      "ambitionFit": {
+        "faith": 0.4,
+        "protect": 1
+      },
+      "needFit": {
+        "status": 0.3,
+        "belonging": 0.6
+      }
+    },
+    {
+      "id": "preach",
+      "category": "faith",
+      "verb": "preached the faith",
+      "risk": 0.05,
+      "moodBias": 0,
+      "axisWeights": {
+        "ambition": 0.2,
+        "orthodoxy": 0.7
+      },
+      "traitBonus": {
+        "zealot": 1
+      },
+      "ambitionFit": {
+        "faith": 1
+      },
+      "needFit": {
+        "status": 0.3,
+        "belonging": 0.5
+      }
+    },
+    {
+      "id": "found_faith",
+      "category": "faith",
+      "verb": "taught a new way",
+      "risk": 0.1,
+      "moodBias": 0.3,
+      "axisWeights": {
+        "orthodoxy": -0.5,
+        "curiosity": 0.8
+      },
+      "traitBonus": {
+        "visionary": 1.2
+      },
+      "ambitionFit": {
+        "power": 0.3,
+        "faith": 0.8
+      },
+      "needFit": {
+        "status": 0.5,
+        "belonging": 0.3
+      }
+    },
+    {
+      "id": "persecute",
+      "category": "faith",
+      "verb": "persecuted unbelievers",
+      "risk": 0.1,
+      "moodBias": 0.4,
+      "axisWeights": {
+        "empathy": -0.6,
+        "orthodoxy": 0.8,
+        "aggression": 0.4
+      },
+      "traitBonus": {
+        "zealot": 0.8,
+        "kind": -0.8,
+        "cruel": 0.8
+      },
+      "ambitionFit": {
+        "faith": 0.7,
+        "revenge": 0.3
+      },
+      "needFit": {
+        "belonging": 0.4
+      }
+    },
+    {
+      "id": "convert",
+      "category": "faith",
+      "verb": "took up the faith of their neighbours",
+      "risk": 0,
+      "moodBias": 0.2,
+      "axisWeights": {
+        "orthodoxy": -0.6,
+        "curiosity": 0.3
+      },
+      "traitBonus": {},
+      "ambitionFit": {
+        "power": 0.3,
+        "wealth": 0.3
+      },
+      "needFit": {
+        "safety": 0.3,
+        "belonging": 1
+      }
+    },
+    {
+      "id": "urge_war",
+      "category": "war",
+      "verb": "urged war",
+      "risk": 0.1,
+      "moodBias": 0.4,
+      "axisWeights": {
+        "ambition": 0.4,
+        "empathy": -0.3,
+        "aggression": 1
+      },
+      "traitBonus": {
+        "brave": 0.4,
+        "craven": -0.6
+      },
+      "ambitionFit": {
+        "power": 0.4,
+        "faith": 0.3,
+        "revenge": 1,
+        "glory": 1
+      },
+      "needFit": {
+        "status": 0.4
+      }
+    },
+    {
+      "id": "lead_raid",
+      "category": "war",
+      "verb": "led a raid",
+      "risk": 0.35,
+      "moodBias": 0.6,
+      "axisWeights": {
+        "empathy": -0.4,
+        "aggression": 1
+      },
+      "traitBonus": {
+        "cruel": 0.4,
+        "brave": 0.6,
+        "craven": -0.8
+      },
+      "ambitionFit": {
+        "wealth": 0.4,
+        "revenge": 0.7,
+        "glory": 0.8
+      },
+      "needFit": {
+        "wealth": 0.6,
+        "status": 0.4
+      }
+    },
+    {
+      "id": "assassinate",
+      "category": "war",
+      "verb": "had a rival killed",
+      "risk": 0.5,
+      "moodBias": 0.8,
+      "axisWeights": {
+        "ambition": 0.6,
+        "empathy": -1,
+        "aggression": 0.6
+      },
+      "traitBonus": {
+        "kind": -1.2,
+        "cruel": 1.2
+      },
+      "ambitionFit": {
+        "power": 0.6,
+        "revenge": 1
+      },
+      "needFit": {
+        "safety": 0.5,
+        "status": 0.3
+      }
+    },
+    {
+      "id": "defect",
+      "category": "war",
+      "verb": "went over to the other side",
+      "risk": 0.3,
+      "moodBias": 1,
+      "axisWeights": {
+        "ambition": 0.6,
+        "orthodoxy": -0.4,
+        "patience": -0.3
+      },
+      "traitBonus": {
+        "craven": 0.5
+      },
+      "ambitionFit": {
+        "power": 0.5,
+        "wealth": 0.3,
+        "revenge": 0.5
+      },
+      "needFit": {
+        "safety": 0.8,
+        "belonging": 0.4
+      }
+    }
+  ],
+  "levers": [
+    {
+      "id": "drought",
+      "name": "drought",
+      "description": "dry years: poor harvests",
+      "cost": 8,
+      "subtlety": 0.9
+    },
+    {
+      "id": "bounty",
+      "name": "good years",
+      "description": "kind weather: rich harvests",
+      "cost": 8,
+      "subtlety": 0.9
+    },
+    {
+      "id": "harsh_winter",
+      "name": "harsh winter",
+      "description": "bitter cold: deaths among the old and young, poor harvests",
+      "cost": 6,
+      "subtlety": 0.8
+    },
+    {
+      "id": "flood",
+      "name": "flood",
+      "description": "a river floods: stores spoiled, fields drowned, some drowned",
+      "cost": 10,
+      "subtlety": 0.7
+    },
+    {
+      "id": "plague",
+      "name": "plague",
+      "description": "a sickness breaks out",
+      "cost": 20,
+      "subtlety": 0.5
+    },
+    {
+      "id": "ease_plague",
+      "name": "ease sickness",
+      "description": "a sickness spares more than it should",
+      "cost": 15,
+      "subtlety": 0.6
+    },
+    {
+      "id": "reveal_deposit",
+      "name": "reveal a deposit",
+      "description": "a vein of salt, copper, tin or iron is found",
+      "cost": 15,
+      "subtlety": 0.5
+    },
+    {
+      "id": "exhaust_deposit",
+      "name": "exhaust a deposit",
+      "description": "a mine runs dry",
+      "cost": 15,
+      "subtlety": 0.5
+    },
+    {
+      "id": "enrich_soil",
+      "name": "enrich the soil",
+      "description": "silt and rest restore the fields",
+      "cost": 18,
+      "subtlety": 0.7
+    },
+    {
+      "id": "exhaust_soil",
+      "name": "exhaust the soil",
+      "description": "the fields tire",
+      "cost": 10,
+      "subtlety": 0.7
+    },
+    {
+      "id": "open_pass",
+      "name": "open a pass",
+      "description": "a way opens between two places",
+      "cost": 30,
+      "subtlety": 0.3
+    },
+    {
+      "id": "close_pass",
+      "name": "close a pass",
+      "description": "a landslide or flood cuts a road",
+      "cost": 20,
+      "subtlety": 0.5
+    },
+    {
+      "id": "vision",
+      "name": "a vision",
+      "description": "a notable dreams of a life's goal",
+      "cost": 25,
+      "subtlety": 0.3
+    },
+    {
+      "id": "whisper",
+      "name": "a whisper",
+      "description": "a notable comes to resent someone",
+      "cost": 15,
+      "subtlety": 0.6
+    },
+    {
+      "id": "inspire",
+      "name": "an inspiration",
+      "description": "a notable is struck by an idea, old or new",
+      "cost": 20,
+      "subtlety": 0.4
+    },
+    {
+      "id": "raise",
+      "name": "raise someone",
+      "description": "an ordinary person rises to notice",
+      "cost": 30,
+      "subtlety": 0.3
+    },
+    {
+      "id": "ruler_death",
+      "name": "a ruler's death",
+      "description": "a ruler falls ill and dies",
+      "cost": 40,
+      "subtlety": 0.3
+    },
+    {
+      "id": "mutiny",
+      "name": "a mutiny",
+      "description": "an army turns on its general",
+      "cost": 30,
+      "subtlety": 0.4
+    },
+    {
+      "id": "provoke",
+      "name": "a border incident",
+      "description": "a quarrel on the border sets two realms against each other",
+      "cost": 20,
+      "subtlety": 0.6
+    },
+    {
+      "id": "omen",
+      "name": "an omen",
+      "description": "a sign in the sky, read as favour or doom for a realm",
+      "cost": 8,
+      "subtlety": 0.7
+    },
+    {
+      "id": "prophecy",
+      "name": "a prophecy",
+      "description": "a seer foretells what will come; if it does, faith follows",
+      "cost": 4,
+      "subtlety": 0.6
+    },
+    {
+      "id": "curse",
+      "name": "a curse",
+      "description": "ill luck follows a house",
+      "cost": 6,
+      "subtlety": 0.4
+    },
+    {
+      "id": "contingency",
+      "name": "if this, then that",
+      "description": "a standing order: when a condition comes about, a lever acts",
+      "cost": 2,
+      "subtlety": 0.5
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "flame",
+      "name": "Keep the flame",
+      "description": "A small faith must survive, and be the faith of several towns, when its span ends."
+    },
+    {
+      "id": "unite",
+      "name": "One land",
+      "description": "One realm must come to rule most of the settled world."
+    },
+    {
+      "id": "darkage",
+      "name": "No dark age",
+      "description": "No knowledge may be lost to the world, and learning may not fall far from its height."
+    },
+    {
+      "id": "city",
+      "name": "The great city",
+      "description": "The greatest town must grow into a city."
+    },
+    {
+      "id": "peace",
+      "name": "Peace in our time",
+      "description": "Hardly any wars may begin anywhere for a lifetime."
+    },
+    {
+      "id": "dynasty",
+      "name": "A dynasty",
+      "description": "A ruling house must keep a throne for generations."
+    },
+    {
+      "id": "feed",
+      "name": "Feed them all",
+      "description": "Famine must become rare across the world."
+    }
+  ]
+}

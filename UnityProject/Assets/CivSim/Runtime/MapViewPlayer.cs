@@ -20,13 +20,15 @@ namespace CivSim.Viewer
     /// </summary>
     public sealed partial class MapView
     {
-        /// <summary>Lever category colours (LeverCategory order: climate, disease, land, people).</summary>
+        /// <summary>Lever category colours (LeverCategory order: climate, disease, land, people, realm, fate).</summary>
         public static readonly Color[] CategoryColors =
         {
             new Color(0.4f, 0.75f, 1f),    // climate and weather
             new Color(0.72f, 0.9f, 0.25f), // disease
             new Color(0.85f, 0.6f, 0.3f),  // resources and land
             new Color(0.95f, 0.5f, 0.85f), // people
+            new Color(0.95f, 0.82f, 0.3f), // realms (M14)
+            new Color(0.62f, 0.5f, 1f),    // fate (M14)
         };
         public static readonly Color ReachColor = new Color(1f, 1f, 0.55f, 0.95f);
         public static readonly Color ReachBlockedColor = new Color(0.75f, 0.75f, 0.78f, 0.7f);

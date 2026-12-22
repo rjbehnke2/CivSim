@@ -50,7 +50,7 @@ namespace CivSim.Core.Player
         {
             new ScenarioDef { Id = Flame, Name = "Keep the flame", Target = ScenarioTarget.Faith,
                 Description = "A small faith must survive, and be the faith of several towns, when its span ends.",
-                TargetRule = "the living faith with the fewest believers among those that are the faith of most people somewhere (else the most widely held belief)",
+                TargetRule = "among living faiths that are the faith of most people in fewer than ScenarioFlameTowns towns, the one with the fewest believers that is still the faith of most people somewhere (else the most widely held of them); none if every faith already holds that many towns",
                 WinRule = "won if, after ScenarioFlameYears, the faith is still held and is the majority faith of at least ScenarioFlameTowns settlements; lost at once if it dies out" },
             new ScenarioDef { Id = Unite, Name = "One land", Target = ScenarioTarget.Polity,
                 Description = "One realm must come to rule most of the settled world.",
@@ -110,12 +110,17 @@ namespace CivSim.Core.Player
             {
                 case Flame:
                 {
+                    // M14: only a faith that does not yet hold the goal's towns is "small" (the playtester found the
+                    // dominant faith chosen, and the scenario won without effort, in most worlds)
+                    int goal = w.Params.ScenarioFlameTowns;
                     int best = -1; long low = long.MaxValue; bool bestTown = false; long high = -1; int widest = -1;
                     foreach (var idea in w.Ideas)
                     {
                         if (!FaithAlive(idea)) continue;
+                        int towns = Towns(w, idea.Id);
+                        if (towns >= goal) continue;
                         if (idea.Holders > high) { high = idea.Holders; widest = idea.Id; }
-                        if (Towns(w, idea.Id) == 0) continue;
+                        if (towns == 0) continue;
                         if (idea.Holders < low) { low = idea.Holders; best = idea.Id; bestTown = true; }
                     }
                     return bestTown ? best : widest;
@@ -187,7 +192,7 @@ namespace CivSim.Core.Player
         {
             switch (id)
             {
-                case Flame: return "no faith is held yet";
+                case Flame: return "no small faith to keep: every faith is held, or already holds enough towns";
                 case Unite: return "no realm stands yet";
                 case City: return "no settlement stands";
                 case Dynasty: return "no house rules a realm yet";
@@ -228,12 +233,18 @@ namespace CivSim.Core.Player
                 case Feed: st.Goal = p.ScenarioFeedRate; break;
             }
             w.Player.Scenario = st;
+            w.Player.Log.Add(new PlayerAction { Season = w.Season, Kind = PlayerActionKind.StartScenario, ScenarioId = id, Target = target });
             Evaluate(w, st, false);
             return st;
         }
 
         /// <summary>Stops the scenario being played (a free run again).</summary>
-        public static void Stop(World w) { w.Player.Scenario = null; }
+        public static void Stop(World w)
+        {
+            if (w.Player.Scenario == null) return;
+            w.Player.Scenario = null;
+            w.Player.Log.Add(new PlayerAction { Season = w.Season, Kind = PlayerActionKind.StopScenario });
+        }
 
         /// <summary>Each spring (PlayerSystem.Step): read and score the scenario being played, if any, and decide its
         /// outcome. Nothing changes once it is won or lost.</summary>

@@ -137,6 +137,86 @@ namespace CivSim.Core.Story
                     }
                     pNoun = whose + " inspiration of " + person; break;
                 }
+                // ---- Realms and fate (M14) ----
+                case LeverKind.RulerDeath:
+                {
+                    string pol = RealmName(x, e, iv, false);
+                    if (who != null)
+                    {
+                        nat = "the ruler of " + pol + ", " + who + ", fell ill and died"; nNoun = "the sudden death of " + who;
+                        pVerb = "struck down " + who + ", ruler of " + pol; pNoun = whose + " striking down of " + who;
+                    }
+                    else
+                    {
+                        nat = "the ruler of " + pol + " fell ill and died"; nNoun = "the sudden death of the ruler of " + pol;
+                        pVerb = "struck down the ruler of " + pol; pNoun = whose + " striking down of the ruler of " + pol;
+                    }
+                    nat = AtPlace(nat, " in ", place); pVerb = AtPlace(pVerb, " in ", place);
+                    detailTold = true; break;
+                }
+                case LeverKind.Mutiny:
+                {
+                    string side = e.Polity > 0 && e.Polity <= w.Polities.Count ? Names.Polity(w, e.Polity) : null;
+                    string army = side != null ? "the army of " + side : "the army at " + place;
+                    nat = "the soldiers of " + (side ?? place) + " mutinied and killed their general, " + person; nNoun = "the mutiny against " + person;
+                    pVerb = "turned " + army + " against its general, " + person; pNoun = whose + " mutiny against " + person;
+                    if (e.War > 0 && e.War <= w.Wars.Count) facts.Add("in " + Names.War(w, e.War));
+                    detailTold = true; break;
+                }
+                case LeverKind.Provoke:
+                {
+                    string a = RealmName(x, e, iv, false), b = RealmName(x, e, iv, true);
+                    nat = "a quarrel on the border set " + a + " against " + b; nNoun = "the border incident between " + a + " and " + b;
+                    pVerb = "provoked a border incident between " + a + " and " + b; pNoun = whose + " border incident between " + a + " and " + b;
+                    nat = AtPlace(nat, ", near ", place); pVerb = AtPlace(pVerb, ", near ", place);
+                    if (e.Detail == "the truce was broken" || e.Detail == "the truce held") facts.Add(e.Detail);
+                    detailTold = true; break;
+                }
+                case LeverKind.Omen:
+                {
+                    string pol = RealmName(x, e, iv, false);
+                    bool ill = (iv != null && iv.Plan.Sign < 0) || e.Detail == "read as doom";
+                    int faith = e.Polity > 0 && e.Polity <= w.Polities.Count ? PolitySystem.FaithOf(w, w.Polities[e.Polity - 1]) : 0;
+                    string readers = faith > 0 && faith <= w.Ideas.Count ? "the faithful of " + w.IdeaById(faith).Name : "the people";
+                    nat = "a sign in the sky over " + place + " was read by " + readers + " as " + (ill ? "doom for " : "favour for ") + pol;
+                    nNoun = "the " + (ill ? "ill" : "good") + " omen over " + place;
+                    pVerb = "sent " + (ill ? "an ill omen" : "a good omen") + " over " + place + " for " + pol; pNoun = whose + " " + (ill ? "ill" : "good") + " omen over " + place;
+                    detailTold = true; break;
+                }
+                case LeverKind.Prophecy:
+                {
+                    int cond = iv != null ? iv.Plan.Condition : 0;
+                    string what = FateLevers.What(w, e.Settlement, cond);
+                    string seerName = e.CharacterId >= 0 ? Names.CharacterIn(w, e.CharacterId, e.Settlement) : null;
+                    string seer = seerName != null ? "a seer in " + place + ", " + seerName + "," : "a seer in " + place;
+                    nat = seer + " foretold " + what; nNoun = "the prophecy of " + what + " in " + place;
+                    pVerb = "had a seer in " + place + (seerName != null ? ", " + seerName + "," : "") + " foretell " + what + (years > 0 ? " within " + Text.Plural(years, "year") : "");
+                    pNoun = whose + " prophecy of " + what + " in " + place;
+                    FateFacts(w, iv, facts, "it came to pass in ", "it never came to pass");
+                    if (iv != null && iv.Outcome != 0) inForce = false;
+                    detailTold = true; break;
+                }
+                case LeverKind.Curse:
+                {
+                    string house = iv != null && iv.Plan.House > 0 ? Names.House(w, iv.Plan.House) : "a house";
+                    nat = "ill luck dogged " + house + " of " + place + span; nNoun = "the ill luck of " + house;
+                    pVerb = "cursed " + house + " of " + place + span; pNoun = whose + " curse on " + house;
+                    if (iv != null && iv.CurseDeaths > 0) facts.Add(Text.Plural(iv.CurseDeaths, "member") + " died of it");
+                    else if (iv != null && iv.Misfortunes > 0) facts.Add(Text.Plural(iv.Misfortunes, "misfortune"));
+                    detailTold = true; break;
+                }
+                case LeverKind.Contingency:
+                {
+                    int cond = iv != null ? iv.Plan.Condition : 0;
+                    string what = FateLevers.What(w, e.Settlement, cond);
+                    string then = iv != null && iv.Plan.Then != null ? PlayerSystem.Def(iv.Plan.Then.Kind).Name : "something";
+                    nat = "a sense of foreboding settled over " + place; nNoun = "the foreboding over " + place;
+                    pVerb = "set a standing order on " + place + ": if " + IfWhat(w, e.Settlement, cond) + (years > 0 ? " within " + Text.Plural(years, "year") : "") + ", then " + then;
+                    pNoun = whose + " standing order on " + place;
+                    FateFacts(w, iv, facts, player ? "it fired in " : "it was borne out in ", player ? "it lapsed" : "it passed");
+                    if (iv != null && iv.Outcome != 0) inForce = false;
+                    detailTold = true; break;
+                }
                 case LeverKind.Raise:
                 default:
                 {
@@ -175,6 +255,45 @@ namespace CivSim.Core.Story
                 if (inForce) facts.Add("still going");
             }
             if (e.Detail != null && !detailTold) facts.Add(e.Detail);
+        }
+
+        /// <summary>M14: the realm a realm lever names: the event's polity (or the plan's; other = the plan's
+        /// OtherPolity), else the realm of the place.</summary>
+        private static string RealmName(StoryIndex x, WorldEvent e, Intervention iv, bool other)
+        {
+            var w = x.World;
+            int id = other ? (iv != null ? iv.Plan.OtherPolity : 0) : (e.Polity > 0 ? e.Polity : iv != null ? iv.Plan.Polity : 0);
+            if (id > 0 && id <= w.Polities.Count) return Names.Polity(w, id);
+            if (other) return "a neighbouring realm";
+            int s = e.Settlement;
+            if (s > 0 && s <= w.Settlements.Count && w.Settlements[s - 1].PolityId is int pid && pid > 0 && pid <= w.Polities.Count) return Names.Polity(w, pid);
+            return "the realm of " + Names.Settlement(w, s);
+        }
+
+        /// <summary>Appends where it happened unless the text already names the place.</summary>
+        private static string AtPlace(string text, string how, string place) { return text.Contains(place) ? text : text + how + place; }
+
+        /// <summary>A condition after "if": "famine comes", "raiders come", "Osby grows great".</summary>
+        private static string IfWhat(World w, int settlement, int cond)
+        {
+            switch ((FateCondition)cond)
+            {
+                case FateCondition.Growth: return Names.Settlement(w, settlement) + " grows great";
+                case FateCondition.Raid: return "raiders come";
+                case FateCondition.RulerFall: return "the ruler falls";
+                case FateCondition.None: return "the hour comes";
+                default: return FateLevers.What(w, settlement, cond) + " comes";
+            }
+        }
+
+        /// <summary>How a prophecy or standing order ended (fulfilled or fired: when; lapsed), if it has.</summary>
+        private static void FateFacts(World w, Intervention iv, List<string> facts, string came, string lapsed)
+        {
+            if (iv == null || iv.Outcome == 0) return;
+            if (iv.Outcome < 0) { facts.Add(lapsed); return; }
+            var t = iv.Trigger != 0 ? MindSystem.EventById(w, iv.Trigger) : null;
+            int season = t != null ? t.Season : iv.OutcomeEvent != 0 && MindSystem.EventById(w, iv.OutcomeEvent) is WorldEvent o ? o.Season : iv.EndSeason;
+            facts.Add(came + Names.Year(season));
         }
 
         /// <summary>Where an intervention fell: "Velmor", "Velmor and Ulby", or "Velmor and its neighbours".</summary>

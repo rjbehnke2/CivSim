@@ -158,6 +158,8 @@ namespace CivSim.Core.Simulation
             else if (cause == "revenge") why = LastWarBetween(w, a.Id, b.Id);
             else if (cause == "trade") why = TradeSystem.TradeWarCause(w, a, b);
             if (why != 0) ev.Causes.Add(why);
+            ulong incident = Player.RealmLevers.Incident(w, a.Id, b.Id); // M14: a border incident between them (Provoke) is cited
+            if (incident != 0 && incident != why) ev.Causes.Add(incident);
             war.StartEvent = ev.Id; war.LastEvent = ev.Id;
         }
 

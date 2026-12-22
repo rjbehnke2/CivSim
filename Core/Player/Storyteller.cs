@@ -18,16 +18,18 @@ namespace CivSim.Core.Player
     /// order until one is accepted, trying at most StorytellerTries a spring. A plan the levers refuse (Apply returns null)
     /// changes nothing and the next is tried.
     ///   Calm   softens crises: eases a plague seen in the past year or on its way (the largest towns first), brings
-    ///          good years where hunger looms (an open famine or food satisfaction below StorytellerHunger, the hungriest
+    ///          good years where hunger looms (an open famine, a famine in the past year (M14), or food satisfaction below StorytellerHunger, the hungriest
     ///          first), enriches exhausted soil (below StorytellerSoil, the poorest first).
     ///   Drama  raises the stakes where tension is already rising, in an order rotated by a draw: a whisper between two
     ///          notables who already dislike each other (opinion at or below -StorytellerRivalry, the most bitter and
     ///          prominent pair first, unless the grudge is already held); a vision for an ambitious notable with no
     ///          ambition (one fitting their role: rulers and generals glory, rebels power, priests and prophets faith,
     ///          merchants wealth); a drought around the capital of a proud realm (high legitimacy, several members) when
-    ///          the world's climate isn't already poor.
+    ///          the world's climate isn't already poor. Then (M14) a border incident between neighbouring old enemies
+    ///          (enmity at least StorytellerFeud), at peace and under no truce.
     ///   Chaos  in a spring it may act, with chance StorytellerChaosRate: any lever, aimed at random (a living settlement,
-    ///          a link or a link two steps away, an active notable), with random strength, span and reach.
+    ///          a link or a link two steps away, an active notable; M14: a realm and a neighbour, a sign, a house, a
+    ///          general at war, a condition), with random strength, span and reach; never a standing order.
     /// RNG: stream SeedMix.Of(w.Seed, season, StorytellerStreamTag), a fixed Draws draws each spring it is due.
     /// Plan(w) shows the plan it would try first this spring without changing anything.
     /// </summary>
@@ -122,7 +124,7 @@ namespace CivSim.Core.Player
             {
                 if (!s.Alive || s.Population <= 0) continue;
                 if (s.PlagueEase <= 0 && (s.PendingOutbreaks.Count > 0 || RecentPlague(w, s))) sick.Add(s);
-                if (s.PlayerClimate <= 0 && (s.OpenFamine != null || s.FoodSatisfaction < p.StorytellerHunger)) hungry.Add(s);
+                if (s.PlayerClimate <= 0 && (s.OpenFamine != null || s.FoodSatisfaction < p.StorytellerHunger || RecentFamine(w, s))) hungry.Add(s);
                 if (s.SoilQuality < p.StorytellerSoil) tired.Add(s);
             }
             sick.Sort((a, b) => a.Population != b.Population ? b.Population.CompareTo(a.Population) : a.Id.CompareTo(b.Id));
@@ -142,6 +144,14 @@ namespace CivSim.Core.Player
                 outList.Add((new InterventionPlan { Kind = LeverKind.EnrichSoil, Settlement = tired[i].Id, Strength = 0.6, Years = 1 }, "the fields of " + Story.Names.Settlement(w, tired[i].Id) + " are tired"));
         }
 
+        /// <summary>M14: a famine at the town in the past year. Calm reads in spring, when the stores are fullest:
+        /// satisfaction is then almost always 1 and no famine is open, so hunger is seen by last year's famine.</summary>
+        private static bool RecentFamine(World w, Settlement s)
+        {
+            foreach (var e in s.Recent) if (e.Type == WorldEventType.Famine && w.Season - e.Season <= 4) return true;
+            return false;
+        }
+
         private static bool RecentPlague(World w, Settlement s)
         {
             int window = w.Params.StorytellerPlagueSeasons;
@@ -158,6 +168,7 @@ namespace CivSim.Core.Player
             Whisper(w, rules[0]); Vision(w, rules[1]); Pride(w, rules[2]);
             int start = Math.Min(2, (int)(u[0] * 3));
             for (int k = 0; k < 3; k++) outList.AddRange(rules[(start + k) % 3]);
+            Feud(w, outList); // M14: after the three, so it adds to them without reordering
         }
 
         private static void Whisper(World w, List<(InterventionPlan, string)> outList)
@@ -261,7 +272,42 @@ namespace CivSim.Core.Player
                     Radius = Math.Min(Math.Min(1, d.MaxRadius), (int)(u[o + 3] * (Math.Min(1, d.MaxRadius) + 1))),
                 };
                 string at = null;
-                if (d.Target == LeverTarget.Character)
+                if (kind == LeverKind.Contingency) continue; // M14: standing orders are the player's alone
+                if (kind == LeverKind.Mutiny)
+                {
+                    var gens = Generals(w);
+                    if (gens.Count == 0) continue;
+                    var g = gens[Math.Min(gens.Count - 1, (int)(u[o + 4] * gens.Count))];
+                    plan.Character = g.Id; at = Story.Names.Character(w, g.Id);
+                }
+                else if (d.Target == LeverTarget.Polity)
+                {
+                    var realms = new List<Polity>();
+                    foreach (var pol in w.Polities) if (!pol.Ended && pol.Members.Count > 0 && pol.Capital > 0 && w.Settlements[pol.Capital - 1].Alive) realms.Add(pol);
+                    if (realms.Count == 0) continue;
+                    var r = realms[Math.Min(realms.Count - 1, (int)(u[o + 4] * realms.Count))];
+                    plan.Polity = r.Id; plan.Settlement = r.Capital; at = Story.Names.Polity(w, r.Id); // Settlement: where it is seen (the capital)
+                    if (kind == LeverKind.Omen) plan.Sign = u[o + 5] < 0.5 ? -1 : 1;
+                    if (kind == LeverKind.Provoke)
+                    {
+                        var nb = WarSystem.Neighbours(w, r);
+                        if (nb.Count == 0) continue;
+                        var other = nb[Math.Min(nb.Count - 1, (int)(u[o + 5] * nb.Count))];
+                        plan.OtherPolity = other.Id; at += " and " + Story.Names.Polity(w, other.Id);
+                    }
+                }
+                else if (d.Target == LeverTarget.House)
+                {
+                    var houses = new List<int>();
+                    foreach (var c in people) { int h = c.HouseId >= 0 ? c.HouseId : c.Id; if (!houses.Contains(h)) houses.Add(h); }
+                    if (houses.Count == 0) continue;
+                    houses.Sort();
+                    plan.House = houses[Math.Min(houses.Count - 1, (int)(u[o + 4] * houses.Count))];
+                    var seat = FateLevers.Seat(w, plan.House);
+                    if (seat == null) continue;
+                    plan.Settlement = seat.Id; at = Story.Names.House(w, plan.House);
+                }
+                else if (d.Target == LeverTarget.Character)
                 {
                     if (people.Count == 0) continue;
                     var c = people[Math.Min(people.Count - 1, (int)(u[o + 4] * people.Count))];
@@ -279,6 +325,7 @@ namespace CivSim.Core.Player
                 {
                     var s = towns[Math.Min(towns.Count - 1, (int)(u[o + 4] * towns.Count))];
                     plan.Settlement = s.Id; at = Story.Names.Settlement(w, s.Id);
+                    if (kind == LeverKind.Prophecy) plan.Condition = 1 + Math.Min(6, (int)(u[o + 5] * 7)); // M14: any FateCondition
                     if (d.Target == LeverTarget.Link)
                     {
                         var other = kind == LeverKind.OpenPass ? TwoAway(w, s, u[o + 5]) : Neighbour(w, s, u[o + 5]);
@@ -289,6 +336,45 @@ namespace CivSim.Core.Player
                 outList.Add((plan, "a whim of fate (" + d.Name + ", " + at + ")"));
             }
         }
+
+        /// <summary>M14: generals leading an army in a war, by id.</summary>
+        private static List<Character> Generals(World w)
+        {
+            var list = new List<Character>();
+            foreach (var war in w.Wars)
+            {
+                if (war.Ended) continue;
+                foreach (int id in new[] { war.AttackerGeneral, war.DefenderGeneral })
+                    if (id > 0 && w.CharacterById(id).Status == CharacterStatus.Active && !list.Contains(w.CharacterById(id))) list.Add(w.CharacterById(id));
+            }
+            list.Sort((a, b) => a.Id.CompareTo(b.Id));
+            return list;
+        }
+
+        // ---------- Drama, M14: old enemies ----------
+
+        /// <summary>A border incident between neighbouring realms that already hate each other (enmity at least
+        /// StorytellerFeud both ways' larger), at peace and under no truce; the most bitter pair first.</summary>
+        private static void Feud(World w, List<(InterventionPlan, string)> outList)
+        {
+            Polity bestA = null, bestB = null; double best = 0;
+            foreach (var a in w.Polities)
+            {
+                if (a.Ended || a.Members.Count == 0 || a.AtWar > 0) continue;
+                foreach (var b in WarSystem.Neighbours(w, a))
+                {
+                    if (b.Id < a.Id || b.AtWar > 0 || WarSystem.Truce(w, a.Id, b.Id)) continue;
+                    double e = Math.Max(WarSystem.Enmity(w, a.Id, b.Id), WarSystem.Enmity(w, b.Id, a.Id));
+                    if (e >= StorytellerFeud && e > best) { best = e; bestA = a; bestB = b; }
+                }
+            }
+            if (bestA == null) return;
+            outList.Add((new InterventionPlan { Kind = LeverKind.Provoke, Polity = bestA.Id, OtherPolity = bestB.Id, Settlement = bestA.Capital, Strength = 0.5 },
+                Story.Names.Polity(w, bestA.Id) + " and " + Story.Names.Polity(w, bestB.Id) + " are old enemies"));
+        }
+
+        /// <summary>Enmity at which Drama stirs old enemies (M14).</summary>
+        public const double StorytellerFeud = 1.0;
 
         private static readonly int LeverCount = Enum.GetValues(typeof(LeverKind)).Length;
 

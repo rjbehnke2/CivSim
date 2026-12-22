@@ -2,10 +2,12 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Threading.Tasks;
 using CivSim.Core.Characters;
 using CivSim.Core.Definitions;
 using CivSim.Core.Player;
+using CivSim.Core.Save;
 using CivSim.Core.Simulation;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -139,6 +141,59 @@ namespace CivSim.Viewer
                 + " links, " + World.Settlements.Count + " settlements, built in " + LastCreateMs.ToString("0") + " ms");
         }
 
+        // ---------- saves (M14) ----------
+
+        /// <summary>Where the Player tab saves and loads.</summary>
+        public static string SavePath { get { return Path.Combine(Application.persistentDataPath, "civsim-save.json"); } }
+
+        /// <summary>A save of the world as it stands (SaveGame.Of: seed, parameters, the player's log).</summary>
+        public SaveGame Save() { return World != null ? SaveGame.Of(World) : null; }
+
+        public bool SaveTo(string path)
+        {
+            if (World == null || Generating || Clock.Stepping) return false;
+            File.WriteAllText(path, Save().Write());
+            Debug.Log("[CivSim viewer] saved " + path + " (year " + World.Year + ", " + World.Player.Log.Count + " choices)");
+            return true;
+        }
+
+        public bool LoadFrom(string path) { return File.Exists(path) && Load(SaveGame.Parse(File.ReadAllText(path))); }
+
+        /// <summary>
+        /// Load a save: a new world from its seed and parameters, then its log replayed through the viewer's clock (so the
+        /// history charts fill as it goes); the state hash must match the save's, or the load is undone (false).
+        /// Replaying takes as long as running the years did.
+        /// </summary>
+        public bool Load(SaveGame g)
+        {
+            if (Generating || Clock.Stepping || g == null) return false;
+            var keep = World; ulong keepSeed = Seed;
+            Clock.Playing = false;
+            var sw = Stopwatch.StartNew();
+            var w = Replay.Begin(g);
+            Install(w, g.Seed, sw.Elapsed.TotalMilliseconds);
+            Replay.To(g, g.Season, w, Clock.Step);
+            if (g.Hash != 0 && w.StateHash() != g.Hash)
+            {
+                Debug.LogWarning("[CivSim viewer] the save does not replay to the same world; kept the current one");
+                if (keep != null) Install(keep, keepSeed, 0);
+                return false;
+            }
+            Map.Refresh(World, SelectedSettlement);
+            if (UI != null) UI.RefreshAll();
+            return true;
+        }
+
+        /// <summary>Go back to the start of `year` (replaying this world's own log up to then); the choices made after
+        /// it are dropped, so playing on is a branch. Returns false if there is nothing to go back to.</summary>
+        public bool RewindTo(int year)
+        {
+            if (World == null || Generating || Clock.Stepping) return false;
+            int season = 4 * year;
+            if (season >= World.Season) return false;
+            return Load(Save().Cut(Math.Max(season, int.MinValue / 2)));
+        }
+
         /// <summary>Step a number of seasons now (the Step button, the editor check), then redraw.</summary>
         public void StepSeasons(int seasons)
         {
@@ -169,7 +224,7 @@ namespace CivSim.Viewer
         {
             if (World == null || Generating) return;
             var w = World;
-            Clock.Defer(() => w.Player.Storyteller = mode);
+            Clock.Defer(() => CivSim.Core.Player.PlayerSystem.SetStoryteller(w, mode)); // M14: recorded in the player log (saves)
         }
 
         /// <summary>Start a scenario from Core's catalogue (Scenarios.Start, the scenario choosing its target), between seasons.</summary>

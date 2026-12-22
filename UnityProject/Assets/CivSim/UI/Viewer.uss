@@ -936,3 +936,9 @@
   color: rgb(170, 180, 196);
   padding-left: 8px;
 }
+
+/* M14: a row of buttons (the Saves section) */
+.button-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+}

@@ -80,12 +80,13 @@ namespace CivSim.Viewer
         public readonly List<float> AmbitionsFailed = new List<float>();
         public readonly List<float> MeanMood = new List<float>();
         /// <summary>Player agency (M13): influence and the storyteller's pool at the sample; Intervention events per
-        /// LeverCategory (Climate, Disease, Land, People order) in the years covered, by the player and the storyteller
+        /// LeverCategory (Climate, Disease, Land, People, Realm, Fate order) in the years covered, by the player and the storyteller
         /// together; deaths in events traced back to the player's interventions (Consequences.Hand) at the sample; the
         /// scenario's score and progress (NaN: none).</summary>
         public readonly List<float> Influence = new List<float>();
         public readonly List<float> StorytellerPool = new List<float>();
-        public readonly List<float>[] Interventions = { new List<float>(), new List<float>(), new List<float>(), new List<float>() };
+        public readonly List<float>[] Interventions = NewSeries(Categories);
+        static List<float>[] NewSeries(int n) { var a = new List<float>[n]; for (int i = 0; i < n; i++) a[i] = new List<float>(); return a; }
         public readonly List<float> InterventionDeaths = new List<float>();
         public readonly List<float> ScenarioScore = new List<float>();
         public readonly List<float> ScenarioProgress = new List<float>();
@@ -122,9 +123,11 @@ namespace CivSim.Viewer
         // Famine, riot, raid, invention, loss, battle, conquest counts, then battle deaths, then banditry; then (M12)
         // decisions by category (4), assassinations, ambitions achieved, ambitions failed; then (M13) interventions by
         // lever category (4).
-        const int EventKinds = 20;
+        /// <summary>Lever categories (M14: six).</summary>
+        public static readonly int Categories = System.Enum.GetValues(typeof(LeverCategory)).Length;
+        static readonly int EventKinds = 16 + Categories; // after Categories: static fields initialise in order
         readonly float[] pendingMind = new float[7];
-        readonly float[] pendingPlayer = new float[4];
+        readonly float[] pendingPlayer = new float[Categories];
         // Conquests per settlement by the year they happened, for years not yet sampled, and those pending a sample.
         readonly Dictionary<int, Dictionary<int, int>> conquestsByYear = new Dictionary<int, Dictionary<int, int>>();
         readonly Dictionary<int, int> pendingSettlementConquests = new Dictionary<int, int>();
@@ -222,7 +225,7 @@ namespace CivSim.Viewer
             Assassinations.Add(pendingMind[4]); AmbitionsAchieved.Add(pendingMind[5]); AmbitionsFailed.Add(pendingMind[6]);
             Array.Clear(pendingMind, 0, pendingMind.Length);
             MeanMood.Add((float)MeanNotableMood(w));
-            for (int j = 0; j < 4; j++) Interventions[j].Add(pendingPlayer[j]);
+            for (int j = 0; j < Interventions.Length; j++) Interventions[j].Add(pendingPlayer[j]);
             Array.Clear(pendingPlayer, 0, pendingPlayer.Length);
             Influence.Add((float)w.Player.Influence);
             StorytellerPool.Add((float)w.Player.StorytellerInfluence);
