@@ -228,7 +228,7 @@ namespace CivSim.Core.Player
                     bool truce = WarSystem.Truce(w, a.Id, b.Id), breaks = truce && str >= p.ProvokeTruceBar - 1e-9;
                     double with = WarChance(w, a, b, p.ProvokeEnmity * k, p.ProvokeUrge * k, truce && !breaks, years);
                     double without = WarChance(w, a, b, 0, 0, truce, years);
-                    f.Chance = with;
+                    f.Chance = with; f.ChanceWithout = without;
                     f.Notes.Add("chance of war between them within " + years + " years about " + Pct(with) + " (" + Pct(without) + " without)");
                     if (truce) f.Notes.Add(breaks ? "the truce between them will be broken" : "the truce between them will hold (it breaks only at strength " + p.ProvokeTruceBar.ToString("0.##") + ")");
                     return f;
@@ -243,10 +243,15 @@ namespace CivSim.Core.Player
                     if (faith > 0) f.Notes.Add("the faithful of " + w.IdeaById(faith).Name + " will read it keenly");
                     if (plan.Sign < 0)
                     {
+                        // A coup this year (PolitySystem's rule): legitimacy under the bar, and someone in the capital
+                        // strong enough to lead it (its strongest rebel or general, or the plotter, whom the omen finds
+                        // if there is none).
                         double leg = Math.Max(0, pol.Legitimacy + d), plot = Math.Min(1, pol.CoupPlot + p.OmenPlot * str);
                         double bar = p.CoupLegitimacy + p.PlotLegitimacy * plot;
-                        f.UnrestRisk = leg < bar ? Math.Min(1, p.CoupRate * 0.5 * (1 - leg / bar) * (1 + p.PlotCoupRate * plot)) : 0;
-                        f.Notes.Add(leg < bar ? "a coup becomes possible" : "plots may stir");
+                        var lead = CoupLeader(w, pol);
+                        bool able = lead != null && lead.Standing >= p.UniteStanding * (1 - 0.5 * plot);
+                        f.UnrestRisk = leg < bar && able ? Math.Min(1, p.CoupRate * lead.Standing * (1 - leg / bar) * (1 + p.PlotCoupRate * plot)) : 0;
+                        f.Notes.Add(leg >= bar ? "plots may stir" : able ? "a coup becomes possible" : "a coup would need a leader of standing in the capital");
                     }
                     else { f.Grievance = -p.OmenCalm * str * 0.2; f.Notes.Add("unrest will calm"); }
                     return f;
@@ -255,9 +260,13 @@ namespace CivSim.Core.Player
             return f;
         }
 
-        /// <summary>Rough chance of a war between a and b (either way) within `years`, with extra enmity and urge added
-        /// now (fading as they do: enmity by EnmityDecay, urge by PressureKeep a year). The declaration rate follows
-        /// WarSystem's terms (temperament, opportunity, enmity, faith, urge); scarcity and trade are left out.</summary>
+        /// <summary>Chance of a war between a and b (either way) within `years`, with extra enmity and urge added now.
+        /// The declaration rate follows WarSystem.Step's terms for the pair (temperament, opportunity, scarcity, faith,
+        /// enmity, the trade lure, pacts and merchants holding back, urge); the first roll is this spring's, after the
+        /// spring's fading (MindSystem first halves urges by PressureKeep, WarSystem first fades enmity by EnmityDecay),
+        /// so the k-th roll sees enmity x EnmityDecay^(k+1) and urge x PressureKeep^(k+1). A realm at war with a third
+        /// declares on no one and is declared on by no one: if either is at war now, this spring's roll is lost (wars
+        /// mostly outlast a season).</summary>
         private static double WarChance(World w, Polity a, Polity b, double enmity, double urge, bool truce, int years)
         {
             var p = w.Params;
@@ -266,24 +275,41 @@ namespace CivSim.Core.Player
             double faith = WarSystem.FaithFeud(w, a, b), faithB = WarSystem.FaithFeud(w, b, a);
             double ea0 = WarSystem.Enmity(w, a.Id, b.Id), eb0 = WarSystem.Enmity(w, b.Id, a.Id);
             double ua0 = a.WarUrge.TryGetValue(b.Id, out var x) ? x : 0, ub0 = b.WarUrge.TryGetValue(a.Id, out var y) ? y : 0;
+            // The causes that don't move with the incident: faith, scarcity, the trade lure.
+            double causeA = p.WarFaith * faith + p.WarScarcity * Scarcity(w, a) + p.WarTrade * TradeSystem.TradeLure(w, a, b);
+            double causeB = p.WarFaith * faithB + p.WarScarcity * Scarcity(w, b) + p.WarTrade * TradeSystem.TradeLure(w, b, a);
+            double peaceA = TradeSystem.PeaceFactor(w, a, b), peaceB = TradeSystem.PeaceFactor(w, b, a);
+            bool busy = a.AtWar > 0 || b.AtWar > 0;
             double peaceful = 1;
             for (int t = 0; t < years; t++)
             {
                 if (truce && w.Season + 4 * t < TruceUntil(w, a.Id, b.Id)) continue;
-                double fe = Math.Pow(p.EnmityDecay, t), fu = Math.Pow(p.PressureKeep, t);
-                double ra = Rate(w, a, sa, sb, faith, Math.Min(p.EnmityCap, (ea0 + enmity) * fe), Math.Min(1, ua0 + urge) * fu);
-                double rb = Rate(w, b, sb, sa, faithB, Math.Min(p.EnmityCap, (eb0 + enmity) * fe), Math.Min(1, ub0 + urge) * fu);
+                if (t == 0 && busy) continue;
+                double fe = Math.Pow(p.EnmityDecay, t + 1), fu = Math.Pow(p.PressureKeep, t + 1);
+                double ra = peaceA * Rate(w, a, sa, sb, causeA, Math.Min(p.EnmityCap, (ea0 + enmity) * fe), Math.Min(1, ua0 + urge) * fu);
+                double rb = peaceB * Rate(w, b, sb, sa, causeB, Math.Min(p.EnmityCap, (eb0 + enmity) * fe), Math.Min(1, ub0 + urge) * fu);
                 peaceful *= (1 - Math.Min(1, ra)) * (1 - Math.Min(1, rb));
             }
             return Clamp01(1 - peaceful);
         }
 
-        private static double Rate(World w, Polity a, double sa, double sb, double faith, double enmity, double urge)
+        private static double Rate(World w, Polity a, double sa, double sb, double causes, double enmity, double urge)
         {
             var p = w.Params;
             if (sa <= 0) return 0;
             double opp = Math.Pow(2 * sa / (sa + sb + 1e-9), p.WarOpportunity);
-            return p.WarRate * Temperament(w, a) * opp * (1 + p.WarFaith * faith + p.WarEnmity * enmity) * (1 + p.WarUrgeWeight * urge);
+            return p.WarRate * Temperament(w, a) * opp * (1 + causes + p.WarEnmity * enmity) * (1 + p.WarUrgeWeight * urge);
+        }
+
+        /// <summary>As WarSystem's scarcity: members' prosperity below WarProsperity, and their famine memory.</summary>
+        private static double Scarcity(World w, Polity a)
+        {
+            var p = w.Params;
+            double pros = 0, famine = 0; long pop = 0;
+            foreach (var id in a.Members) { var s = w.Settlements[id - 1]; long n = s.Population; pros += s.Prosperity * n; famine += Math.Min(1, s.FamineMemory) * n; pop += n; }
+            if (pop <= 0) return 0;
+            pros /= pop; famine /= pop;
+            return Math.Max(0, Math.Min(1, (p.WarProsperity - pros) / 0.3)) + famine;
         }
 
         /// <summary>As WarSystem's temperament: a chief's ambition and aggression; councils and theocracies calmer.</summary>
@@ -328,6 +354,21 @@ namespace CivSim.Core.Player
                 if (war.DefenderGeneral == general) return war;
             }
             return null;
+        }
+
+        /// <summary>Who would lead a coup after an ill omen (Polity's Coup): the capital's strongest active rebel or
+        /// general, or the plotter if they stand higher (the realm's, if active in the capital; else the one the omen
+        /// would make).</summary>
+        private static Character CoupLeader(World w, Polity pol)
+        {
+            if (pol.Capital <= 0 || pol.Capital > w.Settlements.Count) return null;
+            var cap = w.Settlements[pol.Capital - 1];
+            Character best = null;
+            foreach (var n in cap.Notables)
+                if (n.Status == CharacterStatus.Active && (n.Role == CharacterRole.Rebel || n.Role == CharacterRole.General) && (best == null || n.Standing > best.Standing)) best = n;
+            Character pl = pol.Plotter > 0 && w.CharacterById(pol.Plotter).Alive ? w.CharacterById(pol.Plotter) : Ambitious(w, pol);
+            if (pl != null && pl.Status == CharacterStatus.Active && pl.Settlement == cap.Id && pl.Id != pol.Ruler && (best == null || pl.Standing > best.Standing)) best = pl;
+            return best;
         }
 
         /// <summary>The most standing active notable of the capital who is not the ruler (a plotter for an ill omen).</summary>

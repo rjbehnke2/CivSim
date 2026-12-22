@@ -36,7 +36,7 @@ namespace CivSim.Editor
     /// conquests, tribute lines, legend), every settlement's War section and battle list, the Wars tab with its detail
     /// view (sides, strength, generals, chronicle, map highlight), war relations in every polity's detail view, and
     /// the war history series; again without changing the state hash. Seventh pass: trade (ViewerCheckTrade.cs). Eighth pass: character AI (ViewerCheckMinds.cs).
-    /// Ninth pass: player agency (ViewerCheckPlayer.cs).
+    /// Ninth pass: player agency (ViewerCheckPlayer.cs); tenth: saves. Eleventh pass: the M14 levers' controls and data packs (ViewerCheckFate.cs).
     /// Menu: CivSim > Run Viewer Check.
     /// Batch: -executeMethod CivSim.Editor.ViewerCheck.RunBatch
     /// </summary>

@@ -156,13 +156,8 @@ public static class PlayGame
         }
     }
 
-    /// <summary>The forecast's horizon in seasons (Levers.Forecast: the span plus LeverForecastAfter years; instant
-    /// levers LeverForecastAfter + 1 years).</summary>
-    public static int Horizon(SimParams p, LeverDef d, InterventionPlan plan)
-    {
-        int years = d.MaxYears == 0 ? 0 : Math.Max(1, plan.Years);
-        return years > 0 ? 4 * (years + p.LeverForecastAfter) : 4 * (p.LeverForecastAfter + 1);
-    }
+    /// <summary>The forecast's horizon in seasons (Levers.ForecastSeasons).</summary>
+    public static int Horizon(SimParams p, LeverDef d, InterventionPlan plan) { return Levers.ForecastSeasons(p, plan); }
 
     private static int AtSettlement(World w, Intervention iv)
     {

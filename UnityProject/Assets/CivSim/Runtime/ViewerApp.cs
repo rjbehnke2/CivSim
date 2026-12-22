@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using CivSim.Core.Characters;
+using CivSim.Core.Data;
 using CivSim.Core.Definitions;
 using CivSim.Core.Player;
 using CivSim.Core.Save;
@@ -83,11 +84,8 @@ namespace CivSim.Viewer
         {
             if (pending != null)
             {
-                if (!pending.IsCompleted) return;
-                var task = pending;
-                pending = null;
-                if (task.IsFaulted) { Debug.LogException(task.Exception); if (UI != null) UI.OnNewWorld(); return; }
-                Install(task.Result, pendingSeed, pendingWatch.Elapsed.TotalMilliseconds);
+                if (!pending.IsCompleted) return; // the current world does not step meanwhile
+                if (!FinishGenerating()) return;
             }
             int stepped = Clock.Advance(World, Time.unscaledDeltaTime);
             if (stepped > 0) Map.Refresh(World, SelectedSettlement);
@@ -102,12 +100,116 @@ namespace CivSim.Viewer
             return UI;
         }
 
-        /// <summary>Build a new world (it runs its prehistory, so this takes a moment) and redraw everything.</summary>
+        /// <summary>Build a new world (it runs its prehistory, so this takes a moment) and redraw everything. It is
+        /// made with the data pack in force (Pack; the built-in definitions when none).</summary>
         public void NewWorld(ulong seed)
         {
             var sw = Stopwatch.StartNew();
-            var w = World.Create(DefaultDefs.Create(), new SimParams(), seed);
+            var w = World.Create(PackDefs(), PackParams(), seed);
             Install(w, seed, sw.Elapsed.TotalMilliseconds);
+        }
+
+        /// <summary>Wait for a world being built on the worker thread and put it in place (the editor check; Update
+        /// does the same once the task is done). False if none was pending or it failed.</summary>
+        public bool FinishGenerating()
+        {
+            if (pending == null) return false;
+            var task = pending;
+            try { task.Wait(); } catch (AggregateException) { }
+            pending = null;
+            if (task.IsFaulted) { Debug.LogException(task.Exception); if (UI != null) UI.OnNewWorld(); return false; }
+            Install(task.Result, pendingSeed, pendingWatch.Elapsed.TotalMilliseconds);
+            return true;
+        }
+
+        // ---------- data packs (M15) ----------
+
+        /// <summary>The data pack the world was made with (null: the built-in definitions). A pack is process-wide
+        /// (DataPack.Apply installs its tables), so the viewer keeps exactly one in force, the world's: this is always
+        /// DataPack.Current. It changes only with the world (UsePack, ResetPack, Load), never while a world is being
+        /// built on the worker thread or a season is being stepped, so neither ever runs under another pack.</summary>
+        public JsonValue Pack { get; private set; }
+        /// <summary>The file the pack in force was read from ("" for none, or one that came with a save).</summary>
+        public string PackFile { get; private set; } = "";
+
+        WorldDefs PackDefs() { return Pack == null ? DefaultDefs.Create() : DataPack.Check(Pack); }
+        SimParams PackParams() { return Pack == null ? new SimParams() : DataPack.Params(Pack, new SimParams()); }
+
+        /// <summary>Where the viewer looks for packs: the repository's data folder (holding builtin.json) above the
+        /// project, else the persistent data folder.</summary>
+        public static string PackFolder
+        {
+            get
+            {
+                var dir = new DirectoryInfo(Application.dataPath);
+                for (int i = 0; i < 4 && dir != null; i++, dir = dir.Parent)
+                {
+                    string d = Path.Combine(dir.FullName, "data");
+                    if (File.Exists(Path.Combine(d, "builtin.json"))) return d;
+                }
+                return Application.persistentDataPath;
+            }
+        }
+
+        /// <summary>The .json files in PackFolder, by name.</summary>
+        public static List<string> PackFiles()
+        {
+            var l = new List<string>();
+            try { l.AddRange(Directory.GetFiles(PackFolder, "*.json")); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            l.Sort(StringComparer.Ordinal);
+            return l;
+        }
+
+        /// <summary>Read a pack file and start a new world with it (UsePack). False, with every problem in why, if the
+        /// file can't be read or parsed or the pack doesn't validate; nothing changes then.</summary>
+        public bool UsePackFile(string path, ulong seed, out string why, bool async = false)
+        {
+            JsonValue pack;
+            try { pack = JsonValue.Parse(File.ReadAllText(path)); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is ArgumentException || e is NotSupportedException)
+            { why = "could not read " + Path.GetFileName(path) + ": " + e.Message; return false; }
+            bool ok = UsePack(pack, seed, out why, async);
+            if (ok) PackFile = path;
+            return ok;
+        }
+
+        /// <summary>Install a pack (DataPack.Apply) and start a new world with it: World.Create(DataPack.Apply(pack),
+        /// DataPack.Params(pack, new SimParams()), seed). Refused while a world is being built or a season stepped; a
+        /// pack that does not validate changes nothing (why lists its errors). Async builds on the worker thread, as
+        /// NewWorldAsync does; the pack is installed first and stays until that world is in place.</summary>
+        public bool UsePack(JsonValue pack, ulong seed, out string why, bool async = false)
+        {
+            why = null;
+            if (pack == null) { why = "no pack"; return false; }
+            if (Generating || Clock.Stepping) { why = "a world is being built; try again when it is done"; return false; }
+            WorldDefs defs; SimParams p;
+            try
+            {
+                DataPack.Check(pack); // validates; throws before anything is installed
+                p = DataPack.Params(pack, new SimParams());
+                defs = DataPack.Apply(pack);
+            }
+            catch (DataPackException e) { why = string.Join("; ", e.Errors); return false; }
+            catch (FormatException e) { why = e.Message; return false; }
+            Pack = pack; PackFile = "";
+            if (async) StartBuild(seed, defs, p);
+            else
+            {
+                var sw = Stopwatch.StartNew();
+                Install(World.Create(defs, p, seed), seed, sw.Elapsed.TotalMilliseconds);
+            }
+            return true;
+        }
+
+        /// <summary>Back to the built-in definitions (DataPack.Reset) with a new world of this seed, since the old one
+        /// was made with the pack. Refused while a world is being built or a season stepped.</summary>
+        public bool ResetPack(ulong seed, bool async = false)
+        {
+            if (Generating || Clock.Stepping) return false;
+            DataPack.Reset();
+            Pack = null; PackFile = "";
+            if (async) NewWorldAsync(seed); else NewWorld(seed);
+            return true;
         }
 
         /// <summary>
@@ -118,10 +220,15 @@ namespace CivSim.Viewer
         public void NewWorldAsync(ulong seed)
         {
             if (pending != null) return;
+            StartBuild(seed, PackDefs(), PackParams()); // the definitions are read here, on the main thread, under the world's pack
+        }
+
+        void StartBuild(ulong seed, WorldDefs defs, SimParams p)
+        {
             Clock.Playing = false;
             pendingSeed = seed;
             pendingWatch = Stopwatch.StartNew();
-            pending = Task.Run(() => World.Create(DefaultDefs.Create(), new SimParams(), seed));
+            pending = Task.Run(() => World.Create(defs, p, seed));
             if (UI != null) UI.OnGenerating(seed);
         }
 
@@ -168,14 +275,20 @@ namespace CivSim.Viewer
         {
             if (Generating || Clock.Stepping || g == null) return false;
             var keep = World; ulong keepSeed = Seed;
+            var keepPack = Pack; string keepFile = PackFile;
             Clock.Playing = false;
             var sw = Stopwatch.StartNew();
-            var w = Replay.Begin(g);
+            World w;
+            try { w = Replay.Begin(g); } // installs the save's pack (M15: or resets to the built-ins)
+            catch (FormatException e) { Debug.LogWarning("[CivSim viewer] the save's data pack does not load: " + e.Message); return false; }
+            Pack = g.Data; PackFile = "";
             Install(w, g.Seed, sw.Elapsed.TotalMilliseconds);
             Replay.To(g, g.Season, w, Clock.Step);
             if (g.Hash != 0 && w.StateHash() != g.Hash)
             {
                 Debug.LogWarning("[CivSim viewer] the save does not replay to the same world; kept the current one");
+                DataPack.Apply(keepPack); // the kept world's pack again (null: the built-ins)
+                Pack = keepPack; PackFile = keepFile;
                 if (keep != null) Install(keep, keepSeed, 0);
                 return false;
             }

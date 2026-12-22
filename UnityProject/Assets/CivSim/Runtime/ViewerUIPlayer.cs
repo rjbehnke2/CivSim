@@ -55,6 +55,7 @@ namespace CivSim.Viewer
         /// <summary>The Saves section: the rewind range (year 0 to now), the save file, the last action's result.</summary>
         void RefreshSaves()
         {
+            RefreshDataPacks(); // M15
             var w = app.World;
             if (w == null || rewindSlider == null) return;
             int now = Math.Max(1, w.Year);
@@ -69,7 +70,7 @@ namespace CivSim.Viewer
         int linkEnd; // 0: the next map click sets plan.Settlement, 1: plan.Other (pass levers)
         int expandedIntervention;
         string playerKey, choicesKey;
-        double planCost;
+        double planCost, prepaidCost;
         bool planOk;
         string planWhy;
         readonly List<int> planReach = new List<int>();
@@ -110,6 +111,8 @@ namespace CivSim.Viewer
         public string PlanTitleText { get { return planTitle.text; } }
         public string TargetText { get { return targetText.text; } }
         public double PlanCost { get { return planCost; } }
+        /// <summary>M15: a standing order's follow-up prepaid (PlayerSystem.Cost of plan.Then; 0 for other levers).</summary>
+        public double PrepaidCost { get { return prepaidCost; } }
         public string CostText { get { return costText.text; } }
         public bool PlanAllowed { get { return planOk; } }
         public string PlanWhy { get { return planWhy; } }
@@ -204,6 +207,7 @@ namespace CivSim.Viewer
             playerScroll.Add(rewindSlider);
             playerScroll.Add(saveRow);
             saveText = Text("");
+            InitDataPacks(); // M15
 
             Section("Levers");
             leverList = new VisualElement();
@@ -264,6 +268,7 @@ namespace CivSim.Viewer
             commodityDropdown = new DropdownField("Commodity", new[] { "the land decides" }.Concat(DepositCommodities.Select(c => ((Commodity)c).ToString().ToLowerInvariant())).ToList(), 0);
             commodityDropdown.RegisterValueChangedCallback(_ => { int i = commodityDropdown.index; SetPlanCommodity(i <= 0 ? -1 : DepositCommodities[i - 1]); });
             foreach (var d in new[] { ambitionDropdown, grudgeKindDropdown, grudgeTargetDropdown, ideaDropdown, commodityDropdown }) { d.AddToClassList("player-field"); planExtras.Add(d); }
+            InitFateControls(); // M15: condition, omen sign, an order's follow-up
             costText = Text("");
             checkText = Text("");
             forecastText = Text("");
@@ -300,6 +305,9 @@ namespace CivSim.Viewer
         {
             var kind = plan.Kind;
             plan = new InterventionPlan { Kind = kind, Years = PlayerSystem.Def(kind).MaxYears == 0 ? 0 : 1 };
+            thenDraft = null; thenOwnTarget = false; editThen = false; // M15
+            if (kind == LeverKind.Prophecy || kind == LeverKind.Contingency) plan.Condition = (int)FateCondition.Famine;
+            if (kind == LeverKind.Contingency) { thenDraft = plan.Then = new InterventionPlan { Kind = DefaultThenKind, Years = 1 }; }
             linkEnd = 0;
             expandedIntervention = 0;
             playerKey = choicesKey = null;
@@ -310,6 +318,9 @@ namespace CivSim.Viewer
             interventionIds.Clear(); interventionRows.Clear(); reportTexts.Clear(); reportEventIds.Clear(); reportEventRows.Clear();
             planReach.Clear(); planForecast = null;
             if (interventionList != null) interventionList.Clear();
+            // A data pack (M15) may have renamed or repriced the levers: the palette and the follow-up choices follow Core's table.
+            for (int i = 0; i < leverRows.Count; i++) leverRows[i].text = LeverLine(PlayerSystem.Def(leverKinds[i]));
+            RefreshThenChoices();
             ShowPlanFields();
         }
 
@@ -403,27 +414,59 @@ namespace CivSim.Viewer
                     + (p.Kind == LeverKind.Provoke ? " against " + (Realm(w, p.OtherPolity) ?? "(click a settlement of another realm)") : "");
             if (d.Target == LeverTarget.House)
                 return "House: " + (p.House > 0 && p.House <= w.Characters.Count ? "the house of " + Names.Character(w, p.House) : "none (open a member of a house)");
-            return "Target: " + (SettlementInRange(w, p.Settlement) ? S(p.Settlement) : "none (click a settlement on the map)");
+            string line = "Target: " + (SettlementInRange(w, p.Settlement) ? S(p.Settlement) : "none (click a settlement on the map)");
+            if (p.Kind == LeverKind.Contingency && p.Then != null && p.Then.Kind != LeverKind.Contingency) line += "\nWhat follows: " + TargetLine(w, p.Then); // M15
+            return line;
         }
 
         public static string CostLine(World w, double cost) { return "Costs " + F1(cost) + " influence (you have " + F1(w.Player.Influence) + ")"; }
 
+        /// <summary>The plan's cost (PlayerSystem.Cost); for a standing order the holding fee and, beside it, what
+        /// follows prepaid (PlayerSystem.Cost of its Then, refunded if it never fires) and the two together.</summary>
+        public static string CostLine(World w, InterventionPlan p)
+        {
+            double cost = PlayerSystem.Cost(w, p);
+            if (p.Kind != LeverKind.Contingency || p.Then == null) return CostLine(w, cost);
+            double pre = PlayerSystem.Cost(w, p.Then);
+            return "Costs " + F1(cost) + " influence to hold the order, and " + F1(pre) + " prepaid for what follows (refunded if it never comes): "
+                + F1(cost + pre) + " in all (you have " + F1(w.Player.Influence) + ")";
+        }
+
         public static string CheckLine(bool ok, string why) { return ok ? "Can be done now." : "Cannot be done: " + (why ?? "no reason given"); }
 
         /// <summary>A forecast in numbers: deaths, change in famine risk, grievance, unrest risk.</summary>
-        public static string ForecastNumbers(Forecast f)
+        public static string ForecastNumbers(Forecast f) { return ForecastNumbers(f, null); }
+
+        /// <summary>The numbers, and (M15) Forecast.Chance as a percentage when Core gives one (not -1), named for the
+        /// lever: what is foretold coming true, the order firing, war after an incident, a death from a curse.</summary>
+        public static string ForecastNumbers(Forecast f, LeverKind? kind)
         {
             if (f == null) return "Forecast: none.";
             var sb = new StringBuilder("Forecast: about ").Append(Math.Round(f.Deaths).ToString("N0", Inv)).Append(" deaths; famine risk ")
                 .Append(SignedShare(f.FamineRisk)).Append("; grievance ").Append(SignedF2(f.Grievance)).Append("; unrest risk ").Append(Pct(f.UnrestRisk));
+            if (f.Chance >= 0) sb.Append("; ").Append(ChanceName(kind)).Append(' ').Append(Pct(f.Chance));
+            if (f.Chance >= 0 && f.ChanceWithout >= 0) sb.Append(" (").Append(Pct(f.ChanceWithout)).Append(" without)"); // M15: the forecast track's chance without the lever
             return sb.ToString(); // Core's notes are in DescribeForecast's words, shown above
+        }
+
+        /// <summary>What Forecast.Chance is the chance of, for the lever.</summary>
+        public static string ChanceName(LeverKind? kind)
+        {
+            switch (kind)
+            {
+                case LeverKind.Prophecy: return "chance it comes true";
+                case LeverKind.Contingency: return "chance it fires";
+                case LeverKind.Provoke: return "chance of war";
+                case LeverKind.Curse: return "chance of a death";
+                default: return "chance";
+            }
         }
 
         /// <summary>The forecast as shown: the story layer's words (Consequences.DescribeForecast), then the numbers.</summary>
         public static string ForecastLine(World w, InterventionPlan p, Forecast f)
         {
             if (f == null) return "Forecast: pick a target first.";
-            return Consequences.DescribeForecast(f, PlayerSystem.Def(p.Kind)) + "\n" + ForecastNumbers(f);
+            return Consequences.DescribeForecast(f, PlayerSystem.Def(p.Kind)) + "\n" + ForecastNumbers(f, p.Kind);
         }
 
         /// <summary>A change in a probability: "+15%", "-3%", "+0%".</summary>
@@ -438,7 +481,8 @@ namespace CivSim.Viewer
             var d = PlayerSystem.Def(p.Kind);
             string S(int id) { return SettlementInRange(w, id) ? Names.Settlement(w, id) : "?"; }
             if (d.Target == LeverTarget.Link) return "between " + S(p.Settlement) + " and " + S(p.Other);
-            if (d.Target == LeverTarget.Polity) return "on " + (Realm(w, p.Polity) ?? "?") + (p.Kind == LeverKind.Provoke ? " against " + (Realm(w, p.OtherPolity) ?? "?") : "");
+            if (d.Target == LeverTarget.Polity) return "on " + (Realm(w, p.Polity) ?? "?") + (p.Kind == LeverKind.Provoke ? " against " + (Realm(w, p.OtherPolity) ?? "?") : "")
+                + (p.Kind == LeverKind.Omen ? (p.Sign < 0 ? " (ill)" : " (good)") : "");
             if (d.Target == LeverTarget.House) return "on the house of " + (p.House > 0 && p.House <= w.Characters.Count ? Names.Character(w, p.House) : "?");
             if (d.Target == LeverTarget.Character)
             {
@@ -449,6 +493,9 @@ namespace CivSim.Viewer
                 return "for " + who + extra;
             }
             string deposit = (p.Kind == LeverKind.RevealDeposit || p.Kind == LeverKind.ExhaustDeposit) && p.Commodity >= 0 ? " (" + ((Commodity)p.Commodity).ToString().ToLowerInvariant() + ")" : "";
+            if (p.Kind == LeverKind.Prophecy) return "in " + S(p.Settlement) + " (foretelling " + ConditionPhrase(w, p) + ")"; // M15
+            if (p.Kind == LeverKind.Contingency)
+                return "on " + S(p.Settlement) + " (if " + ConditionPhrase(w, p) + ", then " + (p.Then != null && p.Then.Kind != LeverKind.Contingency ? PlayerSystem.Def(p.Then.Kind).Name + " " + PlaceLine(w, p.Then) : "nothing chosen") + ")";
             return (p.Kind == LeverKind.Raise ? "in " : "on ") + S(p.Settlement) + deposit;
         }
 
@@ -463,6 +510,7 @@ namespace CivSim.Viewer
             sb.Append("; cost ").Append(F1(iv.Cost)).Append("; ");
             if (d.MaxYears == 0) sb.Append("at once");
             else sb.Append(iv.Ended ? "ended in year " : "in force until year ").Append(World.YearOf(iv.EndSeason));
+            sb.Append(FateLine(w, iv));
             sb.Append("; ").Append(iv.ByStoryteller ? "by the storyteller" : "by you");
             return sb.ToString();
         }
@@ -567,6 +615,7 @@ namespace CivSim.Viewer
 
         // ---------- plan editing (the editor's controls and the check both call these) ----------
 
+        /// <summary>The lever of the plan (the order itself: picking from the palette stops editing a follow-up).</summary>
         public void SelectLever(LeverKind kind)
         {
             var d = PlayerSystem.Def(kind);
@@ -576,58 +625,80 @@ namespace CivSim.Viewer
             if (d.Target != LeverTarget.Character && plan.Settlement <= 0 && app.SelectedSettlement > 0) plan.Settlement = app.SelectedSettlement;
             if (d.Target == LeverTarget.Character && plan.Character <= 0 && shownCharacter > 0) plan.Character = shownCharacter;
             if (kind == LeverKind.Vision && plan.Ambition == AmbitionKind.None) plan.Ambition = VisionKinds[0];
+            // M15: a prophecy or order starts on famine; an order carries its follow-up (kept while editing other levers).
+            if ((kind == LeverKind.Prophecy || kind == LeverKind.Contingency) && plan.Condition == 0) plan.Condition = (int)FateCondition.Famine;
+            if (kind == LeverKind.Contingency)
+            {
+                if (thenDraft == null) { thenDraft = new InterventionPlan { Kind = DefaultThenKind, Years = 1 }; thenOwnTarget = false; }
+                plan.Then = thenDraft;
+                FollowOrder(thenDraft);
+            }
+            else plan.Then = null;
+            editThen = false;
             linkEnd = 0;
             ShowPlanFields();
             RefreshPlan();
         }
 
+        /// <summary>The target settlement of the plan being edited (the order's, or while EditingThen what follows); a
+        /// realm lever takes the settlement's realm. An order's follow-up keeps to the order's place until given its own.</summary>
         public void SetPlanSettlement(int id)
         {
-            plan.Settlement = id; linkEnd = 1;
+            var e = Edited;
+            e.Settlement = id; linkEnd = 1;
             var w = app.World;
-            if (w != null && PlayerSystem.Def(plan.Kind).Target == LeverTarget.Polity) plan.Polity = SettlementInRange(w, id) ? w.Settlements[id - 1].PolityId : 0; // M14: a realm by one of its settlements
+            if (w != null && PlayerSystem.Def(e.Kind).Target == LeverTarget.Polity) e.Polity = SettlementInRange(w, id) ? w.Settlements[id - 1].PolityId : 0; // M14: a realm by one of its settlements
+            if (e != plan) thenOwnTarget = true;
+            else if (plan.Then != null) FollowOrder(plan.Then);
             RefreshPlan();
         }
         public void SetPlanOther(int id)
         {
-            plan.Other = id; linkEnd = 0;
+            var e = Edited;
+            e.Other = id; linkEnd = 0;
             var w = app.World;
-            if (w != null && SettlementInRange(w, id) && plan.Kind == LeverKind.Provoke) plan.OtherPolity = w.Settlements[id - 1].PolityId;
+            if (w != null && SettlementInRange(w, id) && e.Kind == LeverKind.Provoke) e.OtherPolity = w.Settlements[id - 1].PolityId;
+            if (e != plan) thenOwnTarget = true;
             RefreshPlan();
         }
         /// <summary>M14: the house a curse falls on (its founder's character id).</summary>
-        public void SetPlanHouse(int founder) { plan.House = founder; RefreshPlan(); }
-        public void SetPlanSign(double sign) { plan.Sign = sign; RefreshPlan(); }
+        public void SetPlanHouse(int founder) { Edited.House = founder; RefreshPlan(); }
+        /// <summary>M15: an omen's sign (+1 favour, -1 doom; the "Ill omen" toggle).</summary>
+        public void SetPlanSign(double sign) { Edited.Sign = sign; RefreshPlan(); }
+        /// <summary>M15: what a prophecy foretells or an order waits on (FateCondition code 1-7; the condition dropdown).</summary>
         public void SetPlanCondition(int condition) { plan.Condition = condition; RefreshPlan(); }
         public void SetPlanCharacter(int id)
         {
-            plan.Character = id; choicesKey = null;
+            var e = Edited;
+            e.Character = id; choicesKey = null;
             var w = app.World; // M14: and the house a curse would fall on
-            if (w != null && CharacterInRange(w, id)) { var ch = w.CharacterById(id); plan.House = ch.HouseId > 0 ? ch.HouseId : 0; }
+            if (w != null && CharacterInRange(w, id)) { var ch = w.CharacterById(id); e.House = ch.HouseId > 0 ? ch.HouseId : 0; }
             RefreshPlan();
         }
-        public void SetPlanStrength(double v) { plan.Strength = v; strengthSlider.SetValueWithoutNotify((float)v); RefreshPlan(); }
-        public void SetPlanYears(int v) { plan.Years = v; yearsSlider.SetValueWithoutNotify(v); RefreshPlan(); }
-        public void SetPlanRadius(int v) { plan.Radius = v; radiusSlider.SetValueWithoutNotify(v); RefreshPlan(); }
-        public void SetPlanAmbition(AmbitionKind k) { plan.Ambition = k; RefreshPlan(); }
+        public void SetPlanStrength(double v) { Edited.Strength = v; strengthSlider.SetValueWithoutNotify((float)v); RefreshPlan(); }
+        public void SetPlanYears(int v) { Edited.Years = v; yearsSlider.SetValueWithoutNotify(v); RefreshPlan(); }
+        public void SetPlanRadius(int v) { Edited.Radius = v; radiusSlider.SetValueWithoutNotify(v); RefreshPlan(); }
+        public void SetPlanAmbition(AmbitionKind k) { Edited.Ambition = k; RefreshPlan(); }
         public void SetPlanGrudge(GrudgeTarget kind, int target)
         {
-            bool changed = plan.GrudgeKind != kind;
-            plan.GrudgeKind = kind; plan.GrudgeTarget = target;
+            var e = Edited;
+            bool changed = e.GrudgeKind != kind;
+            e.GrudgeKind = kind; e.GrudgeTarget = target;
             if (changed) choicesKey = null;
             RefreshPlan();
         }
-        public void SetPlanIdea(int idea) { plan.Idea = idea; RefreshPlan(); }
-        public void SetPlanCommodity(int commodity) { plan.Commodity = commodity; RefreshPlan(); }
+        public void SetPlanIdea(int idea) { Edited.Idea = idea; RefreshPlan(); }
+        public void SetPlanCommodity(int commodity) { Edited.Commodity = commodity; RefreshPlan(); }
 
         /// <summary>Map selection while the Player tab is open: a settlement lever's target; for a pass, the two ends in turn.</summary>
         void PlayerOnSelection()
         {
             int sel = app.SelectedSettlement;
             if (sel <= 0 || app.World == null) return;
-            var d = PlayerSystem.Def(plan.Kind);
+            var e = Edited;
+            var d = PlayerSystem.Def(e.Kind);
             if (d.Target == LeverTarget.Character) return;
-            if (d.Target == LeverTarget.Link || plan.Kind == LeverKind.Provoke)
+            if (d.Target == LeverTarget.Link || e.Kind == LeverKind.Provoke)
             {
                 if (tab != Tab.Player) return;
                 if (linkEnd == 0) SetPlanSettlement(sel); else SetPlanOther(sel);
@@ -639,10 +710,11 @@ namespace CivSim.Viewer
         /// <summary>A character opened in the character panel becomes the people levers' target.</summary>
         void PlayerOnCharacter(int id)
         {
-            if (id <= 0 || plan.Character == id) return;
-            plan.Character = id;
+            var e = Edited;
+            if (id <= 0 || e.Character == id) return;
+            e.Character = id;
             var hw = app.World; // M14: a curse falls on the house of whoever is opened
-            if (hw != null && CharacterInRange(hw, id)) { var ch = hw.CharacterById(id); plan.House = ch.HouseId > 0 ? ch.HouseId : 0; }
+            if (hw != null && CharacterInRange(hw, id)) { var ch = hw.CharacterById(id); e.House = ch.HouseId > 0 ? ch.HouseId : 0; }
             choicesKey = null;
             if (tab == Tab.Player) RefreshPlan();
         }
@@ -650,36 +722,40 @@ namespace CivSim.Viewer
         void ShowPlanFields()
         {
             if (yearsSlider == null) return;
-            var d = PlayerSystem.Def(plan.Kind);
+            var od = PlayerSystem.Def(plan.Kind);
+            var e = Edited; // the sliders, targets and extras below are the edited plan's (M15: an order's follow-up while EditingThen)
+            var d = PlayerSystem.Def(e.Kind);
             for (int i = 0; i < leverRows.Count; i++) leverRows[i].EnableInClassList("selected", leverKinds[i] == plan.Kind);
-            planTitle.text = "Lever: " + d.Name + " (" + CategoryName(d.Category).ToLowerInvariant() + ")";
+            planTitle.text = "Lever: " + od.Name + " (" + CategoryName(od.Category).ToLowerInvariant() + ")" + (e != plan ? "; editing what follows: " + d.Name : "");
             yearsSlider.EnableInClassList("hidden", d.MaxYears == 0);
-            if (d.MaxYears > 0) { yearsSlider.highValue = d.MaxYears; yearsSlider.lowValue = 1; yearsSlider.SetValueWithoutNotify(plan.Years); }
+            if (d.MaxYears > 0) { yearsSlider.highValue = d.MaxYears; yearsSlider.lowValue = 1; yearsSlider.SetValueWithoutNotify(e.Years); }
             radiusSlider.EnableInClassList("hidden", d.MaxRadius == 0);
-            if (d.MaxRadius > 0) { radiusSlider.highValue = d.MaxRadius; radiusSlider.lowValue = 0; radiusSlider.SetValueWithoutNotify(plan.Radius); }
-            strengthSlider.SetValueWithoutNotify((float)plan.Strength);
+            if (d.MaxRadius > 0) { radiusSlider.highValue = d.MaxRadius; radiusSlider.lowValue = 0; radiusSlider.SetValueWithoutNotify(e.Radius); }
+            strengthSlider.SetValueWithoutNotify((float)e.Strength);
             useSelectionButton.text = d.Target == LeverTarget.Link ? "Selected as one end" : "Use selected";
             useSelectionButton.EnableInClassList("hidden", d.Target == LeverTarget.Character || d.Target == LeverTarget.House);
-            otherEndButton.EnableInClassList("hidden", d.Target != LeverTarget.Link && plan.Kind != LeverKind.Provoke);
-            useCharacterButton.EnableInClassList("hidden", d.Target != LeverTarget.Character && d.Target != LeverTarget.House && plan.Kind != LeverKind.Mutiny);
-            ambitionDropdown.EnableInClassList("hidden", plan.Kind != LeverKind.Vision);
-            grudgeKindDropdown.EnableInClassList("hidden", plan.Kind != LeverKind.Whisper);
-            grudgeTargetDropdown.EnableInClassList("hidden", plan.Kind != LeverKind.Whisper);
-            ideaDropdown.EnableInClassList("hidden", plan.Kind != LeverKind.Inspire);
-            commodityDropdown.EnableInClassList("hidden", plan.Kind != LeverKind.RevealDeposit && plan.Kind != LeverKind.ExhaustDeposit);
+            otherEndButton.EnableInClassList("hidden", d.Target != LeverTarget.Link && e.Kind != LeverKind.Provoke);
+            useCharacterButton.EnableInClassList("hidden", d.Target != LeverTarget.Character && d.Target != LeverTarget.House && e.Kind != LeverKind.Mutiny);
+            ambitionDropdown.EnableInClassList("hidden", e.Kind != LeverKind.Vision);
+            grudgeKindDropdown.EnableInClassList("hidden", e.Kind != LeverKind.Whisper);
+            grudgeTargetDropdown.EnableInClassList("hidden", e.Kind != LeverKind.Whisper);
+            ideaDropdown.EnableInClassList("hidden", e.Kind != LeverKind.Inspire);
+            commodityDropdown.EnableInClassList("hidden", e.Kind != LeverKind.RevealDeposit && e.Kind != LeverKind.ExhaustDeposit);
+            ShowFateFields();
         }
 
         /// <summary>Whisper targets (standing polities, or living notables other than the plan's person) and ideas
         /// (most held first, after "a new idea"), refreshed when the world moves on.</summary>
         void RefreshPlanChoices(World w)
         {
-            string key = w.GetHashCode() + ":" + w.Season + ":" + w.Chronicle.Count + ":" + plan.GrudgeKind + ":" + plan.Character;
+            var e = Edited;
+            string key = w.GetHashCode() + ":" + w.Season + ":" + w.Chronicle.Count + ":" + e.GrudgeKind + ":" + e.Character + ":" + (e != plan);
             if (key == choicesKey) return;
             choicesKey = key;
             grudgeTargetIds.Clear();
             var names = new List<string>();
-            if (plan.GrudgeKind == GrudgeTarget.Character)
-                foreach (var c in w.Characters.Where(c => c.Alive && c.Id != plan.Character).OrderByDescending(c => c.Standing).ThenBy(c => c.Id).Take(WhisperPeopleShown))
+            if (e.GrudgeKind == GrudgeTarget.Character)
+                foreach (var c in w.Characters.Where(c => c.Alive && c.Id != e.Character).OrderByDescending(c => c.Standing).ThenBy(c => c.Id).Take(WhisperPeopleShown))
                 { grudgeTargetIds.Add(c.Id); names.Add(Names.Character(w, c.Id)); }
             else
                 foreach (var pol in StandingPolities(w)) { grudgeTargetIds.Add(pol.Id); names.Add(Names.Polity(w, pol.Id)); }
@@ -693,11 +769,13 @@ namespace CivSim.Viewer
 
         void ShowPlanValues(World w)
         {
-            grudgeKindDropdown.SetValueWithoutNotify(plan.GrudgeKind == GrudgeTarget.Character ? "person" : "polity");
-            grudgeTargetDropdown.SetValueWithoutNotify(plan.GrudgeTarget > 0 ? GrudgeTargetName(w, plan.GrudgeKind, plan.GrudgeTarget) ?? "" : "");
-            ideaDropdown.SetValueWithoutNotify(plan.Idea > 0 && plan.Idea <= w.Ideas.Count ? w.IdeaById(plan.Idea).Name : "a new idea");
-            ambitionDropdown.SetValueWithoutNotify(plan.Ambition == AmbitionKind.None ? "" : AmbitionName(plan.Ambition));
-            commodityDropdown.SetValueWithoutNotify(plan.Commodity < 0 ? "the land decides" : ((Commodity)plan.Commodity).ToString().ToLowerInvariant());
+            var e = Edited;
+            grudgeKindDropdown.SetValueWithoutNotify(e.GrudgeKind == GrudgeTarget.Character ? "person" : "polity");
+            grudgeTargetDropdown.SetValueWithoutNotify(e.GrudgeTarget > 0 ? GrudgeTargetName(w, e.GrudgeKind, e.GrudgeTarget) ?? "" : "");
+            ideaDropdown.SetValueWithoutNotify(e.Idea > 0 && e.Idea <= w.Ideas.Count ? w.IdeaById(e.Idea).Name : "a new idea");
+            ambitionDropdown.SetValueWithoutNotify(e.Ambition == AmbitionKind.None ? "" : AmbitionName(e.Ambition));
+            commodityDropdown.SetValueWithoutNotify(e.Commodity < 0 ? "the land decides" : ((Commodity)e.Commodity).ToString().ToLowerInvariant());
+            ShowFateValues(w);
         }
 
         /// <summary>Recompute the plan's cost, check, reach and forecast through Core, and show them (reach on the map while the tab is open).</summary>
@@ -709,7 +787,8 @@ namespace CivSim.Viewer
             ShowPlanValues(w);
             targetText.text = TargetLine(w, plan);
             planCost = PlayerSystem.Cost(w, plan);
-            costText.text = CostLine(w, planCost);
+            prepaidCost = plan.Kind == LeverKind.Contingency && plan.Then != null ? PlayerSystem.Cost(w, plan.Then) : 0;
+            costText.text = CostLine(w, plan);
             planOk = PlayerSystem.Check(w, plan, out planWhy);
             checkText.text = CheckLine(planOk, planWhy);
             checkText.EnableInClassList("refused", !planOk);
@@ -723,6 +802,7 @@ namespace CivSim.Viewer
             }
             forecastShown = ForecastLine(w, plan, planForecast);
             forecastText.text = forecastShown;
+            if (thenText != null) thenText.text = plan.Kind == LeverKind.Contingency ? ThenLine(w, plan) : "";
             actButton.SetEnabled(planOk && !app.Generating);
             ShowReachOnMap();
         }

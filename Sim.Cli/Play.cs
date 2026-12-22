@@ -13,6 +13,7 @@ using CivSim.Core.Simulation;
 ///
 ///   civsim play [--scenario id|all] [--strategy name|all] [--seeds N] [--first-seed N] [--settlements S]
 ///               [--warmup Y] [--twins K] [--tuned off|on|both]
+///   civsim play --forecast N [--starts 60,80] [--levers Drought,Flood,...] [--targets any|hungry]   (PlayForecast.cs: forecasts against twins)
 ///
 /// Each game: a world from the seed, warmed up Y years (default 60), then the scenario started and played to its
 /// outcome, the strategy choosing each spring through the public levers (Check, Preview, Apply) within influence.
@@ -30,6 +31,8 @@ public static class Play
         int seeds = Int(opt, "seeds", 24), first = Int(opt, "first-seed", 1);
         var cfg = new PlayConfig { Settlements = Int(opt, "settlements", 50), Warmup = Int(opt, "warmup", 60), Twins = Int(opt, "twins", 2) };
         if (opt.ContainsKey("probe")) return PlayProbe.Run(Int(opt, "probe", 4), first, cfg);
+        PlayForecast.Hungry = Str(opt, "targets", "any") == "hungry";
+        if (opt.ContainsKey("forecast")) return PlayForecast.Run(Int(opt, "forecast", 8), first, cfg, Str(opt, "starts", null), Str(opt, "levers", null));
         var scenarios = scen == "all" ? Scenarios.All.Select(d => d.Id).ToArray() : scen.Split(',');
         foreach (var s in scenarios) if (Scenarios.Def(s) == null) { Console.Error.WriteLine("no such scenario: " + s + " (" + string.Join(", ", Scenarios.All.Select(d => d.Id)) + ", all)"); return 2; }
         var strategies = strat == "all" ? PlayStrategy.Names : strat.Split(',');

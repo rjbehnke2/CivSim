@@ -192,7 +192,13 @@ namespace CivSim.Editor
             var d = PlayerSystem.Def(p.Kind);
             double cost = PlayerSystem.Cost(w, p);
             if (ui.PlanCost != cost) return "cost " + ui.PlanCost + " vs " + cost;
-            if (ui.CostText != "Costs " + F1(cost) + " influence (you have " + F1(w.Player.Influence) + ")") return "cost text '" + ui.CostText + "'";
+            // M15: a standing order shows its holding fee and, beside it, its follow-up prepaid.
+            double pre = p.Kind == LeverKind.Contingency && p.Then != null ? PlayerSystem.Cost(w, p.Then) : 0;
+            if (ui.PrepaidCost != pre) return "prepaid " + ui.PrepaidCost + " vs " + pre;
+            string costWant = p.Kind == LeverKind.Contingency && p.Then != null
+                ? "Costs " + F1(cost) + " influence to hold the order, and " + F1(pre) + " prepaid for what follows (refunded if it never comes): " + F1(cost + pre) + " in all (you have " + F1(w.Player.Influence) + ")"
+                : "Costs " + F1(cost) + " influence (you have " + F1(w.Player.Influence) + ")";
+            if (ui.CostText != costWant) return "cost text '" + ui.CostText + "' vs '" + costWant + "'";
             bool ok = PlayerSystem.Check(w, p, out string why);
             if (ui.PlanAllowed != ok || ui.PlanWhy != why) return "check " + ui.PlanAllowed + " '" + ui.PlanWhy + "' vs " + ok + " '" + why + "'";
             if (ui.CheckText != (ok ? "Can be done now." : "Cannot be done: " + why)) return "check text '" + ui.CheckText + "'";
@@ -216,15 +222,25 @@ namespace CivSim.Editor
                 var f = PlayerSystem.Preview(w, p);
                 var shown = ui.PlanForecast;
                 if (shown == null || shown.Deaths != f.Deaths || shown.FamineRisk != f.FamineRisk || shown.Grievance != f.Grievance || shown.UnrestRisk != f.UnrestRisk
-                    || !shown.Notes.SequenceEqual(f.Notes)) return "forecast numbers differ from Preview";
+                    || shown.Chance != f.Chance || !shown.Notes.SequenceEqual(f.Notes)) return "forecast numbers differ from Preview";
                 string words = Consequences.DescribeForecast(w, p);
-                if (ui.ForecastShownText != words + "\n" + ViewerUI.ForecastNumbers(f)) return "forecast text '" + ui.ForecastShownText + "' vs '" + words + "'";
+                if (ui.ForecastShownText != words + "\n" + ViewerUI.ForecastNumbers(f, p.Kind)) return "forecast text '" + ui.ForecastShownText + "' vs '" + words + "'";
+                // M15: Forecast.Chance as a percentage, when Core gives one.
+                string chance = "; " + ViewerUI.ChanceName(p.Kind) + " " + (f.Chance * 100).ToString("0", Inv) + "%"
+                    + (f.ChanceWithout >= 0 ? " (" + (f.ChanceWithout * 100).ToString("0", Inv) + "% without)" : "");
+                if (f.Chance >= 0 != ui.ForecastShownText.EndsWith(chance)) return "forecast chance " + f.Chance + " shown as '" + ui.ForecastShownText + "'";
                 if (!ui.ForecastShownText.Contains("\nForecast: about " + Math.Round(f.Deaths).ToString("N0", Inv) + " deaths")) return "forecast deaths";
             }
             else if (ui.PlanForecast != null) return "a forecast with no target";
-            if (ui.YearsShown != (d.MaxYears > 0) || ui.RadiusShown != (d.MaxRadius > 0) || ui.AmbitionShown != (p.Kind == LeverKind.Vision)
-                || ui.WhisperShown != (p.Kind == LeverKind.Whisper) || ui.IdeaShown != (p.Kind == LeverKind.Inspire)
-                || ui.CommodityShown != (p.Kind == LeverKind.RevealDeposit || p.Kind == LeverKind.ExhaustDeposit)) return "fields shown for " + p.Kind;
+            var e = ui.EditingThen ? p.Then : p; // M15: the fields are the edited plan's (an order's follow-up while editing it)
+            var de = PlayerSystem.Def(e.Kind);
+            if (ui.YearsShown != (de.MaxYears > 0) || ui.RadiusShown != (de.MaxRadius > 0) || ui.AmbitionShown != (e.Kind == LeverKind.Vision)
+                || ui.WhisperShown != (e.Kind == LeverKind.Whisper) || ui.IdeaShown != (e.Kind == LeverKind.Inspire)
+                || ui.CommodityShown != (e.Kind == LeverKind.RevealDeposit || e.Kind == LeverKind.ExhaustDeposit)) return "fields shown for " + e.Kind;
+            bool fate = p.Kind == LeverKind.Prophecy || p.Kind == LeverKind.Contingency;
+            if (ui.ConditionShown != (fate && !ui.EditingThen) || ui.OmenShown != (e.Kind == LeverKind.Omen) || ui.FollowUpShown != (p.Kind == LeverKind.Contingency)) return "fate fields shown for " + p.Kind;
+            if (ui.ConditionValue != (p.Condition >= 1 && p.Condition <= ViewerUI.ConditionNames.Length ? ViewerUI.ConditionNames[p.Condition - 1] : "")) return "condition shown '" + ui.ConditionValue + "' for " + p.Condition;
+            if (ui.OmenIll != (e.Sign < 0)) return "omen toggle " + ui.OmenIll + " for sign " + e.Sign;
             if (!ui.PlanTitleText.Contains(d.Name)) return "plan title '" + ui.PlanTitleText + "'";
             if (d.Target == LeverTarget.Settlement && addressable && !ui.TargetText.Contains(Names.Settlement(w, p.Settlement))) return "target text '" + ui.TargetText + "'";
             if (d.Target == LeverTarget.Character && addressable && !ui.TargetText.Contains(Names.Character(w, p.Character))) return "target text '" + ui.TargetText + "'";
@@ -264,7 +280,7 @@ namespace CivSim.Editor
                 && ui.LeverRowKinds.Select((k, i) => { var d = PlayerSystem.Def(k); return texts[i].StartsWith(d.Name + ": " + d.Description) && texts[i].Contains("cost " + d.BaseCost.ToString("0.#", Inv))
                     && texts[i].Contains("subtlety " + (d.Subtlety * 100).ToString("0", Inv) + "%"); }).All(b => b)
                 && ui.LeverGroupTexts.SequenceEqual(ViewerUI.CategoryNames);
-            Check(palette, label + ": lever palette lists Core's " + expectKinds.Count + " levers in 4 groups with name, description, base cost and subtlety, e.g. '" + texts.FirstOrDefault() + "'");
+            Check(palette, label + ": lever palette lists Core's " + expectKinds.Count + " levers in " + ViewerUI.CategoryNames.Length + " groups with name, description, base cost and subtlety, e.g. '" + texts.FirstOrDefault() + "'");
 
             // The plan editor for every lever, with a target, then without one, then with too wide a reach.
             int allowed = 0, checkedPlans = 0;
@@ -299,7 +315,7 @@ namespace CivSim.Editor
                 if (m != null) { bad = kind + " (no target): " + m; break; }
             }
             Check(bad == null, label + ": plan editor matches Core for every lever (" + checkedPlans + " plans: cost, check and reason, reach and its map rings, forecast, fields); "
-                + allowed + " of 16 aimed levers possible now" + (reasons.Count > 0 ? ", refusals: " + string.Join("; ", reasons.Select(kv => "'" + kv.Key + "' x" + kv.Value)) : "")
+                + allowed + " of " + PlayerSystem.Defs.Length + " aimed levers possible now" + (reasons.Count > 0 ? ", refusals: " + string.Join("; ", reasons.Select(kv => "'" + kv.Key + "' x" + kv.Value)) : "")
                 + (bad != null ? "; first mismatch " + bad : ""));
 
             // Whisper and inspiration choices.
@@ -550,6 +566,8 @@ namespace CivSim.Editor
             ui.SetStoryteller(StorytellerMode.Off);
             CheckPasses(app, ui);
             CheckPlayerSynthetic(app, ui);
+            CheckFateControls(app, ui); // M15, the eleventh pass (ViewerCheckFate.cs)
+            CheckDataPacks(app, ui);
         }
 
         /// <summary>Synthetic interventions written through Core's public types on the played world (it is replaced

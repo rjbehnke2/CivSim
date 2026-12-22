@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using CivSim.Core.Definitions;
 using CivSim.Core.Rng;
 using CivSim.Core.Simulation;
 using CivSim.Core.Stats;
@@ -474,14 +475,18 @@ namespace CivSim.Core.Player
 
         /// <summary>
         /// A rough preview (no state change, no RNG). Climate levers, floods and soil: each touched settlement's food,
-        /// hunger and grievance are run forward over the span and LeverForecastAfter years (instant levers:
-        /// LeverForecastAfter + 1 years) along LeverForecastScenarios fixed climate paths (AR(1) from its present
-        /// climate; quantiles on a lattice), with and without the lever: famine risk is the change in the chance the
-        /// target is in famine at some season, deaths the change in hunger (and cold, flood) deaths summed over the
-        /// reach, grievance the change in the target's mean adult grievance, unrest the change in the chance of a riot.
-        /// It leaves out trade, relief, migration and other interventions to come, so it overstates hunger in well
-        /// connected places. Plague: deaths = mortality x severity x vulnerability x people; ease: the deaths it would
-        /// spare from outbreaks known to be coming and from the usual rate. Deposits and passes: notes.
+        /// hunger and grievance are run forward over ForecastSeasons (the span and LeverForecastAfter years; instant
+        /// levers LeverForecastAfter + 1 years; the soil levers LeverForecastSoilYears) along LeverForecastScenarios
+        /// fixed climate paths (AR(1) from its present climate; quantiles on a lattice), with and without the lever:
+        /// famine risk is the change in the chance the target is in famine at some season, deaths the change in hunger
+        /// (and cold, flood) deaths summed over the reach, grievance the change in the target's mean adult grievance,
+        /// unrest the change in the chance of a riot. Each run (Outlook) has the settlement's neighbours run beside it
+        /// (they eat, harvest under the lever where it reaches them, and trade food either way as Links.Trade does,
+        /// paid in goods), the temple's and the realm's relief, and the soil wearing or recovering. It leaves out raids,
+        /// migrants, the neighbours' other trade, other interventions to come, and (SimParams.ForecastPeople) the
+        /// people's own births and deaths. Plague: deaths = mortality x severity x vulnerability x people; ease: the
+        /// deaths it would spare from outbreaks known to be coming and from the usual rate. Deposits and passes: notes.
+        /// Measured against twins in SimParams.Forecast.
         /// </summary>
         public static Forecast Forecast(World w, InterventionPlan plan)
         {
@@ -494,7 +499,7 @@ namespace CivSim.Core.Player
             var reach = PlayerSystem.Reach(w, plan);
             int years = d.MaxYears == 0 ? 0 : Math.Max(1, plan.Years);
             int end = d.MaxYears == 0 ? w.Season : w.Season + 4 * years - 1;
-            int horizon = years > 0 ? 4 * (years + p.LeverForecastAfter) : 4 * (p.LeverForecastAfter + 1);
+            int horizon = ForecastSeasons(p, plan);
             var pseudo = new Intervention { Id = 0, Plan = plan, Season = w.Season, EndSeason = end };
             pseudo.Settlements.AddRange(reach);
             int soy = World.SeasonOfYear(w.Season);
@@ -522,7 +527,8 @@ namespace CivSim.Core.Player
                             case LeverKind.HarshWinter:
                                 lever.Shift = y => ClimateShift(w, pseudo, id, y);
                                 int yFirst = World.YearOf(w.Season) + (soy > p.HarvestSeason ? 1 : 0);
-                                lever.Neighbour = n => Math.Exp(n.ClimateVolatility * ClimateShift(w, pseudo, n.Id, yFirst));
+                                if (p.ForecastNeighbours != 0) lever.NeighbourShift = (n, y, now) => ClimateShift(w, pseudo, n, y);
+                                else lever.Neighbour = n => Math.Exp(n.ClimateVolatility * ClimateShift(w, pseudo, n.Id, yFirst));
                                 if (plan.Kind == LeverKind.HarshWinter)
                                     lever.Hazard = t => World.SeasonOfYear(t) == 3 && t <= end ? WinterRate(p, str) * wt : 0;
                                 break;
@@ -530,16 +536,31 @@ namespace CivSim.Core.Player
                                 lever.Stores = 1 - Clamp01(p.LeverFloodSpoil * str * wt);
                                 lever.Neighbour = n => reach.BinarySearch(n.Id) < 0 ? 1 : 1 - Clamp01(p.LeverFloodSpoil * str * Weight(p, Ring(w, plan.Settlement, plan.Radius, reach, n.Id)));
                                 lever.Instant = o.Population * p.LeverFloodDeath * str * wt;
-                                lever.Harvest = HarvestWithSoil(w, o, p.LeverFloodSilt * str * wt);
+                                lever.Soil = p.LeverFloodSilt * str * wt;
                                 int y0 = World.YearOf(w.Season);
                                 if (harvestAhead) lever.Shift = y => y == y0 ? -p.LeverFloodClimate * str * wt : 0;
+                                lever.NeighbourHarvest = n => reach.BinarySearch(n.Id) < 0 ? 1 : HarvestWithSoil(w, n, p.LeverFloodSilt * str * Weight(p, Ring(w, plan.Settlement, plan.Radius, reach, n.Id)));
+                                if (harvestAhead) lever.NeighbourShift = (n, y, now) => y == y0 && reach.BinarySearch(n) >= 0 ? -p.LeverFloodClimate * str * Weight(p, Ring(w, plan.Settlement, plan.Radius, reach, n)) : 0;
                                 break;
                             default:
-                                lever.Harvest = HarvestWithSoil(w, o, (plan.Kind == LeverKind.EnrichSoil ? 1 : -1) * (p.LeverSoilBase + p.LeverSoilPerStrength * str) * wt);
+                            {
+                                double sign = plan.Kind == LeverKind.EnrichSoil ? 1 : -1, delta = sign * (p.LeverSoilBase + p.LeverSoilPerStrength * str);
+                                lever.Soil = delta * wt;
+                                lever.NeighbourHarvest = n => reach.BinarySearch(n.Id) < 0 ? 1 : HarvestWithSoil(w, n, delta * Weight(p, Ring(w, plan.Settlement, plan.Radius, reach, n.Id)));
                                 break;
+                            }
                         }
+                        // The realm's granary is shared by its members the lever touches (they go hungry together).
+                        double share = 1;
+                        if (o.PolityId > 0)
+                        {
+                            double mine = Simulator.AnnualConsumption(o, p), all = 0;
+                            foreach (int m in reach) { var x = w.Settlements[m - 1]; if (x.PolityId == o.PolityId) all += Simulator.AnnualConsumption(x, p); }
+                            share = all > 0 ? mine / all : 1;
+                        }
+                        lever.Granary = share;
                         var with = Outlook(w, o, lever);
-                        var without = Outlook(w, o, new Scenario { Seasons = horizon });
+                        var without = Outlook(w, o, new Scenario { Seasons = horizon, Granary = share });
                         f.Deaths += with.Deaths - without.Deaths;
                         if (id == plan.Settlement)
                         {
@@ -547,7 +568,7 @@ namespace CivSim.Core.Player
                             f.Grievance = with.Grievance - without.Grievance;
                             f.UnrestRisk = with.Riot - without.Riot;
                             f.Notes.Add("famine at " + Nm(w, s) + " within " + horizon / 4 + " years: " + Pct(without.Famine) + " as things stand, " + Pct(with.Famine) + " with this");
-                            if (lever.Harvest != 1) f.Notes.Add("harvests x" + lever.Harvest.ToString("F2") + " from the soil");
+                            if (lever.Soil != 0) f.Notes.Add("harvests x" + HarvestWithSoil(w, o, lever.Soil).ToString("F2") + " from the soil" + (plan.Kind == LeverKind.Flood ? "" : ", for years to come"));
                             double z0 = ClimateShift(w, pseudo, id, World.YearOf(w.Season)), z1 = ClimateShift(w, pseudo, id, World.YearOf(w.Season) + 1), z = z0 != 0 ? z0 : z1;
                             if (z != 0) f.Notes.Add("harvests x" + Math.Exp(o.ClimateVolatility * z).ToString("F2") + " in each year of it");
                             double c = Simulator.AnnualConsumption(o, p);
@@ -651,13 +672,35 @@ namespace CivSim.Core.Player
             return f;
         }
 
+        /// <summary>How far a forecast looks, in seasons: the span and LeverForecastAfter years; instant levers
+        /// LeverForecastAfter + 1 years; the soil levers LeverForecastSoilYears (what they do to the fields lasts).</summary>
+        public static int ForecastSeasons(SimParams p, InterventionPlan plan)
+        {
+            var d = PlayerSystem.Def(plan.Kind);
+            if (plan.Kind == LeverKind.EnrichSoil || plan.Kind == LeverKind.ExhaustSoil) return 4 * Math.Max(1, p.LeverForecastSoilYears);
+            int years = d.MaxYears == 0 ? 0 : Math.Max(1, plan.Years);
+            return years > 0 ? 4 * (years + p.LeverForecastAfter) : 4 * (p.LeverForecastAfter + 1);
+        }
+
         private sealed class Scenario
         {
             public int Seasons;
             public Func<int, double> Shift; // by year
             public Func<int, double> Hazard; // by absolute season
             public Func<Settlement, double> Neighbour; // multiplies a neighbour's stores (it is in the reach too)
-            public double Stores = 1, Harvest = 1, Instant;
+            public Func<Settlement, double> NeighbourHarvest; // multiplies a neighbour's harvests (soil, silt)
+            public Func<int, int, bool, double> NeighbourShift; // the lever's climate shift on a neighbour's harvest: (id, year, this year's set)
+            public double Stores = 1, Instant;
+            public double Granary = 1; // the share of the realm's granary this settlement may draw on
+            public double Soil; // the change to the soil's quality now (it then wears or recovers as TechSystem's soil model has it)
+        }
+
+        /// <summary>A neighbour as the forecast runs it: trade rate and what arrives, its consumption, stores, expected
+        /// harvest, climate, spoilage, price, and the share given unpaid (its own kindness, and the target's).</summary>
+        private sealed class Nb
+        {
+            public int Id;
+            public double Rate, Arrive, Cons, Stores, Harvest, Vol, ClimateNow, Spoil, Price, Gift, Kind;
         }
 
         private struct Result { public double Famine, Deaths, Grievance, Riot; }
@@ -672,37 +715,85 @@ namespace CivSim.Core.Player
             if (pop <= 0) return r;
             double cons = Simulator.AnnualConsumption(s, p), need = cons / 4;
             if (need <= 0) return r;
-            double sp = p.Spoilage * s.TechSpoilage, hbar = ExpectedHarvest(w, s, s.Land) * sc.Harvest, vol = s.ClimateVolatility, rho = p.ClimatePersistence;
-            double vuln = 0;
-            for (int b = 0; b < s.BandCount; b++) vuln += s.CountInBand(b) * p.HungerVulnerability[b];
-            vuln /= pop;
+            double sp = p.Spoilage * s.TechSpoilage, vol = s.ClimateVolatility, rho = p.ClimatePersistence;
+            // The land year by year: the soil (with the lever's change) wears or recovers each spring as TechSystem's
+            // soil model has it, at today's farm labor, so a change to the soil lasts. The harvest is Economy.Produce's
+            // without climate, its labor following the people (with ForecastPeople, below).
+            int y0 = World.YearOf(w.Season), nYears = World.YearOf(w.Season + Math.Max(1, sc.Seasons) - 1) - y0 + 1;
+            var landYear = new double[nYears];
+            double work = s.Land > 0 ? p.BaseProductivity * Economy.EffectiveLabor(w, s, Economy.Farmer) * (1 - s.Levy) * Economy.ToolMultiplier(w, s) : 0;
+            {
+                double q0 = Math.Max(1e-9, s.SoilQuality), lb = s.LandBase > 0 ? s.LandBase : s.Land / q0;
+                double q = Math.Max(p.SoilFloor, Math.Min(1, q0 + sc.Soil));
+                double over = 1 - Math.Exp(-p.BaseProductivity * s.FarmLabor * Economy.ToolMultiplier(w, s) / Math.Max(1e-9, lb)) - p.SoilSustainable;
+                for (int k = 0; k < nYears; k++)
+                {
+                    if (k > 0 || World.SeasonOfYear(w.Season) == 0) // this spring's wear is still to come
+                    {
+                        if (over > 0) q -= p.SoilDegrade * over * s.TechDegrade * q;
+                        else q += p.SoilRecovery * (-over) * (1 - q);
+                        q = Math.Max(p.SoilFloor, Math.Min(1, q));
+                    }
+                    landYear[k] = lb * q;
+                }
+            }
+            // The people: hunger kills (HungerMortality x hunger^power x the vulnerable share), the old die, and births
+            // follow food and prosperity (Simulator's fertility and preventive check), so over years of want there are
+            // fewer to feed and fewer to die; the composition by age stays as it is. Only with ForecastPeople (off: the
+            // people stay as they are now, as in M14; see SimParams.Forecast).
+            double vuln = 0, births0 = 0, qBase = 0;
+            for (int b = 0; b < s.BandCount; b++)
+            {
+                long n = s.CountInBand(b);
+                vuln += n * p.HungerVulnerability[b]; births0 += n * p.FertilityAnnual[b]; qBase += n * (1 - Math.Pow(1 - p.MortalityAnnual[b], 0.25));
+            }
+            vuln /= pop; births0 /= pop; qBase /= pop;
             double g0 = Simulator.AdultGrievance(w, s), decay = p.GrievanceDecay;
             double baseGain = Math.Max(0, decay * g0 / Math.Max(1e-6, 1 - g0) - p.GrievanceFromHunger * (1 - s.FoodSatisfaction));
             double thr = p.RiotThreshold + ReligionSystem.Order(w, s) + PolitySystem.Order(w, s);
             double zNat = s.Climate - s.PlayerClimate, extraNow = s.PlayerClimate;
             int K = Math.Max(1, p.LeverForecastScenarios);
-            int y0 = World.YearOf(w.Season);
             const double Golden = 0.6180339887498949;
-            // Neighbours' food as it is now (their rate along the link, the stores they can spare, their years of stores).
-            var nRate = new List<double>(); var nSpare = new List<double>(); var nYears = new List<double>(); var nCons = new List<double>();
+            // Neighbours (Links.Trade): the rate along the link, what arrives, and each one's food as it is now. With
+            // ForecastNeighbours each is run alongside: it eats, spoils and harvests (the lever's shift on it too, every
+            // year of the span) and trades either way, so a drought over the reach drains the stores the target buys
+            // from; without, its spare stores and years of stores stay as they are now (M14).
+            var nb = new List<Nb>();
             foreach (var (o, dist) in Links.Neighbours(w, s))
             {
                 double co = Simulator.AnnualConsumption(o, p);
                 if (co <= 0) continue;
                 int ei = w.EdgeIndex(s.SiteId, o.SiteId);
-                double access = Map.Access(dist, p);
+                double access = Map.Access(dist, p), arrive = Math.Max(0, 1 - p.TradeLoss * dist);
                 if (p.TradeEnabled && ei >= 0)
                 {
                     if (!TradeSystem.Open(w, s, o)) continue;
-                    access = RouteSystem.Access(w, ei) * TradeSystem.Capacity(w, s, o) * (1 - RouteSystem.Loss(w, ei));
+                    access = RouteSystem.Access(w, ei) * TradeSystem.Capacity(w, s, o);
+                    arrive = Math.Max(0, 1 - p.TradeLoss * RouteSystem.Distance(w, ei)) * (1 - RouteSystem.Loss(w, ei));
                 }
-                nRate.Add(p.FoodTradeRate * access * Math.Max(0, 1 - p.TradeLoss * dist));
-                double nf = sc.Neighbour != null ? sc.Neighbour(o) : 1; // the lever's hand on the neighbour too
-                nSpare.Add(Math.Max(0, nf * o.FoodStores - p.FoodKeepYears * co)); nYears.Add(nf * o.FoodStores / co); nCons.Add(co);
+                double nf = sc.Neighbour != null ? sc.Neighbour(o) : 1; // the lever's hand on the neighbour's stores
+                nb.Add(new Nb
+                {
+                    Id = o.Id, Rate = p.FoodTradeRate * access, Arrive = arrive, Cons = co, Stores = nf * o.FoodStores,
+                    Harvest = ExpectedHarvest(w, o, o.Land) * (sc.NeighbourHarvest != null ? sc.NeighbourHarvest(o) : 1), Vol = o.ClimateVolatility, ClimateNow = o.Climate,
+                    Spoil = p.Spoilage * o.TechSpoilage, Price = Economy.GoodsPrice(w, o), Gift = Math.Max(0, Math.Min(1, p.FoodGiftShare * (1 + p.IdeaCharity * IdeaSystem.Effect(o, DefaultDefs.Empathy)))),
+                    Kind = Math.Max(0, Math.Min(1, p.FoodGiftShare * (1 + p.IdeaCharity * IdeaSystem.Effect(s, DefaultDefs.Empathy)))),
+                });
             }
+            bool dynamic = p.ForecastNeighbours != 0, pay = p.ForecastPayment != 0, relief = p.ForecastRelief != 0, people = p.ForecastPeople != 0;
+            double cs = p.ClimateShared;
+            double price = Economy.GoodsPrice(w, s), goodsMade = s.LastGoodsMade;
+            var temple = ReligionSystem.TempleOf(w, s);
+            double templeShare = temple != null ? Math.Min(1, p.ReliefShare * Math.Max(0, 1 + p.IdeaCharity * w.IdeaById(temple.Faith).Effects[DefaultDefs.Empathy])) : 0;
+            var pol = PolitySystem.Of(w, s);
+            double polShare = pol != null ? (pol.StateGranary ? p.GranaryLawRelief : p.PolityRelief) : 0;
+            var nStores = new double[nb.Count];
             for (int i = 0; i < K; i++)
             {
-                double stores = s.FoodStores * sc.Stores, z = zNat, g = g0, deaths = sc.Instant, gSum = 0, calm = 1;
+                double stores = s.FoodStores * sc.Stores, z = zNat, g = g0, deaths = sc.Instant, gSum = 0, calm = 1, goods = s.Goods;
+                double m = Math.Max(0, 1 - sc.Instant / pop), pros = s.Prosperity; // people as a share of now; prosperity
+                double tFood = relief && temple != null ? temple.Food : 0, granary = relief && pol != null ? pol.Granary * sc.Granary : 0;
+                for (int n = 0; n < nb.Count; n++) nStores[n] = nb[n].Stores;
                 bool famine = s.OpenFamine != null;
                 for (int t = 0; t < sc.Seasons; t++)
                 {
@@ -715,16 +806,65 @@ namespace CivSim.Core.Player
                     }
                     if (soy == p.HarvestSeason)
                     {
-                        double c = z + (year == y0 && World.SeasonOfYear(w.Season) != 0 ? extraNow : 0) + (sc.Shift != null ? sc.Shift(year) : 0);
-                        stores += hbar * Math.Exp(vol * c - 0.5 * vol * vol);
+                        bool now = year == y0 && World.SeasonOfYear(w.Season) != 0; // this year's climate is already set
+                        double c = z + (now ? extraNow : 0) + (sc.Shift != null ? sc.Shift(year) : 0);
+                        double land = landYear[year - y0];
+                        double harvest = land > 0 ? land * (1 - Math.Exp(-work * m / land)) * s.TechYield * Math.Exp(vol * c - 0.5 * vol * vol) : 0;
+                        stores += harvest;
+                        pros += p.ProsperitySmoothing * (harvest / Math.Max(1e-9, cons * m) - pros);
+                        goods = goods * (1 - p.GoodsDecay) + goodsMade;
+                        if (dynamic)
+                            for (int n = 0; n < nb.Count; n++)
+                            {
+                                var o = nb[n];
+                                // Its climate: this year's if already set, else what the target's path implies for it
+                                // (the shared part, ClimateShared; the mean kept).
+                                double cn = (now ? o.ClimateNow : cs * z) + (sc.NeighbourShift != null ? sc.NeighbourShift(o.Id, year, now) : 0);
+                                nStores[n] += o.Harvest * Math.Exp(o.Vol * cn - 0.5 * o.Vol * o.Vol * (now ? 1 : cs * cs));
+                            }
                     }
-                    double sat = Math.Min(1, stores / need);
-                    stores = Math.Max(0, stores - need) * (1 - sp);
-                    for (int n = 0; n < nRate.Count; n++) // food bought from neighbours with more years of stores (Links.Trade)
-                        stores += Math.Min(nSpare[n], nRate[n] * 0.5 * Math.Max(0, nYears[n] - stores / cons) * Math.Min(nCons[n], cons));
+                    double needM = need * m, consM = cons * m;
+                    if (needM <= 0) break;
+                    if (stores < needM && tFood > 0) { double give = Math.Min(tFood, (needM - stores) * templeShare); tFood -= give; stores += give; }
+                    if (stores < needM && granary > 0) { double give = Math.Min(granary, (needM - stores) * polShare); granary -= give; stores += give; }
+                    double sat = Math.Min(1, stores / needM);
+                    stores = Math.Max(0, stores - needM) * (1 - sp);
+                    if (dynamic)
+                        for (int n = 0; n < nb.Count; n++)
+                        {
+                            var o = nb[n];
+                            nStores[n] = Math.Max(0, nStores[n] - o.Cons / 4) * (1 - o.Spoil);
+                            // Food toward the one with fewer years of stores, the giver keeping FoodKeepYears; paid in goods.
+                            double yS = stores / consM, yN = nStores[n] / o.Cons;
+                            if (yN > yS)
+                            {
+                                double f = Math.Min(o.Rate * 0.5 * (yN - yS) * Math.Min(o.Cons, consM), Math.Max(0, nStores[n] - p.FoodKeepYears * o.Cons));
+                                if (f <= 0) continue;
+                                double pr = 0.5 * (o.Price + price), food = f;
+                                if (pay) { double paid = Math.Min(f / pr, p.PayShare * goods); food = paid * pr + (f - paid * pr) * o.Gift; goods -= paid; }
+                                nStores[n] -= food; stores += food * o.Arrive;
+                            }
+                            else
+                            {
+                                double f = Math.Min(o.Rate * 0.5 * (yS - yN) * Math.Min(o.Cons, consM), Math.Max(0, stores - p.FoodKeepYears * consM));
+                                if (f <= 0) continue;
+                                double food = pay ? f * (0.5 + 0.5 * o.Kind) : f; // their goods are not followed: about half is paid for
+                                stores -= food; nStores[n] += food * o.Arrive;
+                            }
+                        }
+                    else
+                        for (int n = 0; n < nb.Count; n++) // M14: food bought from neighbours with more years of stores, as they are now
+                        {
+                            var o = nb[n];
+                            double spare = Math.Max(0, o.Stores - p.FoodKeepYears * o.Cons);
+                            stores += Math.Min(spare, o.Rate * o.Arrive * 0.5 * Math.Max(0, o.Stores / o.Cons - stores / consM) * Math.Min(o.Cons, consM));
+                        }
                     if (sat < p.FamineStart) famine = true;
                     double hunger = 1 - sat;
-                    deaths += pop * (p.HungerMortality * Math.Pow(hunger, p.HungerMortalityPower) * vuln + (sc.Hazard != null ? sc.Hazard(season) : 0));
+                    double q = p.HungerMortality * Math.Pow(hunger, p.HungerMortalityPower) * vuln + (sc.Hazard != null ? sc.Hazard(season) : 0);
+                    deaths += pop * m * q;
+                    double prev = Math.Max(p.PreventiveMin, Math.Min(1.0, (pros - p.PreventiveLow) / (p.PreventiveHigh - p.PreventiveLow)));
+                    if (people) m *= Math.Max(0, 1 + births0 / 4 * Math.Pow(sat, p.FertilityFoodPower) * prev - qBase - q);
                     g = Math.Max(0, Math.Min(1, g + (p.GrievanceFromHunger * hunger + baseGain) * (1 - g) - decay * g));
                     gSum += g;
                     if (g > thr) calm *= 1 - Math.Min(1, p.RiotRate * (g - thr) / (1 - thr));

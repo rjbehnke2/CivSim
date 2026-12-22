@@ -5,6 +5,7 @@ using CivSim.Core.Cohorts;
 using CivSim.Core.Promotion;
 using CivSim.Core.Rng;
 using CivSim.Core.Simulation;
+using CivSim.Core.Stats;
 
 namespace CivSim.Core.Player
 {
@@ -460,9 +461,11 @@ namespace CivSim.Core.Player
         // ---------- forecast ----------
 
         /// <summary>Plain notes and rough numbers (no state change, no RNG). The chance of a condition is its base rate
-        /// at the place: such events there over the last FateBaseYears years as a yearly rate (a realm's wars and its
-        /// rulers' falls for those; for growth, a rough rate from the land's room to feed more), 1 - exp(-rate x years), raised
-        /// for famine by a drought, harsh winter or exhausted soil in force there. Unset targets: an empty forecast.</summary>
+        /// at the place: such events there as a yearly rate over the record (the last FateBaseYears years, or since the
+        /// place or, for wars and a ruler's fall, the realm came to be; a realm's wars, and its rulers' deaths, coups and
+        /// end; for a ruler's fall at least the ruler's ordinary death rate at their age), 1 - exp(-rate x years), raised
+        /// for famine by a drought, harsh winter or exhausted soil in force there; for growth, the town's growth path from
+        /// its births and deaths now (GrowthChance). Unset targets: an empty forecast.</summary>
         public static Forecast Forecast(World w, InterventionPlan plan)
         {
             var f = new Forecast();
@@ -518,20 +521,18 @@ namespace CivSim.Core.Player
         private static double Chance(World w, Settlement s, FateCondition c, int years)
         {
             var p = w.Params;
-            if (c == FateCondition.Growth)
-            {
-                // Room to grow: the land's food (at full labor) against what the town eats now. A town at its
-                // limit rarely grows by a fifth; one with room does so within about 15 years.
-                double eat = Simulator.AnnualConsumption(s, p);
-                double room = eat > 0 ? s.Land * s.SoilQuality / eat : 0;
-                return Clamp01(0.02 + Clamp01((room - 1) / p.ConditionGrowth) * Math.Min(1, years / 15.0) * 0.9);
-            }
+            if (c == FateCondition.Growth) return GrowthChance(w, s, years);
             int from = w.Season - 4 * p.FateBaseYears, n = 0;
             int pol = s.PolityId;
-            var seen = new HashSet<int>();
+            // The record runs from the start of the window, or from when the place (or, for a realm's wars and rulers,
+            // the realm) came to be, if later: a realm 15 years old has 15 years of wars to count, not 60.
+            int since = from;
+            if (s.FoundedSeason > since) since = s.FoundedSeason;
+            if ((c == FateCondition.War || c == FateCondition.RulerFall) && pol > 0 && w.Polities[pol - 1].FoundedSeason > since) since = w.Polities[pol - 1].FoundedSeason;
+            var falls = new HashSet<int>(); // seasons a ruler of the realm fell (a coup also kills: once)
             foreach (var e in w.Chronicle)
             {
-                if (e.Season < from) continue;
+                if (e.Season < since) continue;
                 switch (c)
                 {
                     case FateCondition.Famine: if (e.Type == WorldEventType.Famine && e.Settlement == s.Id) n++; break;
@@ -542,19 +543,49 @@ namespace CivSim.Core.Player
                         if (e.Type == WorldEventType.WarDeclared && e.War > 0 && e.War <= w.Wars.Count && (w.Wars[e.War - 1].Attacker == pol || w.Wars[e.War - 1].Defender == pol)) n++;
                         break;
                     case FateCondition.RulerFall:
-                        if ((e.Type == WorldEventType.Coup || e.Type == WorldEventType.PolityEnded) && e.Polity == pol) n++;
-                        else if (e.Type == WorldEventType.Succession && e.Polity == pol && e.CharacterId > 0 && seen.Add(e.CharacterId)) n++; // each new ruler: the last one fell
+                        // What the condition watches for (Meets): a coup, the realm's end, a ruler's death. (Counting
+                        // successions over-counted: a realm's founding and every council's new leader write one.)
+                        if ((e.Type == WorldEventType.Coup || e.Type == WorldEventType.PolityEnded) && e.Polity == pol) falls.Add(e.Season);
+                        else if (e.Type == WorldEventType.Death && e.CharacterId > 0 && e.CharacterId <= w.Characters.Count && w.CharacterById(e.CharacterId).Role == CharacterRole.Ruler
+                                 && w.Polities[pol - 1].Members.Contains(e.Settlement)) falls.Add(e.Season);
                         break;
                 }
             }
-            double yrs = Math.Max(10, p.FateBaseYears);
-            double rate = n / yrs;
-            if (c == FateCondition.RulerFall) rate = Math.Max(rate, 1.0 / 40); // rulers die
+            double yrs = Math.Max(p.FateMinRecordYears, (w.Season - since) / 4.0);
+            double rate = (n + falls.Count) / yrs;
+            if (c == FateCondition.RulerFall && pol > 0) // rulers die: at least the ordinary death rate at the ruler's age
+            {
+                var ruler = RealmLevers.RulerOf(w, w.Polities[pol - 1]);
+                if (ruler != null) rate = Math.Max(rate, p.MortalityAnnual[Math.Min(p.MortalityAnnual.Length - 1, Math.Max(0, ruler.AgeYears / AgeBands.Width))]);
+            }
             if (c == FateCondition.Famine)
                 foreach (var iv in w.Player.Interventions)
                     if (!iv.Ended && iv.Settlements.Contains(s.Id) && (iv.Plan.Kind == LeverKind.Drought || iv.Plan.Kind == LeverKind.HarshWinter || iv.Plan.Kind == LeverKind.ExhaustSoil))
                         rate += 0.15 * (0.5 + iv.Plan.Strength);
             return Clamp01(1 - Math.Exp(-rate * years));
+        }
+
+        /// <summary>The chance the town's people reach (1 + ConditionGrowth) x what they are now within `years`: its
+        /// yearly growth as the loop would give it now (births by band at this food and prosperity, as Simulator's
+        /// fertility and preventive check; ordinary deaths by band), the growth needed against that path with a spread of
+        /// FateGrowthSpread x sqrt(years) (hunger, plague, migrants and the drift of prosperity), plus a small floor.</summary>
+        private static double GrowthChance(World w, Settlement s, int years)
+        {
+            var p = w.Params;
+            long pop = s.Population;
+            if (pop <= 0) return 0;
+            double sat = s.FoodSatisfaction, prev = Math.Max(p.PreventiveMin, Math.Min(1.0, (s.Prosperity - p.PreventiveLow) / (p.PreventiveHigh - p.PreventiveLow)));
+            double births = 0, deaths = 0;
+            for (int b = 0; b < s.BandCount; b++)
+            {
+                long n = s.CountInBand(b);
+                births += n * p.FertilityAnnual[b];
+                deaths += n * p.MortalityAnnual[b];
+            }
+            births *= Math.Pow(sat, p.FertilityFoodPower) * prev;
+            double r = (births - deaths) / pop; // a year, as a share
+            double need = Math.Log(1 + p.ConditionGrowth), mean = Math.Log(Math.Max(1e-6, 1 + r)) * years, sd = p.FateGrowthSpread * Math.Sqrt(years);
+            return Clamp01(p.FateGrowthFloor + (1 - p.FateGrowthFloor) * NormalMath.Cdf((mean - need) / Math.Max(1e-9, sd)));
         }
 
         // ---------- words ----------
