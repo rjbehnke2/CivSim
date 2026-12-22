@@ -196,9 +196,9 @@ namespace CivSim.Editor
             // A new world replaces the map rather than adding to it.
             app.NewWorld(2025);
             CheckMap(app, "after new world (seed 2025)");
-            Check(app.Map.transform.childCount == 26 && app.Map.ReachShown.Count == 0 && ui.Plan.Settlement == 0 && ui.InterventionIds.Count == 0 && app.Map.HighlightCharacter == 0 && app.SelectedSettlement == 0 && app.Map.HighlightTech == -1 && app.Map.HighlightPolity == 0 && ui.SelectedPolity == 0
+            Check(app.Map.transform.childCount == 27 && app.Map.ReachShown.Count == 0 && ui.Plan.Settlement == 0 && ui.InterventionIds.Count == 0 && app.Map.HighlightCharacter == 0 && app.SelectedSettlement == 0 && app.Map.HighlightTech == -1 && app.Map.HighlightPolity == 0 && ui.SelectedPolity == 0
                   && app.Map.HighlightWar == 0 && ui.SelectedWar == 0 && !ui.WarDetailVisible,
-                "new world leaves only Edges, Rivalries, Realms, Sites, Temples, HolySites, TechRings, Capitals, PolityRings, WarRings, FrontLines, Fronts, Conquests, Tributes, TradeLinks, Roads, Dangers, Accords, Markets, Deposits, Ties, People, Interventions, Reach, ClosedPasses and Selection under the map and clears the selection, highlights, the plan's reach and target");
+                "new world leaves only Edges, Rivalries, Realms, Sites, Temples, HolySites, TechRings, Capitals, PolityRings, WarRings, FrontLines, Fronts, Conquests, Tributes, TradeLinks, Roads, Dangers, Accords, Markets, Deposits, Ties, People, Interventions, Reach, ScenarioRegion, ClosedPasses and Selection under the map and clears the selection, highlights, the plan's reach and target");
             Check(app.History.Count == 0 && app.History.StartYear == app.World.Year && app.History.IdeaHolders.Count == 0 && app.History.SettlementPopulation.Count == 0,
                 "new world resets the history (" + app.History.Count + " samples, start year " + app.History.StartYear + ")");
             ui.SelectTab(ViewerUI.Tab.History);

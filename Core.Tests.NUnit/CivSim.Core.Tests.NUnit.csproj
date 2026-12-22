@@ -30,6 +30,7 @@
     <Compile Include="../Core.Tests/Lever2Tests.cs" Link="Lever2Tests.cs" />
     <Compile Include="../Core.Tests/ForecastTests.cs" Link="ForecastTests.cs" />
     <Compile Include="../Core.Tests/SnapshotTests.cs" Link="SnapshotTests.cs" />
+    <Compile Include="../Core.Tests/IdeaDeathTests.cs" Link="IdeaDeathTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />

@@ -391,7 +391,8 @@ namespace CivSim.Viewer
                 return sb0.ToString();
             }
             return Scenarios.Describe(w, st).TrimEnd() + "\nScore " + st.Score.ToString("0.##", Inv) + "; progress " + Pct(st.Progress) + "; "
-                + (string.IsNullOrEmpty(st.Status) ? OutcomeName(st.Outcome) : st.Status) + "; " + st.History.Count + (st.History.Count == 1 ? " record" : " records");
+                + (string.IsNullOrEmpty(st.Status) ? OutcomeName(st.Outcome) : st.Status) + "; " + st.History.Count + (st.History.Count == 1 ? " record" : " records")
+                + (st.Region.Count > 0 ? "\nOn the map, the region's " + st.Region.Count + " towns are ringed in teal" + (st.Id == Scenarios.DarkAge ? " (orange: lost a technique it knew)" : "") + "." : ""); // M17
         }
 
         static bool SettlementInRange(World w, int id) { return id > 0 && id <= w.Settlements.Count; }

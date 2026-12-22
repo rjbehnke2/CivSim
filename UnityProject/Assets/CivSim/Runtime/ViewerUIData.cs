@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using CivSim.Core.Data;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace CivSim.Viewer
@@ -9,6 +11,7 @@ namespace CivSim.Viewer
     /// <summary>
     /// The Player tab's Data pack section (M15): the pack in force (DataPack.Current, which the viewer keeps equal to
     /// the world's pack, ViewerApp.Pack) and its comment; a picker of the packs in the data folder (ViewerApp.PackFolder)
+    /// and the player's packs folder (ViewerApp.UserPackFolder, M18: "Open my packs folder" makes it, with a template),
     /// and a path for any other file; "Use this pack" starts a new world of the current seed with it
     /// (ViewerApp.UsePackFile: DataPack.Apply, then World.Create with DataPack.Params), and "Built-in definitions"
     /// resets to the built-ins with a new world (ViewerApp.ResetPack). A pack that does not validate changes nothing and
@@ -49,8 +52,25 @@ namespace CivSim.Viewer
             resetPackButton = new Button(() => ResetPack(true)) { text = "Built-in definitions (new world)" };
             foreach (var b in new[] { usePackButton, resetPackButton }) { b.AddToClassList("small-button"); row.Add(b); }
             playerScroll.Add(row);
+            // M18: no file dialog in a built player; packs go in a folder of the player's own
+            var folderRow = new VisualElement(); folderRow.AddToClassList("button-row");
+            var openFolder = new Button(OpenPackFolder) { text = "Open my packs folder" };
+            var refresh = new Button(RefreshPackChoices) { text = "Refresh the list" };
+            foreach (var b in new[] { openFolder, refresh }) { b.AddToClassList("small-button"); folderRow.Add(b); }
+            playerScroll.Add(folderRow);
             packText = Text("");
             RefreshPackChoices();
+        }
+
+        /// <summary>Make the player's packs folder (with a template of the built-ins) and open it in the system's file
+        /// browser; packs put there show in the picker after "Refresh the list".</summary>
+        public void OpenPackFolder()
+        {
+            string d = ViewerApp.EnsureUserPackFolder();
+            PackStatus = "Your packs folder: " + d + ". Copy builtin-template.json, edit it, then Refresh the list.";
+            RefreshPackChoices();
+            RefreshDataPacks();
+            if (!Application.isBatchMode) Application.OpenURL(new Uri(d).AbsoluteUri);
         }
 
         /// <summary>The picker's files: ViewerApp.PackFiles, by file name.</summary>

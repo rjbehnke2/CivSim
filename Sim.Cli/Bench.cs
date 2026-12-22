@@ -104,9 +104,9 @@ public static class Bench
                                  FactionStanding = 0.5, SplitStdRatio = 0.95, SplitCheckYears = 5 };
         var g = World.Create(DefaultDefs.Create(), gp, 11);
         Simulator.Run(g, 400);
-        Console.WriteLine("loop   " + w.StateHash().ToString("x16") + " (reference 882afc2e42dd3961)");
-        Console.WriteLine("groups " + g.StateHash().ToString("x16") + " (reference 4af9b4f10406cb10)");
-        return w.StateHash() == 0x882afc2e42dd3961UL && g.StateHash() == 0x4af9b4f10406cb10UL ? 0 : 1;
+        Console.WriteLine("loop   " + w.StateHash().ToString("x16") + " (reference 37c64e3c06998bc0)");
+        Console.WriteLine("groups " + g.StateHash().ToString("x16") + " (reference 42809229dbe85832)");
+        return w.StateHash() == 0x37c64e3c06998bc0UL && g.StateHash() == 0x42809229dbe85832UL ? 0 : 1;
     }
 
     static int Int(Dictionary<string, string> o, string k, int def) { return o.TryGetValue(k, out var v) ? int.Parse(v, CultureInfo.InvariantCulture) : def; }

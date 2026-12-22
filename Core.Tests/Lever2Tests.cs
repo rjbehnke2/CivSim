@@ -251,7 +251,9 @@ public static partial class Program
 
     static void Test_L2Provoke()
     {
+        // M18: the first of a few seeds whose world has two neighbouring realms (ideas dying changed seed 1405's).
         ulong seed = 1405;
+        while (seed < 1412 && L2Pair(L2Ready(seed, 60, x => L2Pair(x).a != null, p => p.WarRate = 0.3, twin: false).w).a == null) seed++;
         var (w, twin) = L2Ready(seed, 60, x => L2Pair(x).a != null, p => p.WarRate = 0.3);
         var (a, b) = L2Pair(w);
         if (a == null) { Check(false, "two neighbouring realms"); return; }
@@ -281,7 +283,9 @@ public static partial class Program
         else Check(wT == 0, "no war followed (nor in the twin)");
 
         // Truces: a weak incident leaves one standing; a strong one breaks it.
-        var (w2, _) = L2Ready(seed, 60, x => L2Pair(x).a != null, twin: false);
+        ulong seed2 = 1405;
+        while (seed2 < 1412 && L2Pair(L2Ready(seed2, 60, x => L2Pair(x).a != null, twin: false).w).a == null) seed2++;
+        var (w2, _) = L2Ready(seed2, 60, x => L2Pair(x).a != null, twin: false);
         var (c, d) = L2Pair(w2);
         long key = (long)Math.Min(c.Id, d.Id) * 1_000_000 + Math.Max(c.Id, d.Id);
         w2.Truces[key] = w2.Season + 40;

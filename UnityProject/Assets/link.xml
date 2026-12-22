@@ -1,0 +1,10 @@
+<!--
+  M18: keep every type and member of the simulation core in player builds. Snapshots (Core/Save/GraphCodec.cs) read
+  and write every instance field the World reaches by reflection and create objects without running constructors,
+  so managed code stripping (IL2CPP, or Mono with stripping on) must not remove any type, field or constructor of
+  CivSim.Core. The viewer's own assembly is kept too, as the editor checks construct its types by name.
+-->
+<linker>
+  <assembly fullname="CivSim.Core" preserve="all"/>
+  <assembly fullname="CivSim.Runtime" preserve="all"/>
+</linker>

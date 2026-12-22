@@ -12,9 +12,12 @@ namespace CivSim.Core.Simulation
     ///   1. founding: notables found ideas (a believer's belief is a schism of their own); first disciples convert
     ///   2. spread, per settlement and cohort: contact with local holders and exposure from linked settlements (more with
     ///      trade); beliefs are exclusive (switching is harder against orthodox faiths); holders drop ideas over time;
-    ///      a movement spreads its leader's ideas faster; an idea reaching a new settlement may arrive as a variant
+    ///      a movement spreads its leader's ideas faster; an idea reaching a new settlement may arrive as a variant;
+    ///      customs crowd each other out; below the holder floor (local share plus pull from outside) an idea is dropped
+    ///      from the settlement (M18), so ideas die and the ideas held per cohort stay bounded
     ///   3. syncretism: two strong beliefs in one settlement may merge into a new one
-    ///   4. bookkeeping: holders, extinction, majority beliefs (chronicled), each settlement's idea effects
+    ///   4. bookkeeping: holders, extinction (no cohort and no notable holds it; the Idea stays, so ids, the chronicle
+    ///      and saves still resolve it), majority beliefs (chronicled), each settlement's idea effects
     /// Migration, aging, births and deaths carry ideas with the people (cohort idea counts).
     /// </summary>
     public static class IdeaSystem
@@ -239,7 +242,13 @@ namespace CivSim.Core.Simulation
                 // The ideas with a local share or some exposure here, ascending: the only ones the loops below act on.
                 touched.Clear();
                 var sh = share[si]; var ex = exposure[si];
-                for (int j = 1; j <= nI; j++) if (sh[j] > 0 || ex[j] > 0) touched.Add(j);
+                // M18: below the floor (local share plus pull from outside), an idea is dropped here and isn't taken up.
+                for (int j = 1; j <= nI; j++)
+                {
+                    if (sh[j] <= 0 && ex[j] <= 0) continue;
+                    if (BelowFloor(w, s, j, sh[j] + ex[j])) { if (sh[j] > 0) DropHere(s, j); continue; }
+                    touched.Add(j);
+                }
                 // An idea reaching this settlement for the first time may arrive changed.
                 var variant = new Dictionary<int, int>();
                 foreach (int j in touched)
@@ -262,6 +271,32 @@ namespace CivSim.Core.Simulation
                 for (int b = 1; b < s.BandCount; b++)
                     foreach (var c in s.Bands[b])
                         SpreadInCohort(w, s, c, share[si], exposure[si], variant, boosted, touched, held, rng);
+            }
+        }
+
+        /// <summary>True if an idea is below the holder floor in a settlement (M18): extinct, or its local share plus
+        /// exposure is under IdeaFloorShare and it isn't a faith kept by a standing temple there or by its holy site.</summary>
+        private static bool BelowFloor(World w, Settlement s, int id, double pull)
+        {
+            var idea = w.IdeaById(id);
+            if (idea.Extinct) return true;
+            double floor = w.Params.IdeaFloorShare;
+            if (floor <= 0 || pull >= floor) return false;
+            if (idea.IsBelief && idea.Temples > 0)
+            {
+                if (idea.HolySite == s.Id) return false;
+                if (s.TempleId > 0) { var t = w.Temples[s.TempleId - 1]; if (!t.Closed && t.Faith == id) return false; }
+            }
+            return true;
+        }
+
+        /// <summary>Drop an idea from every cohort of a settlement (no draws; notables keep theirs).</summary>
+        private static void DropHere(Settlement s, int id)
+        {
+            foreach (var c in s.AllCohorts)
+            {
+                long k = c.Ideas.Get(id);
+                if (k > 0) c.Ideas.Add(id, false, -k);
             }
         }
 
@@ -289,6 +324,10 @@ namespace CivSim.Core.Simulation
             heldIds.Clear();
             for (int i = 0; i < c.Ideas.Count; i++) if (c.Ideas.IdAt(i) <= nI) { held[c.Ideas.IdAt(i)] = c.Ideas.CountAt(i); heldIds.Add(c.Ideas.IdAt(i)); }
             long believers = c.Ideas.BeliefTotal();
+            // M18: customs crowd each other out: each is dropped faster the more of the other customs' holders the
+            // cohort has past CustomRoom customs' worth.
+            long customs = 0;
+            foreach (int j in heldIds) if (!w.IdeaById(j).IsBelief) customs += held[j];
 
             foreach (int j in touched)
             {
@@ -298,7 +337,8 @@ namespace CivSim.Core.Simulation
                 double boost = leaderIdeas != null && leaderIdeas.Contains(j) ? 1 + p.FactionIdeaBoost : 1;
                 double rate = Math.Min(0.9, p.IdeaSpreadRate * idea.Appeal * Math.Min(1, h) * recep * boost);
                 // Holders drop it.
-                double dropRate = p.IdeaDropRate;
+                double dropRate = idea.IsBelief ? p.IdeaDropRate
+                    : p.IdeaDropRate * Math.Exp(p.CustomCrowding * Math.Max(0, (double)(customs - held[j]) / n - p.CustomRoom));
                 if (crisis && idea.IsBelief) dropRate *= idea.Effects[DefaultDefs.Orthodoxy] > p.CrisisOrthodoxy ? p.CrisisDeepen : 1 + p.CrisisDoubt;
                 long drop = Simulator.StochasticRound(dropRate * held[j], rng);
                 if (drop > 0) c.Ideas.Add(j, idea.IsBelief, -Math.Min(drop, c.Ideas.Get(j)));

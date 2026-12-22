@@ -365,6 +365,41 @@ namespace CivSim.Viewer
 
         static void Trim<T>(List<T> l, int n) { if (l.Count > n) l.RemoveRange(n, l.Count - n); }
 
+        /// <summary>
+        /// Put an earlier recording of the same world in front of this one (M18: after a fast load, the years before the
+        /// snapshot are replayed on a worker and prepended): earlier must end the year before this one starts. The two are
+        /// brought to the same Stride first, series that only one side has are padded with NaN, and the result is
+        /// compacted below Capacity as recording would. False (and nothing changed) if they don't join.
+        /// </summary>
+        public bool Prepend(HistoryRecorder earlier)
+        {
+            if (earlier == null || earlier.Count == 0) return false;
+            if (Count > 0 && earlier.Years[earlier.Count - 1] >= Years[0]) return false;
+            if (Count == 0 && earlier.Years[earlier.Count - 1] >= StartYear) return false;
+            while (earlier.Stride < Stride) earlier.Compact();
+            while (Stride < earlier.Stride) Compact();
+            int nA = earlier.Count, nB = Count;
+            foreach (var f in typeof(HistoryRecorder).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public))
+            {
+                object mine = f.GetValue(this), theirs = f.GetValue(earlier);
+                if (mine is List<int> li) li.InsertRange(0, (List<int>)theirs);
+                else if (mine is List<float> lf) lf.InsertRange(0, (List<float>)theirs);
+                else if (mine is List<float>[] la) for (int k = 0; k < la.Length; k++) la[k].InsertRange(0, ((List<float>[])theirs)[k]);
+                else if (mine is Dictionary<int, List<float>> d)
+                {
+                    var e = (Dictionary<int, List<float>>)theirs;
+                    foreach (var kv in d) kv.Value.InsertRange(0, e.TryGetValue(kv.Key, out var before) ? before : Filled(nA));
+                    foreach (var kv in e) if (!d.ContainsKey(kv.Key)) { var l = new List<float>(kv.Value); l.AddRange(Filled(nB)); d[kv.Key] = l; }
+                }
+            }
+            StartYear = earlier.StartYear;
+            while (Count >= Capacity) Compact();
+            Version++;
+            return true;
+        }
+
+        static List<float> Filled(int n) { var l = new List<float>(n); for (int i = 0; i < n; i++) l.Add(float.NaN); return l; }
+
         // ---------- shared definitions (the check uses these too) ----------
 
         /// <summary>An Intervention event's lever group (the LeverKind named in Action), or null if it names none.</summary>

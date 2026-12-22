@@ -55,6 +55,10 @@ namespace CivSim.Viewer
         public bool Generating { get { return pending != null; } }
 
         Task<World> pending;
+        // M18: the years before a fast load's snapshot, replayed on a worker for the history charts (Backfilling).
+        Task<HistoryRecorder> backfill;
+        World backfillFor;
+        volatile bool backfillCancel;
         ulong pendingSeed;
         Stopwatch pendingWatch;
 
@@ -64,6 +68,7 @@ namespace CivSim.Viewer
         }
 
         void Awake() { Clock.AfterStep = History.AfterStep; }
+        void OnDestroy() { CancelBackfill(); }
 
         void Start()
         {
@@ -87,6 +92,7 @@ namespace CivSim.Viewer
                 if (!pending.IsCompleted) return; // the current world does not step meanwhile
                 if (!FinishGenerating()) return;
             }
+            if (backfill != null && backfill.IsCompleted) FinishBackfill();
             int stepped = Clock.Advance(World, Time.unscaledDeltaTime);
             if (stepped > 0) Map.Refresh(World, SelectedSettlement);
             if (UI != null) UI.Tick(Time.unscaledDeltaTime, stepped > 0);
@@ -135,8 +141,7 @@ namespace CivSim.Viewer
         WorldDefs PackDefs() { return Pack == null ? DefaultDefs.Create() : DataPack.Check(Pack); }
         SimParams PackParams() { return Pack == null ? new SimParams() : DataPack.Params(Pack, new SimParams()); }
 
-        /// <summary>Where the viewer looks for packs: the repository's data folder (holding builtin.json) above the
-        /// project, else the persistent data folder.</summary>
+        /// <summary>The repository's data folder (holding builtin.json) above the project, or null (a built player).</summary>
         public static string PackFolder
         {
             get
@@ -147,16 +152,42 @@ namespace CivSim.Viewer
                     string d = Path.Combine(dir.FullName, "data");
                     if (File.Exists(Path.Combine(d, "builtin.json"))) return d;
                 }
-                return Application.persistentDataPath;
+                return null;
             }
         }
 
-        /// <summary>The .json files in PackFolder, by name.</summary>
+        /// <summary>M18: the player's own packs folder, "packs" in the persistent data folder (saves live beside it, so
+        /// they are never listed as packs). EnsureUserPackFolder creates it with the built-in pack as a template.</summary>
+        public static string UserPackFolder { get { return Path.Combine(Application.persistentDataPath, "packs"); } }
+
+        /// <summary>Create UserPackFolder if it is missing, with builtin-template.json (the built-in definitions as a pack)
+        /// to copy and edit; returns the folder.</summary>
+        public static string EnsureUserPackFolder()
+        {
+            string d = UserPackFolder;
+            try
+            {
+                Directory.CreateDirectory(d);
+                string template = Path.Combine(d, "builtin-template.json");
+                if (!File.Exists(template)) File.WriteAllText(template, DataPack.Builtin().Write(true) + "\n");
+            }
+            catch (IOException e) { Debug.LogWarning("[CivSim viewer] can't make the packs folder: " + e.Message); }
+            catch (UnauthorizedAccessException e) { Debug.LogWarning("[CivSim viewer] can't make the packs folder: " + e.Message); }
+            return d;
+        }
+
+        /// <summary>The .json files in PackFolder (if there is one), then those in UserPackFolder, each by name.</summary>
         public static List<string> PackFiles()
         {
             var l = new List<string>();
-            try { l.AddRange(Directory.GetFiles(PackFolder, "*.json")); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            l.Sort(StringComparer.Ordinal);
+            foreach (var folder in new[] { PackFolder, UserPackFolder })
+            {
+                if (folder == null || !Directory.Exists(folder)) continue;
+                var here = new List<string>();
+                try { here.AddRange(Directory.GetFiles(folder, "*.json")); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                here.Sort(StringComparer.Ordinal);
+                l.AddRange(here);
+            }
             return l;
         }
 
@@ -185,6 +216,7 @@ namespace CivSim.Viewer
             WorldDefs defs; SimParams p;
             try
             {
+                CancelBackfill(); // its worker must not run under another pack
                 DataPack.Check(pack); // validates; throws before anything is installed
                 p = DataPack.Params(pack, new SimParams());
                 defs = DataPack.Apply(pack);
@@ -206,6 +238,7 @@ namespace CivSim.Viewer
         public bool ResetPack(ulong seed, bool async = false)
         {
             if (Generating || Clock.Stepping) return false;
+            CancelBackfill();
             DataPack.Reset();
             Pack = null; PackFile = "";
             if (async) NewWorldAsync(seed); else NewWorld(seed);
@@ -234,6 +267,7 @@ namespace CivSim.Viewer
 
         void Install(World w, ulong seed, double ms)
         {
+            CancelBackfill(); // a new world: the old one's early years are no use
             Seed = seed;
             World = w;
             LastCreateMs = ms;
@@ -288,6 +322,7 @@ namespace CivSim.Viewer
         public bool Load(SaveGame g, bool full = false)
         {
             if (Generating || Clock.Stepping || g == null) return false;
+            CancelBackfill(); // Replay.Start installs the save's pack
             var keep = World; ulong keepSeed = Seed;
             var keepPack = Pack; string keepFile = PackFile;
             Clock.Playing = false;
@@ -312,9 +347,67 @@ namespace CivSim.Viewer
                 if (keep != null) Install(keep, keepSeed, 0);
                 return false;
             }
+            if (used != null && !full) StartBackfill(g, used.Season);
             Map.Refresh(World, SelectedSettlement);
             if (UI != null) UI.RefreshAll();
             return true;
+        }
+
+        // ---------- the history before a snapshot (M18) ----------
+
+        /// <summary>True while the years before a fast load's snapshot are being replayed for the history charts.</summary>
+        public bool Backfilling { get { return backfill != null; } }
+        /// <summary>The history's first year after the last backfill joined (or failed to), and how long it took.</summary>
+        public string LastBackfill { get; private set; }
+
+        /// <summary>Replay the save from its start to `season` on a worker, recording a history of its own, and join it in
+        /// front of the History when done (FinishBackfill, from Update). The worker builds its world from the defs in
+        /// force without installing a pack (DataPack is process-wide), and never touches the played world; any change
+        /// of world or pack cancels it first (CancelBackfill).</summary>
+        void StartBackfill(SaveGame g, int season)
+        {
+            CancelBackfill();
+            var defs = PackDefs();
+            var p = Replay.Params(g);
+            backfillCancel = false;
+            backfillFor = World;
+            var sw = Stopwatch.StartNew();
+            backfill = Task.Run(() =>
+            {
+                var rec = new HistoryRecorder();
+                var w = World.Create(defs, p, g.Seed);
+                rec.Reset(w);
+                Replay.To(g, season, w, s =>
+                {
+                    if (backfillCancel) throw new OperationCanceledException();
+                    Simulator.Step(s);
+                    rec.AfterStep(s);
+                });
+                LastBackfill = "replayed to year " + World.YearOf(season) + " in " + sw.Elapsed.TotalMilliseconds.ToString("F0") + " ms";
+                return rec;
+            });
+        }
+
+        /// <summary>Join a finished backfill to the History (on the main thread), if it is still for this world.</summary>
+        public bool FinishBackfill()
+        {
+            if (backfill == null) return false;
+            var task = backfill; backfill = null;
+            try { task.Wait(); } catch (AggregateException) { }
+            bool ok = !task.IsFaulted && !task.IsCanceled && backfillFor == World && History.Prepend(task.Result);
+            if (task.IsFaulted && !(task.Exception.InnerException is OperationCanceledException)) Debug.LogException(task.Exception);
+            backfillFor = null;
+            if (ok) { Debug.Log("[CivSim viewer] history before the snapshot " + LastBackfill + "; charts from year " + History.StartYear); if (UI != null) UI.RefreshAll(); }
+            return ok;
+        }
+
+        /// <summary>Stop a backfill and wait for its worker (before a pack or world changes).</summary>
+        void CancelBackfill()
+        {
+            if (backfill == null) return;
+            backfillCancel = true;
+            try { backfill.Wait(); } catch (AggregateException) { }
+            backfill = null; backfillFor = null;
         }
 
         /// <summary>Go back to the start of `year` (from the nearest snapshot kept before it, replaying this world's own log

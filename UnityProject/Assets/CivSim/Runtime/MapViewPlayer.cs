@@ -16,6 +16,9 @@ namespace CivSim.Viewer
     /// "ClosedPasses": over each link a closed pass cuts while it is in force (Levers.ClosedBy), a dark red line with
     /// a bar across its middle. Links a pass opens are appended to World.Edges; MapView.Refresh rebuilds the layers
     /// when the count changes.
+    /// "ScenarioRegion" (M17): while a regional scenario (No dark age, Peace in our time, Feed them all) is the
+    /// scenario, a wide ring under each of its region's towns (ScenarioState.Region) in RegionColor; for No dark age a
+    /// town that has lost a technique it knew, or was abandoned, is ringed in RegionLostColor instead.
     /// Reads Core's public player state only.
     /// </summary>
     public sealed partial class MapView
@@ -32,6 +35,8 @@ namespace CivSim.Viewer
         };
         public static readonly Color ReachColor = new Color(1f, 1f, 0.55f, 0.95f);
         public static readonly Color ReachBlockedColor = new Color(0.75f, 0.75f, 0.78f, 0.7f);
+        public static readonly Color RegionColor = new Color(0.35f, 0.9f, 0.8f, 0.55f);
+        public static readonly Color RegionLostColor = new Color(0.9f, 0.45f, 0.2f, 0.75f);
         public const float InterventionBadgeSize = 0.12f, ClosedPassWidth = 0.07f, ClosedBarLength = 0.22f, ClosedBarWidth = 0.05f;
         public static readonly Color ClosedPassColor = new Color(0.75f, 0.12f, 0.1f, 0.95f);
         /// <summary>Instant interventions stay marked this many seasons after they are made.</summary>
@@ -43,7 +48,8 @@ namespace CivSim.Viewer
         public readonly List<int> ReachShown = new List<int>();
         public bool ReachAllowed;
 
-        Transform interventionRoot, reachRoot, closedRoot;
+        Transform interventionRoot, reachRoot, closedRoot, regionRoot;
+        SpriteRenderer[] regionRings = Array.Empty<SpriteRenderer>();
         Transform[] closedPasses = Array.Empty<Transform>();
         ulong[] closedBy = Array.Empty<ulong>();
         Transform[] interventionOutlines = Array.Empty<Transform>();
@@ -64,13 +70,30 @@ namespace CivSim.Viewer
         public int EdgeLayerCount { get { return closedPasses.Length; } }
         public bool ReachRingShown(int site) { return site >= 0 && site < reachRings.Length && reachRings[site].gameObject.activeSelf; }
         public Color ReachRingColor(int site) { return reachRings[site].color; }
+        public Transform ScenarioRegionRoot { get { return regionRoot; } }
+        /// <summary>Whether site i is ringed as one of the scenario's region towns, and in which colour.</summary>
+        public bool ScenarioRegionShown(int site) { return site >= 0 && site < regionRings.Length && regionRings[site].gameObject.activeSelf; }
+        public Color ScenarioRegionColor(int site) { return regionRings[site].color; }
+
+        /// <summary>Whether region town i (ScenarioState.Region order) has lost a technique it knew since the start, or
+        /// is no longer lived in: what No dark age counts.</summary>
+        public static bool RegionTownLost(World w, ScenarioState st, int i)
+        {
+            var town = w.Settlements[st.Region[i] - 1];
+            if (!town.Alive || town.Population <= 0) return true;
+            if (i >= st.TownKnew.Count) return false;
+            var knew = st.TownKnew[i];
+            for (int k = 0; k < knew.Length && k < Techs.Count; k++) if (knew[k] && !TechSystem.Knows(town, k)) return true;
+            return false;
+        }
 
         /// <summary>Whether an intervention is marked on the map now: in force (not Ended), or made within RecentInterventionSeasons.</summary>
         public static bool InterventionShown(World w, Intervention iv) { return !iv.Ended || w.Season - iv.Season < RecentInterventionSeasons; }
 
         void DestroyPlayerLayers()
         {
-            DestroyChild(interventionRoot); DestroyChild(reachRoot); DestroyChild(closedRoot);
+            DestroyChild(interventionRoot); DestroyChild(reachRoot); DestroyChild(closedRoot); DestroyChild(regionRoot);
+            regionRings = Array.Empty<SpriteRenderer>();
             closedPasses = Array.Empty<Transform>(); closedBy = Array.Empty<ulong>();
             interventionOutlines = Array.Empty<Transform>(); interventionMarks = Array.Empty<SpriteRenderer>();
             reachRings = Array.Empty<SpriteRenderer>(); interventionAt = Array.Empty<int>();
@@ -81,6 +104,7 @@ namespace CivSim.Viewer
         {
             interventionRoot = NewChild("Interventions", transform).transform;
             reachRoot = NewChild("Reach", transform).transform;
+            regionRoot = NewChild("ScenarioRegion", transform).transform;
             closedRoot = NewChild("ClosedPasses", transform).transform;
             closedPasses = new Transform[w.Edges.Count];
             closedBy = new ulong[w.Edges.Count];
@@ -104,6 +128,7 @@ namespace CivSim.Viewer
             interventionOutlines = new Transform[n];
             interventionMarks = new SpriteRenderer[n];
             reachRings = new SpriteRenderer[n];
+            regionRings = new SpriteRenderer[n];
             interventionAt = new int[n];
             for (int i = 0; i < n; i++)
             {
@@ -120,6 +145,10 @@ namespace CivSim.Viewer
                 ring.transform.localPosition = new Vector2((float)s.X, (float)s.Y);
                 ring.gameObject.SetActive(false);
                 reachRings[i] = ring;
+                var region = NewSprite("Region " + s.Id, regionRoot, ringSprite, 2);
+                region.transform.localPosition = new Vector2((float)s.X, (float)s.Y);
+                region.gameObject.SetActive(false);
+                regionRings[i] = region;
             }
         }
 
@@ -171,6 +200,26 @@ namespace CivSim.Viewer
                 if (!on) continue;
                 float r = Mathf.Max(discs[i].transform.localScale.x, MinDiameter) + 0.26f;
                 ring.color = ReachAllowed ? ReachColor : ReachBlockedColor;
+                ring.transform.localScale = new Vector3(r, r, 1);
+            }
+
+            var st = w.Player != null ? w.Player.Scenario : null;
+            var regionAt = new Dictionary<int, bool>(); // site -> lost
+            if (st != null && st.Region.Count > 0)
+                for (int k = 0; k < st.Region.Count; k++)
+                {
+                    int id = st.Region[k];
+                    if (id <= 0 || id > w.Settlements.Count) continue;
+                    regionAt[w.Settlements[id - 1].SiteId - 1] = st.Id == Scenarios.DarkAge && RegionTownLost(w, st, k);
+                }
+            for (int i = 0; i < regionRings.Length; i++)
+            {
+                bool on = regionAt.TryGetValue(i, out bool lost);
+                var ring = regionRings[i];
+                ring.gameObject.SetActive(on);
+                if (!on) continue;
+                float r = Mathf.Max(discs[i].transform.localScale.x, MinDiameter) + 0.42f;
+                ring.color = lost ? RegionLostColor : RegionColor;
                 ring.transform.localScale = new Vector3(r, r, 1);
             }
         }

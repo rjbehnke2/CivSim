@@ -136,7 +136,7 @@ public static partial class Program
             }
             fd /= n; od /= n; ff /= n; of /= n;
             Console.WriteLine("    " + k + ": deaths forecast " + fd.ToString("F0") + " vs " + od.ToString("F0") + " against twins; famine " + ff.ToString("+0.00") + " vs " + of.ToString("+0.00"));
-            double tol = k == LeverKind.Bounty ? 60 : 0.4 * Math.Abs(od) + 20;
+            double tol = k == LeverKind.Bounty ? Math.Max(60, 0.4 * Math.Abs(od) + 20) : 0.4 * Math.Abs(od) + 20; // M18: Bounty as the rest once the twins' toll is large
             Check(Math.Abs(fd - od) <= tol, k + ": forecast deaths near the twins' (" + fd.ToString("F0") + " vs " + od.ToString("F0") + ", within " + tol.ToString("F0") + ")");
             Check(Math.Abs(ff - of) < 0.15, k + ": famine risk within 0.15 (" + ff.ToString("+0.00") + " vs " + of.ToString("+0.00") + ")");
         }
@@ -170,7 +170,7 @@ public static partial class Program
         // Every neighbouring pair in 10 worlds of 50 towns at year 70: the forecast's chance of war within ProvokeMemoryYears without an
         // incident, against the twin; and an incident at strength 0.6 between the first pair of each.
         double fWithout = 0, oWithout = 0, fWith = 0, oWith = 0; int nPairs = 0, nInc = 0;
-        for (int i = 0; i < 10; i++)
+        for (int i = 0; i < 14 && (i < 10 || nPairs < 15); i++) // M18: past 10 worlds only until there are enough pairs
         {
             ulong seed = 1570 + (ulong)i;
             var a = LeverWorld(seed, 70, null, 50); var b = LeverWorld(seed, 70, null, 50);

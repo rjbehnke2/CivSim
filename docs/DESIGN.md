@@ -157,6 +157,9 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D107 | **Regional scenarios** (the user's "regional losses" and "narrow the goals"): No dark age, Peace in our time and Feed them all now each watch one region, fixed when the scenario starts: the living towns of a realm of at least three (the most learned realm, the largest, or the hungriest over the past 30 years), or, with no such realm, a town and the towns within two links. No dark age is lost when the region's towns between them forget a technique they knew, or when 20% of them have each lost one (an abandoned town counts); Peace counts only the wars of realms holding a region town; Feed counts only the region's famines. The world-wide versions could not be lost (No dark age) or depended on wars far away. |
 | D108 | **A dynasty waits for a throne** (the user's "wait for a throne"): with no ruling house, A dynasty starts anyway and waits up to 40 years; the first house to take a throne becomes the target and the generations count from that spring; if none does in time, it is lost. Before, it couldn't be played in about half the worlds. |
 | D109 | **Scenario thresholds from the playtester, again** (24 seeds, no player / greedy bot): No dark age 200 years (wins 71% / 54%), Peace 100 years (33% / 29%), Feed 0.5 famines per town-century (25% / 75%); A dynasty unchanged (17% / 42%). |
+| D110 | **The playtester's No dark age and Peace planners rebuilt from probes** (`civsim play --diag`): towns lose techniques when artisans leave (they follow the craft premium, so good harvests drive them out); the planner now presses towns short of artisans with tired soil, hard dry years and floods, and stops opening passes (which spread techniques into towns that couldn't keep them). Peace keeps the region realm's likeliest foe busy with border incidents against third realms, and lets a warlike ruler die. Thresholds kept: with these levers the bot's margin is small, and a real fix is a new lever (a truce, teaching a craft). |
+| D111 | **Ideas die** (Q-D16 in part; M16's "where scale breaks"): each spring an idea whose holders' share of a settlement plus its pull from outside (neighbours, caravans, preaching, an official faith) is below 0.2% (`IdeaFloorShare`) is dropped from every cohort there and can't be taken up there that year; customs crowd each other out, holders dropping a custom at the drop rate x exp(1.5 x (the cohort's other customs' shares - 1)) (`CustomCrowding`, `CustomRoom`). A faith is never dropped where it has a standing temple, or at its holy site while it has temples; notables keep their ideas, so a faith dies only when no cohort and no notable holds it. The `Idea` stays for ids, the chronicle and saves. Without crowding every custom that spread faster than it was dropped reached about 70% of everyone and never died. Results change: new reference hashes. |
+| D112 | **Viewer toward a playable game** (the user's "play the game in some sense soon"): a regional scenario's towns are ringed on the map; after a fast load the years before the snapshot are replayed on a worker and joined in front of the history charts; a player's own packs folder (with a template of the built-ins) stands in for a file dialog; `link.xml` keeps Core from stripping in player builds. |
 | D77 | **Parallel core work** (the user's choice of "one extra agent" over three): the main session wrote a compiling skeleton (commodity data, event types, settings, route stubs with neutral defaults, empty test files) and gave a core agent sole ownership of `Routes.cs`, `SimParams.Routes.cs` and `RouteTests.cs`; `SimParams` became a partial class for that. A viewer agent built the trade display against the skeleton's API at the same time | No merge conflicts; the agent's requests outside its files (test tweaks, roads in transport loss) were applied at merge |
 
 ---
@@ -972,6 +975,23 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
   - The viewer doesn't draw the region on the map.
 - Reference hashes unchanged (scenarios only read the world): `882afc2e42dd3961`, `4af9b4f10406cb10`.
 
+### 6.29 M18: Ideas that die, the scenarios finished, and the viewer toward a playable game (complete, first pass)
+
+- **Ideas** (ideas agent; D111): `IdeaSystem.Spread` (the floor: `BelowFloor`, `DropHere`) and `SpreadInCohort` (crowding); new parameters `IdeaFloorShare` 0.002, `CustomRoom` 1, `CustomCrowding` 1.5 (0 turns a rule off); `Core.Tests/IdeaDeathTests.cs`. Five seed-dependent tests were adjusted to the new worlds (a riot test turns the notable budget off; One land, Provoke and two forecast tests search a few seeds or widen a tolerance).
+  - Ideas per cohort at years 100 / 300 / 1,000: 50 settlements 2.4 / 10.0 / 16.0 -> 1.3 / 5.2 / 6.5; 200 settlements 2.1 / 16.1 / 66.3 -> 1.2 / 6.3 / 13.3.
+  - 1,000 years at 200 settlements 169 s -> 89 s; at 50 settlements 46 s -> 15 s (best of 3 on a loaded machine).
+  - Living notables at year 1,000: 31 -> 95 (50 settlements), 69 -> 325 (200); the fall in very long runs is gone (not yet explained).
+  - Balance (`analyze`, 60 x 300 years): riots 0.62 -> 0.57 per settlement-century, famines 1.26 -> 1.22, movement branches 246 -> 207; ideas alive 59 -> 46 (beliefs 54 -> 41), extinct 31 -> 47, religions 4.3 -> 5.7, temples unchanged, conversions 112 -> 117, schisms 40 -> 43.
+- **Planners** (planner agent; D110): `DarkAgePlanner` and `PeacePlanner` rewritten; `civsim play --diag darkage|peace|craft|war`. Twin payoffs per 100 influence are now positive for their levers (dry year +0.27, tired soil +0.26, border incident +0.21).
+- **Playtest after both merges** (24 seeds, wins with no player / greedy): flame 62/62, unite 8/17, dark age 50/54, city 8/62, peace 38/46, dynasty 25/71, feed 46/62.
+- **Viewer** (D112): `MapViewPlayer` gains the ScenarioRegion layer (`RegionColor`, `RegionLostColor`, `RegionTownLost`); `HistoryRecorder.Prepend`; `ViewerApp.StartBackfill`, `FinishBackfill`, `CancelBackfill` (cancelled before any pack or world change, since a pack is process-wide); `ViewerApp.UserPackFolder` and `EnsureUserPackFolder`, with "Open my packs folder" and "Refresh the list"; `Assets/link.xml`. In the check, years 0-54 fill in 1.6 s and match a full load sample for sample.
+- **Tests:** 3,975 checks, all passing; NUnit 181; the Unity smoke test (Mono hashes match) and the viewer check (324 checks; the two on a war's general are skipped, as the new reference world's war has none) pass.
+- **Known gaps:**
+  - At 200 settlements ideas per cohort still creep up past year 600 (12.3 -> 13.3 by year 1,000): near-identical strong customs coexist.
+  - The bot's margin in No dark age is small, and in Keep the flame it gains nothing; the Dynasty planner's omens and good years have negative twin payoffs.
+  - `link.xml` is untested until a player is built; the project still has Unity's default company and product names.
+- Reference hashes: `37c64e3c06998bc0` (loop), `42809229dbe85832` (groups), identical under Mono and .NET.
+
 ### 6.19 M8: Technology (complete, first pass)
 
 - **What exists:**
@@ -1024,6 +1044,7 @@ Run 1,000+ years across hundreds of seeds headlessly and examine the *distributi
 - [x] Goals and scenarios (D90)
 - [x] Levers on realms and levers that act later (D96, D97); a bot playtester and tuning from it (D98, D99)
 - [x] Scenarios redesigned: regions, a dynasty that waits for a throne (D107-D109)
+- [x] Ideas die below a floor; customs crowd each other out (D111)
 
 ### Phase 5: Unity viewer
 - [x] World/map view (first pass, 6.16)
@@ -1145,4 +1166,5 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-22 | Unity viewer, eleventh pass (6.26): conditions, omens, standing orders' follow-ups, fate state, a data-pack picker; 319 viewer checks |
 | 2026-12-22 | M16 (6.27): snapshots in saves (fast load and rewind, checked under Mono), data packs that add techniques, traits and commodities, a speed pass (1.4-1.9× faster, 8-16× less allocation, byte-identical results), `civsim bench` (D103-D106; three agents in parallel); Q13 further answered; 3,806 checks, 177 NUnit; hashes and analyze unchanged |
 | 2026-12-22 | M17 (6.28): scenarios redesigned: No dark age, Peace and Feed watch one region; A dynasty waits up to 40 years for a throne; thresholds retuned with the playtester (D107-D109); hashes and analyze unchanged |
+| 2026-12-22 | M18 (6.29): ideas die below a floor and customs crowd out (1,000 years 2-3x faster, new hashes), the No dark age and Peace planners rebuilt from probes, the viewer rings scenario regions, backfills history after a fast load, and gets a player packs folder (D110-D112; two agents in parallel); 3,975 checks, 181 NUnit |
 | 2026-12-22 | Unity viewer, twelfth pass (6.27): fast Load and "Load with history", snapshots while playing for rewinds, added commodities' colours and deposit levers; 322 viewer checks |

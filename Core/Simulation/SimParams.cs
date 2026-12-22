@@ -317,6 +317,18 @@ namespace CivSim.Core.Simulation
         /// peak reached ChronicleIdeaMin holders are chronicled when they die out.</summary>
         public double MajorityShare = 0.5;
         public long ChronicleIdeaMin = 1000;
+        /// <summary>Ideas die (M18): each spring, an idea whose holders' share of a settlement plus its pull from outside
+        /// (the exposure above: neighbours, caravans, preaching, an official faith) is below IdeaFloorShare is dropped
+        /// from every cohort there and can't be taken up there that year. A faith is never dropped where it has a
+        /// standing temple or, while it has any temple, at its holy site. Notables keep the ideas they hold, so an idea is
+        /// extinct only when no cohort and no notable holds it. 0 turns the floor off (ideas linger at any share).</summary>
+        public double IdeaFloorShare = 0.002;
+        /// <summary>Customs crowd each other out (M18): holders drop a custom at IdeaDropRate x exp(CustomCrowding x
+        /// max(0, the cohort's other customs' shares, summed, - CustomRoom)), so where customs pile up the less held
+        /// ones fade below the floor and only the strongest keep their place. Without it every custom whose spread beats
+        /// the drop rate reaches about 70% of everyone, so customs never die and their number grows with the run.
+        /// Beliefs are exclusive and compete already. CustomCrowding 0 turns it off.</summary>
+        public double CustomRoom = 1, CustomCrowding = 1.5;
 
         // ---- Religion (M7) ----
         /// <summary>Temples: a belief holding MajorityShare of a settlement founds a temple there with probability TempleRate

@@ -303,6 +303,17 @@ namespace CivSim.Editor
             Check(DataPack.Current == null && app.Pack == null && ui.PackText.EndsWith(ViewerUI.PackLine(null, "")) && ui.PackChoicePaths.Contains(mod) && ui.PackChoicePaths.Contains(builtin),
                 "packs: the built-in definitions are in force ('" + ViewerUI.PackLine(null, "") + "') and the picker lists the " + ui.PackChoicePaths.Count + " packs in " + folder + " ("
                 + string.Join(", ", ui.PackChoicePaths.Select(Path.GetFileName)) + ")");
+            // M18: the player's own packs folder, made with a template of the built-ins, is listed too.
+            ui.OpenPackFolder();
+            string template = Path.Combine(ViewerApp.UserPackFolder, "builtin-template.json");
+            bool templateOk = File.Exists(template) && ui.PackChoicePaths.Contains(template);
+            if (templateOk)
+            {
+                var t = JsonValue.Parse(File.ReadAllText(template));
+                templateOk = World.Create(DataPack.Check(t), DataPack.Params(t, new SimParams()), seed).StateHash() == builtinHash;
+            }
+            Check(templateOk && ui.PackStatus.StartsWith("Your packs folder: "),
+                "packs: 'Open my packs folder' makes " + ViewerApp.UserPackFolder + " with builtin-template.json, which the picker lists and which makes the built-in world");
             if (!File.Exists(mod)) return;
             var pack = JsonValue.Parse(File.ReadAllText(mod));
             double plagueBuilt = PlayerSystem.Def(LeverKind.Plague).BaseCost;

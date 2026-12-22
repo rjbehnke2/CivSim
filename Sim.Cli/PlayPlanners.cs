@@ -285,61 +285,116 @@ public sealed class UnitePlanner : Planner
     }
 }
 
-/// <summary>No dark age: protect the towns that hold rare techniques (known in two places or fewer; more so if they
-/// are already slipping): good years and rested soil where hunger looms, sickness eased, and a pass opened to a town
-/// without the technique so it can spread. Values in technique losses averted. Emergency: a technique known in one
-/// place only and slipping there, or learning well down from its height.</summary>
+/// <summary>No dark age (M18): a region town loses a technique when it keeps too few artisans for a craft technique
+/// (TechKeepArtisans of its people) or too few people for its tier, for TechLossYears in a row; in the playtest every
+/// loss was a craft technique in a town short of artisans (pottery, bronze working), mostly one the town had learned
+/// from a neighbour after the start, never a small town. Artisans follow their income against farmers'
+/// (Economy.CraftPremium), so good years and rich soil, which raise the farmers' yield, drive artisans out (a craft-loss
+/// probe, towns already short: 26% kept the technique 25 years with no player, 14% with good years, 41% with tired
+/// fields, 34% with dry years; every year: 61% with a hard dry year). So, where a town short of artisans (or within a
+/// quarter of it) knows a craft technique and has people to spare above its tiers' floors: tired fields (ExhaustSoil)
+/// while the soil has some way to fall, a hard dry year, and a flood once the shortage has lasted 4 years (it spoils goods
+/// too, so they fetch more); good years, rested soil and eased sickness only for a town near a size floor. No passes are
+/// opened: a technique that spreads to a town short of artisans is soon lost there, and counts. Values in town losses
+/// averted (doubled when the town's loss would end the scenario, a third when the town is already counted lost).
+/// Emergency: a town's craft deficit past half of TechLossYears, or one more lost town would lose.</summary>
 public sealed class DarkAgePlanner : Planner
 {
     public override double Threshold { get { return 0.0015; } }
 
-    private static int[] Counts(PlayCtx c, List<Settlement> towns)
+    /// <summary>The worst deficit (years in a row) among the town's known techniques that it is short of artisans for,
+    /// and whether it is short for its size (any tier's floor within 20%).</summary>
+    private static int CraftDeficit(PlayCtx c, Settlement s, out bool sizeRisk, out double floor)
     {
-        var n = new int[Techs.Count];
-        foreach (var s in towns) if (s.Techs != null) for (int k = 0; k < Techs.Count; k++) if (s.Techs[k]) n[k]++;
-        return n;
+        sizeRisk = false; floor = 0;
+        int worst = -1;
+        if (s.Techs == null) return worst;
+        long pop = s.Population;
+        double art = pop > 0 ? Economy.Labor(c.W, s, Economy.Artisan) / pop : 0;
+        for (int k = 0; k < Techs.Count; k++)
+        {
+            if (!s.Techs[k]) continue;
+            var d = Techs.All[k];
+            double keep = c.P.TechKeepPopulation[d.Tier - 1] * c.P.PopulationPerSettlement;
+            floor = Math.Max(floor, keep);
+            if (pop < 1.2 * keep) sizeRisk = true;
+            if (d.Domain != TechDomain.Craft) continue;
+            // short of artisans now, or close to it (the counter starts the first year below)
+            if (art < c.P.TechKeepArtisans) worst = Math.Max(worst, s.TechDeficit != null ? s.TechDeficit[k] : 0);
+            else if (art < 1.25 * c.P.TechKeepArtisans) worst = Math.Max(worst, 0);
+        }
+        return worst;
     }
 
-    private static double Risk(Settlement s, int[] n, out int rare)
+    /// <summary>How much the town's loss matters: 1; 2 if it would end the scenario; a third if it is already lost.</summary>
+    private static double Stake(PlayCtx c, int index, int lostTowns)
     {
-        double r = 0; rare = -1;
-        if (s.Techs == null) return 0;
-        for (int k = 0; k < n.Length; k++)
+        var st = c.St;
+        var s = c.W.Settlements[st.Region[index] - 1];
+        var knew = st.TownKnew[index];
+        for (int k = 0; k < knew.Length && k < Techs.Count; k++) if (knew[k] && !TechSystem.Knows(s, k)) return 0.33;
+        return (lostTowns + 1) / (double)Math.Max(1, st.Region.Count) >= c.P.ScenarioDarkTownShare ? 2 : 1;
+    }
+
+    private static int LostTowns(PlayCtx c)
+    {
+        var st = c.St; int n = 0;
+        for (int i = 0; i < st.Region.Count; i++)
         {
-            if (!s.Techs[k] || n[k] > 2) continue;
-            double slip = s.TechDeficit != null ? Math.Min(3, s.TechDeficit[k]) : 0;
-            r += (1.0 / n[k]) * (1 + slip);
-            rare = k;
+            var s = c.W.Settlements[st.Region[i] - 1];
+            if (!s.Alive || s.Population <= 0) { n++; continue; }
+            var knew = st.TownKnew[i];
+            for (int k = 0; k < knew.Length && k < Techs.Count; k++) if (knew[k] && !TechSystem.Knows(s, k)) { n++; break; }
         }
-        return r;
+        return n;
     }
 
     public override void Candidates(PlayCtx c, List<PlayCandidate> list)
     {
-        var towns = c.RegionLiving();
-        var n = Counts(c, towns);
-        var risky = new List<(Settlement s, double risk, int rare)>();
-        foreach (var s in towns) { double r = Risk(s, n, out int rare); if (r > 0) risky.Add((s, r, rare)); }
-        risky.Sort((a, b) => a.risk != b.risk ? b.risk.CompareTo(a.risk) : a.s.Id.CompareTo(b.s.Id));
-        for (int i = 0; i < risky.Count && i < 4; i++)
+        var st = c.St;
+        if (st.Region.Count == 0 || st.TownKnew.Count != st.Region.Count) return;
+        int lost = LostTowns(c);
+        double years = c.P.TechLossYears;
+        for (int i = 0; i < st.Region.Count; i++)
         {
-            var (s, risk, rare) = risky[i];
-            Env(c, list, LeverKind.Bounty, s.Id, 0.6, 2, 0, f => risk * (0.6 * -f.FamineRisk + 3 * Saved(f, s)));
-            if (s.SoilQuality < 0.85) Env(c, list, LeverKind.EnrichSoil, s.Id, 0.6, 0, 0, f => risk * 1.2 * -f.FamineRisk);
-            if (s.PendingOutbreaks.Count > 0) Env(c, list, LeverKind.EasePlague, s.Id, 0.6, 1, 0, f => risk * 5 * Saved(f, s));
-            var other = c.TwoAway(s, o => o.Techs != null && !o.Techs[rare]);
-            if (other != null) Plain(c, list, new InterventionPlan { Kind = LeverKind.OpenPass, Settlement = s.Id, Other = other.Id, Strength = 0.5 }, 0.2 * risk);
+            var s = c.Town(st.Region[i]);
+            if (s == null) continue;
+            double stake = Stake(c, i, lost);
+            int deficit = CraftDeficit(c, s, out bool sizeRisk, out double floor);
+            // (holding back while a town goes hungry, or when the loss is near, was tried: 71% against 75% over 48 seeds)
+            if (deficit >= 0 && !sizeRisk && s.Population > 1.3 * floor)
+            {
+                // the nearer the loss, the more a nudge is worth (a probe: a hard dry year every year kept 61% of
+                // deficit towns' techniques for 25 years, against 36% with no player)
+                double v = stake * 0.2 * (0.3 + Math.Min(1, deficit / years));
+                if (s.SoilQuality > c.P.SoilFloor + 0.1) Env(c, list, LeverKind.ExhaustSoil, s.Id, 0.6, 0, 0, f => v * (1 - Math.Min(1, 3 * Math.Max(0, f.FamineRisk))));
+                Env(c, list, LeverKind.Drought, s.Id, 1.0, 1, 0, f => 0.9 * v * (1 - Math.Min(1, 3 * Math.Max(0, f.FamineRisk))));
+                // a flood spoils goods as well as the harvest, so goods fetch more (a probe: the largest rise in artisans)
+                if (deficit >= 4) Env(c, list, LeverKind.Flood, s.Id, 0.6, 0, 0, f => 0.7 * v * (1 - Math.Min(1, 3 * Math.Max(0, f.FamineRisk))));
+            }
+            if (sizeRisk)
+            {
+                Env(c, list, LeverKind.Bounty, s.Id, 0.6, 2, 0, f => stake * (0.6 * -f.FamineRisk + 3 * Saved(f, s)));
+                if (s.SoilQuality < 0.85) Env(c, list, LeverKind.EnrichSoil, s.Id, 0.6, 0, 0, f => stake * 1.2 * -f.FamineRisk);
+                if (s.PendingOutbreaks.Count > 0) Env(c, list, LeverKind.EasePlague, s.Id, 0.6, 1, 0, f => stake * 5 * Saved(f, s));
+            }
         }
     }
 
     public override bool Emergency(PlayCtx c)
     {
-        var towns = c.RegionLiving();
-        var n = Counts(c, towns);
-        foreach (var s in towns)
-            if (s.Techs != null && s.TechDeficit != null)
-                for (int k = 0; k < n.Length; k++) if (s.Techs[k] && n[k] == 1 && s.TechDeficit[k] > 0) return true;
-        return c.St.Peak > 0 && c.St.Value < c.St.Peak * (1 - 0.6 * c.St.Goal);
+        var st = c.St;
+        if (st.Region.Count == 0 || st.TownKnew.Count != st.Region.Count) return false;
+        int lost = LostTowns(c);
+        bool last = (lost + 1) / (double)Math.Max(1, st.Region.Count) >= c.P.ScenarioDarkTownShare;
+        foreach (int id in st.Region)
+        {
+            var s = c.Town(id);
+            if (s == null) continue;
+            int d = CraftDeficit(c, s, out bool size, out _);
+            if (size || d >= c.P.TechLossYears / 2 || (last && d >= 0)) return true;
+        }
+        return false;
     }
 }
 
@@ -376,61 +431,91 @@ public sealed class CityPlanner : Planner
     }
 }
 
-/// <summary>Peace in our time: where a realm's war urge or enmity toward a neighbour rises, send good years to its
-/// capital (scarcity drives wars), give its ruler a vision of protecting their own (it
-/// replaces glory, revenge or power), close the pass its armies would cross, and (M14) an ill omen or a ruler's death
-/// for the most warlike. Values in wars averted, doubled when one more war would lose. Emergency: one more war would
-/// lose and some realm's urge is past half.</summary>
+/// <summary>Peace in our time (M18): most wars that broke the peace in the playtest were declared by the region's own
+/// realm (the largest), on a weaker neighbour (WarSystem: the rate grows with the cube of relative strength and with the
+/// ruler's ambition and aggression). The old planner's levers made things worse when measured against twins (an ill omen
+/// -0.86 progress per 100 influence; in a war probe good years at the capital, a vision of protecting and an opened pass
+/// all raised the war count), so they are gone. A realm at war declares on no one and is declared on by no one, so
+/// what works is to keep the region's likeliest foe busy: a border incident at full strength (it breaks a truce) between
+/// that neighbour and another realm outside the region (a war probe: incidents between the region realm's neighbours and
+/// their other neighbours cut its wars over 20 years from 0.41 to 0.33, with a ruler's death for a warlike ruler 0.31).
+/// Risk is read from the forecast of a border incident between the region realm and each neighbour (ChanceWithout:
+/// the chance of war between them within ProvokeMemoryYears as things stand). And a warlike ruler of the region realm
+/// (temperament well above 1) dies, at strength 0 (the legitimacy shock only feeds coups). Values in wars averted,
+/// doubled when one more war would lose. Emergency: one more war would lose and a pair's chance is past 0.25.</summary>
 public sealed class PeacePlanner : Planner
 {
-    public override double Threshold { get { return 0.002; } }
+    public override double Threshold { get { return 0.001; } }
 
-    /// <summary>How near a realm is to war, and with whom: its notables' war urge, or its enmity toward a
-    /// neighbour (as a share of EnmityCap), whichever is higher.</summary>
-    private static (double urge, int target) Urge(PlayCtx c, Polity pol)
+    /// <summary>As WarSystem's temperament: calm x exp(WarAmbition x the ruler's mean ambition and aggression).</summary>
+    public static double Temperament(World w, Polity a)
     {
-        double u = 0; int t = 0;
-        foreach (var kv in pol.WarUrge) if (kv.Value > u || (kv.Value == u && kv.Key < t)) { u = kv.Value; t = kv.Key; }
-        foreach (var b in c.Neighbours(pol))
+        var p = w.Params;
+        double calm = a.Government == Government.Council ? p.WarCouncil : a.Government == Government.Theocracy ? p.WarTheocracy : 1;
+        if (a.Ruler <= 0) return calm * 0.5;
+        var r = w.CharacterById(a.Ruler);
+        if (!r.Alive) return calm * 0.5;
+        double v = (r.EffectiveAxis(w.Defs, CivSim.Core.Definitions.DefaultDefs.Ambition) + r.EffectiveAxis(w.Defs, CivSim.Core.Definitions.DefaultDefs.Aggression)) / 2;
+        return calm * Math.Exp(p.WarAmbition * Math.Max(-3, Math.Min(3, v)));
+    }
+
+    /// <summary>The chance of war between two neighbouring realms within ProvokeMemoryYears as things stand (the
+    /// border incident's forecast without the incident), or -1 if it can't be read.</summary>
+    private static double Risk(PlayCtx c, Polity a, Polity b)
+    {
+        if (a.AtWar > 0 && a.AtWar == b.AtWar) return -1;
+        var f = c.Preview(new InterventionPlan { Kind = LeverKind.Provoke, Polity = a.Id, OtherPolity = b.Id, Strength = 0 });
+        return f == null ? -1 : f.ChanceWithout;
+    }
+
+    /// <summary>Whether the player set the two realms against each other within ProvokeMemoryYears (once is enough: a
+    /// second incident adds little to a quarrel that has not come to war).</summary>
+    private static bool Provoked(PlayCtx c, int a, int b)
+    {
+        int since = c.W.Season - 4 * c.P.ProvokeMemoryYears;
+        var ivs = c.W.Player.Interventions;
+        for (int i = ivs.Count - 1; i >= 0 && ivs[i].Season >= since; i--)
         {
-            double e = Math.Min(1, WarSystem.Enmity(c.W, pol.Id, b.Id) / Math.Max(1e-9, c.P.EnmityCap));
-            if (e > u) { u = e; t = b.Id; }
+            var pl = ivs[i].Plan;
+            if (pl.Kind == LeverKind.Provoke && ((pl.Polity == a && pl.OtherPolity == b) || (pl.Polity == b && pl.OtherPolity == a))) return true;
         }
-        return (u, t);
+        return false;
     }
 
     public override void Candidates(PlayCtx c, List<PlayCandidate> list)
     {
         double last = c.St.Count >= c.St.Goal ? 2 : 1;
-        var mine = c.RegionPolities(); // M17: only wars fought by a realm holding the region's towns count
-        foreach (var pol in c.W.Polities)
+        var mine = c.RegionPolities();
+        foreach (int id in mine)
         {
-            if (pol.Ended || pol.AtWar > 0) continue;
-            var (u, t) = Urge(c, pol);
-            if (u < 0.05) continue;
-            if (!mine.Contains(pol.Id) && !mine.Contains(t)) continue;
-            u = Math.Min(1, u);
-            var ruler = c.Active(pol.Ruler);
-            if (ruler != null && ruler.Ambition != AmbitionKind.Protect)
+            var R = c.Pol(id);
+            if (R == null || R.AtWar > 0) continue;
+            double total = 0;
+            foreach (var B in c.Neighbours(R))
             {
-                double am = ruler.Ambition == AmbitionKind.Glory || ruler.Ambition == AmbitionKind.Revenge ? 1 : ruler.Ambition == AmbitionKind.Power ? 0.7 : 0.4;
-                Plain(c, list, new InterventionPlan { Kind = LeverKind.Vision, Character = ruler.Id, Ambition = AmbitionKind.Protect, Strength = 0.5 }, last * 0.4 * u * am);
-                Plain(c, list, new InterventionPlan { Kind = LeverKind.RulerDeath, Polity = pol.Id, Strength = 0.5 }, last * 0.25 * u * am);
+                if (B.AtWar > 0 || mine.Contains(B.Id)) continue;
+                double risk = Risk(c, R, B);
+                if (risk <= 0) continue;
+                total += risk;
+                // keep B busy: an incident between B and its strongest other neighbour outside the region, at peace
+                foreach (var C in c.Neighbours(B))
+                {
+                    if (C.Id == R.Id || mine.Contains(C.Id) || C.AtWar > 0) continue;
+                    if (Provoked(c, B.Id, C.Id)) continue;
+                    var plan = new InterventionPlan { Kind = LeverKind.Provoke, Polity = B.Id, OtherPolity = C.Id, Strength = 1.0 };
+                    if (c.Cost(plan) > c.Influence || !PlayerSystem.Check(c.W, plan, out _)) continue;
+                    var f = c.Preview(plan);
+                    if (f == null || f.Chance < 0) continue;
+                    double up = Math.Max(0, f.Chance - Math.Max(0, f.ChanceWithout));
+                    // a war between them takes B out for its span (wars run several years): about half the risk ahead
+                    var cand = Plain(c, list, plan, last * risk * up * 20);
+                    if (cand != null) cand.Forecast = f;
+                }
             }
-            Plain(c, list, new InterventionPlan { Kind = LeverKind.Omen, Polity = pol.Id, Sign = -1, Strength = 0.5 }, last * 0.1 * u);
-            // a hungry realm reaches for its neighbour's stores: good years at its capital
-            var cap = c.Town(pol.Capital);
-            if (cap != null) Env(c, list, LeverKind.Bounty, cap.Id, 0.6, 2, 1, f => last * u * (0.1 + 0.5 * -f.FamineRisk));
-            // the pass between the two realms, if a single link joins them
-            var other = c.Pol(t);
-            if (other == null) continue;
-            int a = 0, b = 0, joins = 0;
-            foreach (int m in pol.Members)
-            {
-                var s = c.Town(m); if (s == null) continue;
-                foreach (var o in c.LinkedTo(s)) if (o.PolityId == other.Id) { joins++; a = s.Id; b = o.Id; }
-            }
-            if (joins == 1) Plain(c, list, new InterventionPlan { Kind = LeverKind.ClosePass, Settlement = a, Other = b, Strength = 0.5, Years = 5 }, last * 0.15 * u);
+            // a warlike ruler of the region realm: their death (the heir is drawn partly from the house's axes)
+            double temp = Temperament(c.W, R);
+            if (R.Government == Government.Chiefdom && temp > 1.3 && total > 0.05)
+                Plain(c, list, new InterventionPlan { Kind = LeverKind.RulerDeath, Polity = R.Id, Strength = 0 }, last * total * 0.3 * (1 - 1 / temp));
         }
     }
 
@@ -438,11 +523,12 @@ public sealed class PeacePlanner : Planner
     {
         if (c.St.Count < c.St.Goal) return false;
         var mine = c.RegionPolities();
-        foreach (var pol in c.W.Polities)
+        foreach (int id in mine)
         {
-            if (pol.Ended || pol.AtWar > 0) continue;
-            var (u, t) = Urge(c, pol);
-            if (u >= 0.5 && (mine.Contains(pol.Id) || mine.Contains(t))) return true;
+            var R = c.Pol(id);
+            if (R == null || R.AtWar > 0) continue;
+            foreach (var B in c.Neighbours(R))
+                if (B.AtWar == 0 && !mine.Contains(B.Id) && Risk(c, R, B) > 0.25) return true;
         }
         return false;
     }

@@ -466,8 +466,15 @@ namespace CivSim.Editor
                 "saves: saving and loading through the viewer gives the same world (hash " + l.StateHash().ToString("x16") + ")");
             Check(g.Snapshots.Count > 0 && g.Snapshots[g.Snapshots.Count - 1].Season == season && app.LastLoad != null && app.LastLoad.StartsWith("snapshot at year " + l.Year + ", then replayed 0 seasons"),
                 "saves: the save carries a snapshot of now (" + g.Snapshots.Count + " in all, kept every " + ViewerApp.SnapshotYears + " years), and loading restores it: " + app.LastLoad);
+            // M18: the years before the snapshot are replayed on a worker and joined in front of the history.
+            bool backfilling = app.Backfilling, joined = app.FinishBackfill();
+            var fastYears = app.History.Years.ToList(); var fastPop = app.History.Population.ToList(); var fastScore = app.History.ScenarioScore.ToList();
+            int fastStart = app.History.StartYear;
             Check(app.LoadFrom(path, full: true) && app.World.StateHash() == h && app.LastLoad.StartsWith("replayed " + season + " seasons") && app.History.Count > 0 && PlayerSampleMismatch(app.World, app.History) == null,
                 "saves: a full load replays every season and refills the history charts (" + app.History.Count + " samples): " + app.LastLoad);
+            Check(backfilling && joined && fastStart == app.History.StartYear && fastYears.SequenceEqual(app.History.Years) && fastPop.SequenceEqual(app.History.Population)
+                && fastScore.Select(x => float.IsNaN(x) ? -1 : x).SequenceEqual(app.History.ScenarioScore.Select(x => float.IsNaN(x) ? -1 : x)),
+                "saves: after a fast load the history before the snapshot is replayed on a worker and matches a full load's (" + fastYears.Count + " samples from year " + fastStart + "): " + app.LastBackfill);
             l = app.World;
             int year = Math.Max(0, l.Year - 10);
             var expect = Replay.To(g, 4 * year);
@@ -527,6 +534,32 @@ namespace CivSim.Editor
                 Check(viaUi && direct && w.StateHash() == twin.StateHash() && st != null && st.Id == cat[pick].Id && st.Target == twin.Player.Scenario.Target
                     && ui.ScenarioText.StartsWith(Scenarios.Describe(w, st).TrimEnd()),
                     "starting scenario '" + cat[pick].Name + "' through the viewer matches Scenarios.Start on the twin (target " + (st != null ? st.Target : 0) + "): '" + ui.ScenarioText.Replace("\n", " | ") + "'");
+            }
+
+            // M17: a regional scenario rings its region's towns on the map; switching back clears the rings.
+            {
+                int dark = Array.FindIndex(cat, d => d.Id == Scenarios.DarkAge);
+                if (dark >= 0 && Scenarios.Available(w, Scenarios.DarkAge, out _))
+                {
+                    ui.StartScenario(dark);
+                    Scenarios.Start(twin, Scenarios.DarkAge);
+                    app.StepSeasons(0);
+                    var rs = w.Player.Scenario;
+                    var sites = new HashSet<int>(rs.Region.Select(id => w.Settlements[id - 1].SiteId - 1));
+                    bool ringsMatch = rs.Region.Count > 0 && Enumerable.Range(0, w.Sites.Count).All(i => app.Map.ScenarioRegionShown(i) == sites.Contains(i));
+                    bool coloursMatch = Enumerable.Range(0, rs.Region.Count).All(k =>
+                    {
+                        int site = w.Settlements[rs.Region[k] - 1].SiteId - 1;
+                        return app.Map.ScenarioRegionColor(site) == (MapView.RegionTownLost(w, rs, k) ? MapView.RegionLostColor : MapView.RegionColor);
+                    });
+                    Check(ringsMatch && coloursMatch && ui.ScenarioText.Contains("the lands"),
+                        "No dark age rings its region's " + rs.Region.Count + " towns on the map (" + Scenarios.RegionName(w, rs) + ")");
+                    if (pick >= 0) { ui.StartScenario(pick); Scenarios.Start(twin, cat[pick].Id); }
+                    app.StepSeasons(0);
+                    bool regional = w.Player.Scenario != null && w.Player.Scenario.Region.Count > 0;
+                    Check((regional || Enumerable.Range(0, w.Sites.Count).All(i => !app.Map.ScenarioRegionShown(i))) && w.StateHash() == twin.StateHash(),
+                        "back on '" + (pick >= 0 ? cat[pick].Name : "none") + "', the region rings are gone and the twins agree");
+                }
             }
 
             // A refused plan changes nothing.

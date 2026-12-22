@@ -106,6 +106,7 @@ public static partial class Program
         Lever2Tests();
         ForecastTests();
         SnapshotTests();
+        IdeaDeathTests();
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
         return _failures == 0 ? 0 : 1;
@@ -684,7 +685,7 @@ public static partial class Program
     static void Test_LoopScarcity()
     {
         // Half the land: food binds hard, so famines, grievance, riots and rebel leaders must appear and link up.
-        var w = SmallWorld(21, 10, p => { p.LandPerPerson = 0.6; p.PreventiveLow = 0.6; p.PreventiveHigh = 0.8; });
+        var w = SmallWorld(21, 10, p => { p.LandPerPerson = 0.6; p.PreventiveLow = 0.6; p.PreventiveHigh = 0.8; p.BudgetEnabled = false; }); // M18: no budget, as the check below assumes
         Simulator.Run(w, 400);
         var byId = new Dictionary<ulong, WorldEvent>();
         foreach (var e in w.Chronicle) byId[e.Id] = e;
