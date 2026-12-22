@@ -67,7 +67,10 @@ namespace CivSim.Core.Simulation
             if (World.SeasonOfYear(w.Season) == 0)
             {
                 TradeSystem.Consume(w); // M11: last year's commodities are used up; supplies and prices for the year
-                IdeaSystem.Step(w); ReligionSystem.Step(w); TechSystem.Step(w); PolitySystem.Step(w); WarSystem.Step(w);
+                IdeaSystem.Step(w); ReligionSystem.Step(w); TechSystem.Step(w);
+                foreach (var hs in w.Settlements) hs.Houses.RemoveAll(x => w.Season - x.Season > 4 * w.Params.HouseMemoryYears); // houses forgotten even where nobody ends now (M12: notables move)
+                MindSystem.Step(w); // M12: notables' needs, ambitions, ties and decisions, which press on what follows
+                PolitySystem.Step(w); WarSystem.Step(w);
                 TradeSystem.Step(w); RouteSystem.Step(w); // M11: merchants, markets, accords; then roads, bandits, caravans
             }
             WarSystem.Campaign(w); // every season of war (M10)
@@ -281,7 +284,8 @@ namespace CivSim.Core.Simulation
                 {
                     double decay = p.GrievanceDecay * (IsFaction(w, c) ? p.FactionGrievanceDecay : 1.0) * consolation;
                     double g0 = gain + p.GrievanceAgeFactor[b] * (ReligionSystem.Persecution(w, s, c) + s.PolityBurden + s.WarBurden
-                        + (c.Key.Occupation != Economy.Merchant ? p.InequalityGrievance * s.Inequality : 0)); // M11: envy of the merchants
+                        + (c.Key.Occupation != Economy.Merchant ? p.InequalityGrievance * s.Inequality : 0) // M11: envy of the merchants
+                        + s.Agitation); // M12: a notable stirring the people
                     c.Grievance = Clamp01(c.Grievance + g0 * (1 - c.Grievance) - decay * c.Grievance);
                 }
             }
@@ -559,6 +563,7 @@ namespace CivSim.Core.Simulation
             var p = w.Params;
             s.Notables.Remove(ch);
             w.LivingNotables--;
+            RelationSystem.OnEnd(w, ch); // M12: clients lose a patron, feuds pass to the house
             var faction = Groups.LeadersFaction(w, ch);
             if (faction != null)
             {

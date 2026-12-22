@@ -301,6 +301,7 @@ namespace CivSim.Core.Simulation
             var viaEdge = new int[nSites + 1];
             var from = new int[nSites + 1];
             var stamp = new int[nSites + 1];
+            var near = new int[nSites + 1]; // the origin's direct neighbours (open or not) are never reached by a longer path
             var queue = new List<int>();
             var path = new List<int>();
             int mark = 0;
@@ -320,6 +321,7 @@ namespace CivSim.Core.Simulation
                 // Breadth-first over open links through living settlements, up to CaravanHops away.
                 mark++;
                 queue.Clear(); queue.Add(o.SiteId); stamp[o.SiteId] = mark; depth[o.SiteId] = 0; viaEdge[o.SiteId] = -1; from[o.SiteId] = 0;
+                foreach (var l0 in w.Sites[o.SiteId - 1].Links) near[l0.To] = mark;
                 long popO = o.Population;
                 Settlement best = null; double bestGain = 0; int bestK = -1;
                 for (int qi = 0; qi < queue.Count; qi++)
@@ -329,7 +331,7 @@ namespace CivSim.Core.Simulation
                     var here = Links.At(w, site);
                     foreach (var l in w.Sites[site - 1].Links)
                     {
-                        if (stamp[l.To] == mark) continue;
+                        if (stamp[l.To] == mark || (depth[site] >= 1 && near[l.To] == mark)) continue;
                         var next = Links.At(w, l.To);
                         if (!Live(next) || next.Stock == null || !TradeSystem.Open(w, here, next)) continue;
                         stamp[l.To] = mark; depth[l.To] = depth[site] + 1; viaEdge[l.To] = w.EdgeIndex(site, l.To); from[l.To] = site;

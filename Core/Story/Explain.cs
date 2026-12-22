@@ -125,7 +125,8 @@ namespace CivSim.Core.Story
                 string list = items.Count == 1 ? items[0] : string.Join("; ", items.GetRange(0, items.Count - 1)) + "; and " + items[items.Count - 1];
                 sb.AppendLine("Why: it happened because of " + list + ".");
             }
-            else sb.AppendLine("Why: " + Background(w, e));
+            else sb.AppendLine("Why: " + (Motive(x, e) is string m0 ? "the chronicle names no earlier event. " + m0 : Background(w, e)));
+            if (direct.Count > 0 && Motive(x, e) is string m) sb.AppendLine(m);
             if (missing > 0) sb.AppendLine("(" + Text.Plural(missing, "earlier cause") + " are no longer in the record.)");
 
             string who = Who(x, e);
@@ -157,6 +158,59 @@ namespace CivSim.Core.Story
                 }
             }
             return sb.ToString();
+        }
+
+        /// <summary>For people's choices (M12): the motive in words, reaching back through an ambition to what started
+        /// it, or a patron's own decision. Null for other events.</summary>
+        internal static string Motive(StoryIndex x, WorldEvent e)
+        {
+            var w = x.World;
+            if (e.CharacterId < 0) return null;
+            var ch = Names.Find(w, e.CharacterId);
+            string given = ch != null ? Names.Given(w, ch.Id) : Names.Character(w, e.CharacterId);
+            int home = ch != null ? ch.CohortOrigin.Settlement : e.Settlement;
+            switch (e.Type)
+            {
+                case WorldEventType.Decision:
+                {
+                    string why = Arcs.Reason(x, e);
+                    var sb = new StringBuilder("Motive: " + given + " acted " + (why.Length > 0 ? why : "for reasons the chronicle does not record") + ".");
+                    foreach (var cid in e.Causes)
+                    {
+                        var c = x.Event(cid);
+                        if (c == null) continue;
+                        if (c.Type == WorldEventType.Ambition && c.CharacterId == e.CharacterId)
+                        {
+                            var root = c.Causes.Count > 0 ? x.Event(c.Causes[0]) : null;
+                            sb.Append(" " + given + " had taken up that ambition in " + Names.Year(c.Season) + (root != null ? ", after " + EventText.Noun(x, root, home) : "") + ".");
+                        }
+                        else if (c.Type == WorldEventType.Decision && c.CharacterId >= 0 && c.CharacterId != e.CharacterId)
+                            sb.Append(" " + Text.Cap(EventText.Short(x, c, home)) + " came first (" + Names.Year(c.Season) + ").");
+                        else if (e.Reason == "revenge")
+                            sb.Append(" The wrong: " + EventText.Noun(x, c, home) + ".");
+                    }
+                    if (e.OtherCharacter >= 0 && ch != null && RelationSystem.Get(ch, e.OtherCharacter) is Relation r)
+                    {
+                        string tie = (r.Bonds & Bond.Spouse) != 0 ? "spouse" : (r.Bonds & Bond.Patron) != 0 ? "patron" : (r.Bonds & Bond.Client) != 0 ? "client"
+                            : (r.Bonds & Bond.Rival) != 0 ? "rival" : (r.Bonds & Bond.Friend) != 0 ? "friend" : (r.Bonds & Bond.Kin) != 0 ? "kin" : null;
+                        if (tie != null) sb.Append(" " + Names.Character(w, e.OtherCharacter) + " was " + given + "'s " + tie + ".");
+                    }
+                    return sb.ToString();
+                }
+                case WorldEventType.Ambition:
+                {
+                    var a = Arcs.ArcFor(x, e);
+                    return "Motive: " + given + " wanted " + Arcs.Goal(x, ch, a) + ".";
+                }
+                case WorldEventType.Assassination:
+                {
+                    foreach (var cid in e.Causes)
+                        if (x.Event(cid) is WorldEvent d && d.Type == WorldEventType.Decision && d.CharacterId == e.CharacterId)
+                            return Motive(x, d);
+                    return null;
+                }
+                default: return null;
+            }
         }
 
         /// <summary>Why an event with no recorded cause can happen at all.</summary>
@@ -214,6 +268,8 @@ namespace CivSim.Core.Story
             if (earlier.Count > 0) sb.Append(" " + given + " had already led " + (earlier.Count == 1 ? "a riot in " : "riots in ") + Years(earlier) + ".");
             var idea = ch.FoundedIdea >= 0 && e.Type != WorldEventType.IdeaFounded && e.Type != WorldEventType.Schism ? x.Idea(ch.FoundedIdea) : null;
             if (idea != null && x.Event(idea.FoundedEvent) is WorldEvent fe && fe.Id < e.Id) sb.Append(" " + given + " had founded " + idea.Name + " in " + Names.Year(fe.Season) + ".");
+            if (e.Type != WorldEventType.Ambition && Arcs.At(x, ch, e.Season) is Arc arc && arc.Season < e.Season)
+                sb.Append(" " + given + " had set out " + Arcs.Goal(x, ch, arc) + " in " + Names.Year(arc.Season) + ".");
             return sb.ToString();
         }
 
@@ -252,7 +308,7 @@ namespace CivSim.Core.Story
                             string how = o.Detail;
                             int aged = how.IndexOf(" aged ", StringComparison.Ordinal);
                             if (aged >= 0) how = how.Substring(0, aged);
-                            if (how.StartsWith("executed", StringComparison.Ordinal) || how.StartsWith("killed", StringComparison.Ordinal)) how = "was " + how;
+                            if (Text.Passive(how)) how = "was " + how;
                             return how + " in " + Names.Year(o.Season);
                         }
                     return "died in " + Names.Year(c.EndSeason);

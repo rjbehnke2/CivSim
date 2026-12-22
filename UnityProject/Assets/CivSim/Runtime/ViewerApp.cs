@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Diagnostics;
 using System.Threading.Tasks;
+using CivSim.Core.Characters;
 using CivSim.Core.Definitions;
 using CivSim.Core.Simulation;
 using UnityEngine;
@@ -375,6 +376,36 @@ namespace CivSim.Viewer
                 ScreenCapture.CaptureScreenshot(twelfth);
                 Debug.Log("[CivSim viewer] capture: resources map and trade history, '" + UI.TradeValueChart.ReadoutText + "', '" + UI.RoadsMarketsChart.ReadoutText + "', '"
                     + UI.SupplyChart.ReadoutText + "', '" + UI.BanditryChart.ReadoutText + "', legend '" + string.Join(", ", UI.LegendItemTexts) + "', screenshot " + twelfth);
+                for (int i = 0; i < 10; i++) yield return null;
+
+                // People: the living notable with the most ties (else the most standing), the People map and tab, their Mind.
+                Character who = null;
+                foreach (var c in World.Characters)
+                    if (c.Alive && (who == null || MapView.TieCandidates(c).Count > MapView.TieCandidates(who).Count
+                        || (MapView.TieCandidates(c).Count == MapView.TieCandidates(who).Count && c.Standing > who.Standing))) who = c;
+                Select(who != null ? who.Settlement : 0);
+                UI.SetMapMode(MapView.MapMode.People);
+                UI.SelectTab(ViewerUI.Tab.People);
+                UI.RefreshAll();
+                if (who != null) UI.ShowCharacter(who.Id);
+                for (int i = 0; i < 30; i++) yield return null;
+                string thirteenth = System.IO.Path.ChangeExtension(path, null) + "-people.png";
+                ScreenCapture.CaptureScreenshot(thirteenth);
+                Debug.Log("[CivSim viewer] capture: people, character " + (who != null ? CivSim.Core.Story.Names.Character(World, who.Id) : "none") + ", mind '" + UI.CharacterMindText.Replace("\n", " | ")
+                    + "', " + UI.CharacterTieIds.Count + " ties, " + Map.TiesShown.Count + " drawn, legend '" + string.Join(", ", UI.LegendItemTexts) + "', header '" + UI.PeopleHeaderText
+                    + "', screenshot " + thirteenth);
+                for (int i = 0; i < 10; i++) yield return null;
+
+                UI.ShowCharacter(-1);
+                UI.SelectTab(ViewerUI.Tab.History);
+                for (int i = 0; i < 20; i++) yield return null;
+                UI.ScrollHistoryToMinds();
+                UI.DecisionsChart.SetHover(UI.DecisionsChart.SampleCount * 2 / 3);
+                for (int i = 0; i < 20; i++) yield return null;
+                string fourteenth = System.IO.Path.ChangeExtension(path, null) + "-people-history.png";
+                ScreenCapture.CaptureScreenshot(fourteenth);
+                Debug.Log("[CivSim viewer] capture: people map (strongest ties) and character history, '" + UI.DecisionsChart.ReadoutText + "', '" + UI.MoodChart.ReadoutText + "', '"
+                    + UI.MindEventsChart.ReadoutText + "', " + Map.TiesShown.Count + " ties drawn, screenshot " + fourteenth);
                 for (int i = 0; i < 10; i++) yield return null;
             }
             Application.Quit();

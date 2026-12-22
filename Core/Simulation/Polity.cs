@@ -50,6 +50,16 @@ namespace CivSim.Core.Simulation
         public bool Tolls;
         public int Monopoly;
         public double TollYear;
+        /// <summary>Characters' pressure (M12, set by their decisions, fading each spring): a plot against the ruler
+        /// (0..1, and who leads it), urging war on other polities (polity id -> 0..1), a law pressed for (name, adopt or
+        /// repeal, strength) and support for the ruler (added to the legitimacy target).</summary>
+        public double CoupPlot;
+        public int Plotter = -1;
+        public readonly Dictionary<int, double> WarUrge = new Dictionary<int, double>();
+        public string LawUrge;
+        public bool LawUrgeAdopt;
+        public double LawUrgeStrength, Support;
+        public ulong PlotEvent, LawUrgeEvent;
         public double TributePaidYear;
         public bool Ended;
         public int EndSeason;
@@ -251,14 +261,22 @@ namespace CivSim.Core.Simulation
         private static void Coup(World w, Polity pol, Settlement s, double u)
         {
             var p = w.Params;
-            if (pol.Legitimacy >= p.CoupLegitimacy) return;
+            // M12: a plot lowers the bar and raises the chance; the plotter can lead the coup.
+            double bar = p.CoupLegitimacy + p.PlotLegitimacy * pol.CoupPlot;
+            if (pol.Legitimacy >= bar) return;
             var rebel = StrongRebel(s);
-            if (rebel == null || rebel.Standing < p.UniteStanding) return;
-            if (u >= p.CoupRate * rebel.Standing * (1 - pol.Legitimacy / p.CoupLegitimacy)) return;
+            if (pol.Plotter > 0 && pol.CoupPlot > 0)
+            {
+                var pl = w.CharacterById(pol.Plotter);
+                if (pl.Status == CharacterStatus.Active && pl.Settlement == s.Id && pl.Id != pol.Ruler && (rebel == null || pl.Standing > rebel.Standing)) rebel = pl;
+            }
+            if (rebel == null || rebel.Standing < p.UniteStanding * (1 - 0.5 * pol.CoupPlot)) return;
+            if (u >= p.CoupRate * rebel.Standing * (1 - pol.Legitimacy / bar) * (1 + p.PlotCoupRate * pol.CoupPlot)) return;
             var ev = w.NewEvent(WorldEventType.Coup, s, rebel.Standing);
             ev.Polity = pol.Id; ev.CharacterId = rebel.Id;
-            ulong cause = LastEventOf(w, s, rebel.Id);
+            ulong cause = rebel.Id == pol.Plotter && pol.PlotEvent != 0 ? pol.PlotEvent : LastEventOf(w, s, rebel.Id);
             if (cause != 0) ev.Causes.Add(cause);
+            pol.CoupPlot = 0; pol.Plotter = -1;
             if (pol.Ruler > 0)
             {
                 var old = w.CharacterById(pol.Ruler);
@@ -442,6 +460,14 @@ namespace CivSim.Core.Simulation
             famine /= Math.Max(1, n); raids /= Math.Max(1, n);
             var cap = w.Settlements[pol.Capital - 1];
             if (w.Season - pol.LawSeason < 4 * p.LawYears) return;
+            // M12: a law pressed for by a notable, when the pressure is strong enough.
+            if (pol.LawUrge != null && pol.LawUrgeStrength >= p.LawUrgeBar)
+            {
+                string name = pol.LawUrge; bool adopt = pol.LawUrgeAdopt; ulong why = pol.LawUrgeEvent;
+                pol.LawUrge = null; pol.LawUrgeStrength = 0;
+                bool has = name == "the state granary" ? pol.StateGranary : name == "conscription" ? pol.Conscription : name == "tolls" ? pol.Tolls : !adopt;
+                if (has != adopt) { Law(w, pol, cap, name, adopt, why); return; }
+            }
             // One change a year at most.
             if (!pol.StateGranary && famine > p.GranaryLawFamine) { Law(w, pol, cap, "the state granary", true, LatestOf(w, pol, WorldEventType.Famine)); return; }
             if (!pol.Conscription && raids > p.ConscriptionRaids) { Law(w, pol, cap, "conscription", true, LatestOf(w, pol, WorldEventType.Raid)); return; }
@@ -523,6 +549,7 @@ namespace CivSim.Core.Simulation
             double age = (w.Season - pol.FoundedSeason) / 4.0, dyn = (w.Season - pol.DynastySince) / 4.0;
             pol.LineageTerm = p.LegitAge * Math.Min(1, age / p.LegitAgeYears) + (pol.Government == Government.Chiefdom ? p.LegitDynasty * Math.Min(1, dyn / p.LegitDynastyYears) : 0);
             pol.FairnessTerm = -p.LegitTax - p.LegitGrievance * gOut - (pol.Conscription ? p.LegitConscription : 0);
+            pol.Performance += pol.Support; // M12: notables backing the ruler
             double target = Clamp(p.LegitBase + pol.Performance + pol.FaithTerm + pol.LineageTerm + pol.FairnessTerm, 0, 1);
             pol.Legitimacy = Clamp(pol.Legitimacy + p.LegitAdjust * (target - pol.Legitimacy), 0, 1);
         }

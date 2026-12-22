@@ -35,7 +35,7 @@ namespace CivSim.Editor
     /// chronicle, levies and weariness, the Wars map mode (colours, side rings, fronts and front lines, recent
     /// conquests, tribute lines, legend), every settlement's War section and battle list, the Wars tab with its detail
     /// view (sides, strength, generals, chronicle, map highlight), war relations in every polity's detail view, and
-    /// the war history series; again without changing the state hash. Seventh pass: trade (ViewerCheckTrade.cs).
+    /// the war history series; again without changing the state hash. Seventh pass: trade (ViewerCheckTrade.cs). Eighth pass: character AI (ViewerCheckMinds.cs).
     /// Menu: CivSim > Run Viewer Check.
     /// Batch: -executeMethod CivSim.Editor.ViewerCheck.RunBatch
     /// </summary>
@@ -171,6 +171,7 @@ namespace CivSim.Editor
             StepToWars(app, ui);
             CheckWars(app, ui);
             CheckTrade(app, ui);
+            CheckMinds(app, ui);
 
             // Clock: 0.5 s at 4 seasons/s is 2 seasons; fast-forward is bounded.
             var clock = app.Clock;
@@ -185,12 +186,15 @@ namespace CivSim.Editor
             Check(n1 == 2 && n2 >= 1 && n2 <= clock.FastForwardMaxSteps && w.Season == s0 + n1 + n2, "clock: 0.5 s at 4/s stepped " + n1 + ", one fast-forward frame stepped " + n2);
             Check(clock.Advance(w, 1f) == 0, "clock: paused steps nothing");
 
+            // Synthetic minds on this world (it is replaced next).
+            CheckMindsSynthetic(app, ui);
+
             // A new world replaces the map rather than adding to it.
             app.NewWorld(2025);
             CheckMap(app, "after new world (seed 2025)");
-            Check(app.Map.transform.childCount == 21 && app.SelectedSettlement == 0 && app.Map.HighlightTech == -1 && app.Map.HighlightPolity == 0 && ui.SelectedPolity == 0
+            Check(app.Map.transform.childCount == 23 && app.Map.HighlightCharacter == 0 && app.SelectedSettlement == 0 && app.Map.HighlightTech == -1 && app.Map.HighlightPolity == 0 && ui.SelectedPolity == 0
                   && app.Map.HighlightWar == 0 && ui.SelectedWar == 0 && !ui.WarDetailVisible,
-                "new world leaves only Edges, Rivalries, Realms, Sites, Temples, HolySites, TechRings, Capitals, PolityRings, WarRings, FrontLines, Fronts, Conquests, Tributes, TradeLinks, Roads, Dangers, Accords, Markets, Deposits and Selection under the map and clears the selection and highlights");
+                "new world leaves only Edges, Rivalries, Realms, Sites, Temples, HolySites, TechRings, Capitals, PolityRings, WarRings, FrontLines, Fronts, Conquests, Tributes, TradeLinks, Roads, Dangers, Accords, Markets, Deposits, Ties, People and Selection under the map and clears the selection and highlights");
             Check(app.History.Count == 0 && app.History.StartYear == app.World.Year && app.History.IdeaHolders.Count == 0 && app.History.SettlementPopulation.Count == 0,
                 "new world resets the history (" + app.History.Count + " samples, start year " + app.History.StartYear + ")");
             ui.SelectTab(ViewerUI.Tab.History);
@@ -625,7 +629,7 @@ namespace CivSim.Editor
                 int sw = sp > 0 ? w.Polities[sp - 1].AtWar : 0;
                 if (h.SettlementWar[s.Id][i] != sw) return Names.Settlement(w, s.Id) + " war";
             }
-            return TradeSampleMismatch(w, h);
+            return TradeSampleMismatch(w, h) ?? MindSampleMismatch(w, h);
         }
 
         static void CheckHistory(ViewerApp app, ViewerUI ui)

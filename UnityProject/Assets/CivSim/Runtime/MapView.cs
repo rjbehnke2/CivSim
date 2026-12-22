@@ -29,6 +29,7 @@ namespace CivSim.Viewer
     /// ("Tributes", one per site: the payer's capital). Capitals show as in Polity mode; rivalry lines are hidden.
     /// Selecting a war (HighlightWar) rings only its two sides and shows its front, in any mode.
     /// Trade (M11): the Trade and Resources modes, with their layers in MapViewTrade.cs.
+    /// Character AI (M12): the People mode (notables around their settlements, ties between them), in MapViewPeople.cs.
     /// </summary>
     public sealed partial class MapView : MonoBehaviour
     {
@@ -49,7 +50,7 @@ namespace CivSim.Viewer
         public static readonly Color RivalryColor = new Color(0.95f, 0.22f, 0.2f, 0.85f);
         static readonly Color MarkerOutline = new Color(0.06f, 0.07f, 0.09f, 0.95f);
 
-        public enum MapMode { State, Faith, Technology, Soil, Polity, Wars, Trade, Resources }
+        public enum MapMode { State, Faith, Technology, Soil, Polity, Wars, Trade, Resources, People }
         /// <summary>What the disc colours show: settlement state (default), majority belief, known techniques, soil quality or polity.</summary>
         public MapMode Mode = MapMode.State;
 
@@ -178,11 +179,13 @@ namespace CivSim.Viewer
             DestroyChild(realmRoot); DestroyChild(capitalRoot); DestroyChild(polityRingRoot);
             DestroyChild(warRingRoot); DestroyChild(frontRoot); DestroyChild(frontLineRoot); DestroyChild(conquestRoot); DestroyChild(tributeRoot);
             DestroyTradeLayers();
+            DestroyPeopleLayers();
             EnsureSprites();
 
             HighlightTech = -1;
             HighlightPolity = 0;
             HighlightWar = 0;
+            HighlightCharacter = 0;
             side = 1f;
             foreach (var s in w.Sites) side = Mathf.Max(side, (float)s.X, (float)s.Y);
 
@@ -299,6 +302,7 @@ namespace CivSim.Viewer
 
             BuildWarLayers(w);
             BuildTradeLayers(w);
+            BuildPeopleLayers(w);
 
             var sel = NewSprite("Selection", transform, ringSprite, 3);
             sel.color = SelectionColor;
@@ -332,6 +336,7 @@ namespace CivSim.Viewer
             RefreshPolities(w);
             RefreshWars(w);
             RefreshTrade(w);
+            RefreshPeople(w);
 
             var sel = selectedSettlement > 0 && selectedSettlement <= w.Settlements.Count ? w.Settlements[selectedSettlement - 1] : null;
             selection.gameObject.SetActive(sel != null);
@@ -379,7 +384,7 @@ namespace CivSim.Viewer
             {
                 double k = RivalryStrength(w, w.Edges[i]);
                 var line = rivalryLines[i];
-                bool on = k >= 0 && Mode != MapMode.Polity && Mode != MapMode.Wars && Mode != MapMode.Trade && Mode != MapMode.Resources;
+                bool on = k >= 0 && Mode != MapMode.Polity && Mode != MapMode.Wars && Mode != MapMode.Trade && Mode != MapMode.Resources && Mode != MapMode.People;
                 line.gameObject.SetActive(on);
                 if (on) line.transform.localScale = new Vector3(line.transform.localScale.x, RivalryWidth(k), 1);
             }
@@ -743,6 +748,7 @@ namespace CivSim.Viewer
                 case MapMode.Wars: return WarsColor(w, s);
                 case MapMode.Trade: return TradeColor(s.MerchantShare / Math.Max(1e-9, w.Params.MerchantShareMax));
                 case MapMode.Resources: return ResourceColor(Shortfall(s));
+                case MapMode.People: return PeopleDiscColor(LivingNotablesAt(s));
                 default: return StateColor(w, s);
             }
         }

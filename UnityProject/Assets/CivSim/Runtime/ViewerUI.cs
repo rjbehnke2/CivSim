@@ -34,6 +34,8 @@ namespace CivSim.Viewer
     /// enmities in the polity detail view, a Wars map mode with its legend, and war series in the History tab. Event
     /// rows go through Story.EventText, so event types added later show without changes here. Trade (M11): see
     /// ViewerUITrade.cs (a Trade section, a Trade tab, Trade and Resources map modes and legends, trade history).
+    /// Character AI (M12): see ViewerUIMinds.cs (Mind and Relationships in the character panel, a People tab, the People
+    /// map mode's legend, character history).
     /// Plain class over a root element, so it also works on a cloned tree with no panel (ViewerCheck).
     /// </summary>
     public sealed partial class ViewerUI
@@ -46,7 +48,7 @@ namespace CivSim.Viewer
         /// <summary>Settlements named on the map (the largest), besides the selected one.</summary>
         public const int MapLabelCount = 10;
 
-        public enum Tab { Chronicle, Timeline, Faiths, Technology, History, Polities, Wars, Trade }
+        public enum Tab { Chronicle, Timeline, Faiths, Technology, History, Polities, Wars, Trade, People }
         /// <summary>Ended polities listed in the Polities tab (most recently ended first), and chronicle events in the
         /// polity detail view (newest first).</summary>
         public const int EndedPolitiesShown = 15, PolityEventsShown = 15;
@@ -434,6 +436,7 @@ namespace CivSim.Viewer
             historyTabButton.clicked += () => SelectTab(Tab.History);
             highPriestButton.clicked += ClickHighPriest;
             InitTrade();
+            InitMinds();
             BuildHistoryCharts();
             whyBackButton.clicked += WhyBack;
             whyCloseButton.clicked += CloseWhy;
@@ -501,7 +504,8 @@ namespace CivSim.Viewer
             RefreshTab(false);
             RefreshLegend();
             RefreshMapLabels();
-            if (shownCharacter >= 0) ShowCharacter(shownCharacter);
+            // A periodic refresh keeps the Mind rows unless the world moved on, so a click in progress is not lost.
+            if (shownCharacter >= 0) { mindLazy = true; ShowCharacter(shownCharacter); mindLazy = false; }
         }
 
         /// <summary>A world is being built in the background: say so and block a second request.</summary>
@@ -517,7 +521,7 @@ namespace CivSim.Viewer
         {
             newWorldButton.SetEnabled(true);
             chronicleSeen = -1;
-            notablesKey = timelineKey = faithsKey = historyKey = techKey = settlementTechKey = polityKey = warKey = tradeKey = null;
+            notablesKey = timelineKey = faithsKey = historyKey = techKey = settlementTechKey = polityKey = warKey = tradeKey = peopleKey = null;
             if (app.Map != null) { app.Map.HighlightTech = -1; app.Map.HighlightPolity = 0; app.Map.HighlightWar = 0; }
             selectedPolity = 0;
             selectedWar = 0;
@@ -1951,6 +1955,8 @@ namespace CivSim.Viewer
             warTab.EnableInClassList("hidden", t != Tab.Wars);
             tradeTab.EnableInClassList("hidden", t != Tab.Trade);
             tradeTabButton.EnableInClassList("selected", t == Tab.Trade);
+            peopleTab.EnableInClassList("hidden", t != Tab.People);
+            peopleTabButton.EnableInClassList("selected", t == Tab.People);
             warTabButton.EnableInClassList("selected", t == Tab.Wars);
             polityTabButton.EnableInClassList("selected", t == Tab.Polities);
             techTabButton.EnableInClassList("selected", t == Tab.Technology);
@@ -1970,6 +1976,7 @@ namespace CivSim.Viewer
             else if (tab == Tab.Polities) RefreshPolityTab(force);
             else if (tab == Tab.Wars) RefreshWarTab(force);
             else if (tab == Tab.Trade) RefreshTradeTab(force);
+            else if (tab == Tab.People) RefreshPeopleTab(force);
         }
 
         /// <summary>The timeline of the world, or of the selected settlement when the filter is on. Rebuilt once a year.</summary>
@@ -2168,6 +2175,7 @@ namespace CivSim.Viewer
             battleDeathsChart = AddChart("Battle deaths per year", historyScroll);
             battlesChart = AddChart("Battles and conquests per year", historyScroll);
             BuildTradeCharts(historyScroll);
+            BuildMindCharts(historyScroll);
             historySettlementHeader = new Label("");
             historySettlementHeader.AddToClassList("history-section");
             historyScroll.Add(historySettlementHeader);
@@ -2248,6 +2256,7 @@ namespace CivSim.Viewer
                 L("conquests", ConquestLineColor, i => h.PerYear(h.Conquests, i)),
             });
             RefreshTradeHistory(h, n, year);
+            RefreshMindHistory(h, n, year);
 
             var s = app.SelectedSettlementObject;
             bool show = s != null && h.SettlementPopulation.ContainsKey(s.Id);
@@ -2359,6 +2368,8 @@ namespace CivSim.Viewer
             {
                 shownCharacter = -1;
                 characterPanel.AddToClassList("hidden");
+                RefreshCharacterMind(w, null);
+                SetMapCharacter(0);
                 return;
             }
             shownCharacter = id;
@@ -2377,6 +2388,8 @@ namespace CivSim.Viewer
             }
             sb.Append('\n').Append(Biography.Of(Story, id));
             characterBody.text = sb.ToString().TrimEnd();
+            RefreshCharacterMind(w, ch);
+            SetMapCharacter(id);
         }
 
         // ---------- map ----------
@@ -2392,6 +2405,7 @@ namespace CivSim.Viewer
             warModeButton.EnableInClassList("selected", mode == MapView.MapMode.Wars);
             tradeModeButton.EnableInClassList("selected", mode == MapView.MapMode.Trade);
             resourceModeButton.EnableInClassList("selected", mode == MapView.MapMode.Resources);
+            peopleModeButton.EnableInClassList("selected", mode == MapView.MapMode.People);
             RefreshLegend();
         }
 
@@ -2403,7 +2417,8 @@ namespace CivSim.Viewer
             int hl = HighlightedTech;
             legendLabel.text = mode == MapView.MapMode.Faith ? FaithLegend : mode == MapView.MapMode.Technology ? string.Format(Inv, TechLegend, Techs.Count)
                 : mode == MapView.MapMode.Soil ? SoilLegend : mode == MapView.MapMode.Polity ? PolityLegend : mode == MapView.MapMode.Wars ? WarLegend
-                : mode == MapView.MapMode.Trade ? TradeLegend : mode == MapView.MapMode.Resources ? ResourceLegend : StateLegend;
+                : mode == MapView.MapMode.Trade ? TradeLegend : mode == MapView.MapMode.Resources ? ResourceLegend
+                : mode == MapView.MapMode.People ? PeopleLegend : StateLegend;
             int hp = app.Map != null ? app.Map.HighlightPolity : 0;
             int hw = app.Map != null ? app.Map.HighlightWar : 0;
             bool box = mode != MapView.MapMode.State || hl >= 0 || hp > 0 || hw > 0;
@@ -2422,6 +2437,7 @@ namespace CivSim.Viewer
             else if (mode == MapView.MapMode.Wars) WarLegendItems(w);
             else if (mode == MapView.MapMode.Trade) TradeLegendItems(w);
             else if (mode == MapView.MapMode.Resources) ResourceLegendItems(w);
+            else if (mode == MapView.MapMode.People) PeopleLegendItems(w);
             if (hw > 0 && hw <= w.Wars.Count)
             {
                 var war = w.Wars[hw - 1];

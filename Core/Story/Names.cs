@@ -147,6 +147,56 @@ namespace CivSim.Core.Story
             return "the " + (commodity >= 0 && commodity < Commodities.Count ? Commodities.Name(commodity) + " " : "") + "road from " + Settlement(w, a) + " to " + Settlement(w, b);
         }
 
+        /// <summary>A character's current ambition as a goal phrase ("to rule the kingdom of Velmor", "to avenge their
+        /// forebear Kara of Velmor", "to spread Orithism"), or null if they have none (M12).</summary>
+        public static string Ambition(StoryIndex x, Character ch)
+        {
+            if (ch == null) return null;
+            var arcs = Arcs.Of(x, ch);
+            if (arcs.Count == 0) return null;
+            var a = arcs[arcs.Count - 1];
+            if (ch.Ambition == AmbitionKind.None && a.Outcome == 0 && a.End == null) return null;
+            return Arcs.Goal(x, ch, a);
+        }
+
+        /// <summary>As above; builds a StoryIndex (pass one when asking about many characters).</summary>
+        public static string Ambition(World w, Character ch) { return ch == null || (ch.Ambition == AmbitionKind.None && !HasAmbitionEvents(w, ch)) ? null : Ambition(new StoryIndex(w), ch); }
+
+        private static bool HasAmbitionEvents(World w, Character ch)
+        {
+            foreach (var e in w.Chronicle) if (e.Type == WorldEventType.Ambition && e.CharacterId == ch.Id) return true;
+            return false;
+        }
+
+        /// <summary>An action as a short label ("plot a coup", "give alms"), for lists and panels (M12).</summary>
+        public static string Action(ActionKind k)
+        {
+            switch (k)
+            {
+                case ActionKind.PlotCoup: return "plot a coup";
+                case ActionKind.SeekPower: return "seek power";
+                case ActionKind.PushLaw: return "press for a law";
+                case ActionKind.RallyUnrest: return "stir up unrest";
+                case ActionKind.BackRuler: return "back the ruler";
+                case ActionKind.Marry: return "marry";
+                case ActionKind.Recruit: return "gather followers";
+                case ActionKind.Invest: return "invest in trade";
+                case ActionKind.LeadSettlers: return "lead settlers";
+                case ActionKind.FundTemple: return "endow the temple";
+                case ActionKind.Hoard: return "hoard wealth";
+                case ActionKind.GiveAlms: return "give alms";
+                case ActionKind.Preach: return "preach";
+                case ActionKind.FoundFaith: return "teach a new way";
+                case ActionKind.Persecute: return "persecute unbelievers";
+                case ActionKind.Convert: return "convert";
+                case ActionKind.UrgeWar: return "urge war";
+                case ActionKind.LeadRaid: return "lead a raid";
+                case ActionKind.Assassinate: return "assassinate a rival";
+                case ActionKind.Defect: return "defect";
+                default: return Text.Words(k.ToString());
+            }
+        }
+
         /// <summary>A commodity by index, or "goods".</summary>
         public static string Commodity(int k) { return k >= 0 && k < Commodities.Count ? Commodities.Name(k) : "goods"; }
 

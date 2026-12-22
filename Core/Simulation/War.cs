@@ -125,7 +125,8 @@ namespace CivSim.Core.Simulation
                     double scarcity = Scarcity(w, a), faith = FaithFeud(w, a, b), enmity = Math.Min(p.EnmityCap, Enmity(w, a.Id, b.Id));
                     double trade = TradeSystem.TradeLure(w, a, b); // M11: markets and deposits it lacks, an embargo against it
                     double rate = p.WarRate * Temperament(w, a) * opp * (1 + p.WarScarcity * scarcity + p.WarFaith * faith + p.WarEnmity * enmity + p.WarTrade * trade)
-                        * TradeSystem.PeaceFactor(w, a, b); // M11: pacts and merchants hold back
+                        * TradeSystem.PeaceFactor(w, a, b) // M11: pacts and merchants hold back
+                        * (1 + p.WarUrgeWeight * (a.WarUrge.TryGetValue(b.Id, out var urge) ? urge : 0)); // M12: notables urging war
                     string cause = "ambition";
                     double best = 0.3; // a cause is named when its term passes this
                     if (p.WarScarcity * scarcity > best) { best = p.WarScarcity * scarcity; cause = "hunger"; }

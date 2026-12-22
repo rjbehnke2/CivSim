@@ -157,7 +157,7 @@
   margin: 0 1px;
   padding-left: 2px;
   padding-right: 2px;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .viewer-root .tab-button.selected,
@@ -710,4 +710,140 @@
 
 .viewer-root .tech-row.embargo {
   color: rgb(245, 140, 215);
+}
+
+/* Character AI (M12): Mind bars, ties, the People tab and map legend. */
+.bar-row {
+  flex-direction: row;
+  align-items: center;
+  padding: 1px 4px;
+}
+
+.bar-label {
+  width: 96px;
+  font-size: 12px;
+}
+
+.bar-track {
+  flex-grow: 1;
+  height: 8px;
+  border-radius: 2px;
+  background-color: rgb(30, 33, 39);
+  overflow: hidden;
+}
+
+.bar-track.signed {
+  flex-grow: 0;
+  width: 70px;
+  margin-left: 6px;
+}
+
+.bar-fill {
+  height: 100%;
+}
+
+.bar-mid {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background-color: rgb(150, 156, 166);
+}
+
+.tie-row {
+  flex-direction: row;
+  align-items: center;
+  padding: 1px 4px;
+}
+
+.tie-row:hover {
+  background-color: rgb(50, 58, 72);
+}
+
+.tie-text {
+  flex-shrink: 1;
+  flex-grow: 1;
+  white-space: normal;
+  color: rgb(160, 200, 255);
+}
+
+.tie-row.inactive .tie-text {
+  color: rgb(150, 156, 166);
+}
+
+.viewer-root .tech-row.grudge {
+  color: rgb(255, 170, 140);
+}
+
+.mind-note {
+  color: rgb(150, 156, 166);
+}
+
+.sort-bar {
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  margin-bottom: 4px;
+}
+
+.sort-label {
+  margin: 0 4px 0 0;
+}
+
+.viewer-root .notable-button.person-row {
+  border-left-width: 4px;
+}
+
+.legend-mark.tie-spouse {
+  width: 14px;
+  height: 3px;
+  background-color: rgb(255, 204, 64);
+}
+
+.legend-mark.tie-patron {
+  width: 14px;
+  height: 3px;
+  background-color: rgb(184, 189, 199);
+  border-right-width: 4px;
+  border-color: rgb(235, 238, 244);
+}
+
+.legend-mark.tie-rival {
+  width: 14px;
+  height: 3px;
+  background-color: rgb(242, 51, 46);
+}
+
+.legend-mark.tie-friend {
+  width: 14px;
+  height: 3px;
+  background-color: rgb(89, 224, 102);
+}
+
+.legend-mark.tie-kin {
+  width: 14px;
+  height: 3px;
+  background-color: rgb(153, 204, 255);
+}
+
+/* Nine tabs: wrap onto a second row rather than overlap. */
+.viewer-root .tab-bar {
+  flex-wrap: wrap;
+}
+
+.viewer-root .tab-button {
+  min-width: 58px;
+  margin-bottom: 2px;
+}
+
+.viewer-root .character-header {
+  flex-shrink: 0;
+}
+
+.viewer-root .sort-bar .mode-button {
+  min-width: 0;
+  padding-left: 4px;
+  padding-right: 4px;
+  margin: 0 1px;
 }

@@ -49,6 +49,12 @@
             <ui:Button name="closeCharacterButton" text="Close" class="small-button" />
           </ui:VisualElement>
           <ui:ScrollView class="character-scroll">
+            <ui:Label name="characterMindTitle" text="Mind" class="section-title" />
+            <ui:Label name="characterMind" text="" class="panel-text" />
+            <ui:VisualElement name="characterMindList" class="tech-list" />
+            <ui:Label name="characterTiesTitle" text="Relationships" class="section-title" />
+            <ui:VisualElement name="characterTiesList" class="tech-list" />
+            <ui:Label name="characterLifeTitle" text="Life" class="section-title" />
             <ui:Label name="characterBody" text="" class="panel-text" />
           </ui:ScrollView>
         </ui:VisualElement>
@@ -65,6 +71,7 @@
             <ui:Button name="warModeButton" text="Wars" class="mode-button" />
             <ui:Button name="tradeModeButton" text="Trade" class="mode-button" />
             <ui:Button name="resourceModeButton" text="Resources" class="mode-button" />
+            <ui:Button name="peopleModeButton" text="People" class="mode-button" />
             <ui:Label name="legendLabel" text="green: normal   red: famine   yellow: recent riot   grey: empty site" class="legend-label" picking-mode="Ignore" />
           </ui:VisualElement>
           <ui:VisualElement name="faithLegend" class="faith-legend hidden" picking-mode="Ignore" />
@@ -81,6 +88,7 @@
           <ui:Button name="polityTabButton" text="Polities" class="tab-button" />
           <ui:Button name="warTabButton" text="Wars" class="tab-button" />
           <ui:Button name="tradeTabButton" text="Trade" class="tab-button" />
+          <ui:Button name="peopleTabButton" text="People" class="tab-button" />
           <ui:Button name="historyTabButton" text="History" class="tab-button" />
         </ui:VisualElement>
         <ui:Toggle name="chronicleFilterToggle" label="Selected settlement only" class="filter-toggle" />
@@ -125,6 +133,17 @@
         <ui:VisualElement name="tradeTab" class="tab-content hidden">
           <ui:Label name="tradeHeader" text="" class="panel-hint" />
           <ui:ScrollView name="tradeScroll" class="tab-scroll" />
+        </ui:VisualElement>
+        <ui:VisualElement name="peopleTab" class="tab-content hidden">
+          <ui:Label name="peopleHeader" text="" class="panel-hint" />
+          <ui:VisualElement name="peopleSortBar" class="sort-bar">
+            <ui:Label text="Sort by" class="panel-hint sort-label" />
+            <ui:Button name="peopleSortStanding" text="Standing" class="mode-button" />
+            <ui:Button name="peopleSortMood" text="Mood" class="mode-button" />
+            <ui:Button name="peopleSortWealth" text="Wealth" class="mode-button" />
+            <ui:Button name="peopleSortDecisions" text="Decisions" class="mode-button" />
+          </ui:VisualElement>
+          <ui:ScrollView name="peopleScroll" class="tab-scroll" />
         </ui:VisualElement>
         <ui:VisualElement name="historyTab" class="tab-content hidden">
           <ui:Label name="historyHeader" text="" class="panel-hint" />

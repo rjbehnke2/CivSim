@@ -199,6 +199,13 @@ namespace CivSim.Core.Simulation
                     for (int j = 1; j <= nI; j++) exposure[si][j] += k * share[from - 1][j];
                 }
 
+            // A notable preaching (M12) exposes their town to their idea.
+            for (int si = 0; si < nS; si++)
+            {
+                var s = w.Settlements[si];
+                if (s.PreachIdea > 0 && s.PreachIdea <= nI) exposure[si][s.PreachIdea] += p.PreachExposure * s.PreachStrength;
+            }
+
             // An official faith is carried from the capital to every member (M9).
             for (int si = 0; si < nS; si++)
             {

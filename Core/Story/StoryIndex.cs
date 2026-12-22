@@ -16,6 +16,7 @@ namespace CivSim.Core.Story
         private readonly Dictionary<ulong, WorldEvent> _byId = new Dictionary<ulong, WorldEvent>();
         private readonly Dictionary<ulong, List<WorldEvent>> _effects = new Dictionary<ulong, List<WorldEvent>>();
         private readonly Dictionary<int, List<WorldEvent>> _byCharacter = new Dictionary<int, List<WorldEvent>>();
+        private readonly Dictionary<int, List<WorldEvent>> _byOther = new Dictionary<int, List<WorldEvent>>();
         private readonly Dictionary<ulong, Idea> _ideaByEvent = new Dictionary<ulong, Idea>();
         private readonly Dictionary<ulong, CohortGroup> _groupByEvent = new Dictionary<ulong, CohortGroup>();
 
@@ -35,6 +36,11 @@ namespace CivSim.Core.Story
                     if (!_byCharacter.TryGetValue(e.CharacterId, out var list)) _byCharacter[e.CharacterId] = list = new List<WorldEvent>();
                     list.Add(e);
                 }
+                if (e.OtherCharacter >= 0 && e.OtherCharacter != e.CharacterId)
+                {
+                    if (!_byOther.TryGetValue(e.OtherCharacter, out var list)) _byOther[e.OtherCharacter] = list = new List<WorldEvent>();
+                    list.Add(e);
+                }
             }
             foreach (var idea in w.Ideas) if (idea.FoundedEvent != 0) _ideaByEvent[idea.FoundedEvent] = idea;
             foreach (var g in w.Groups.Values) if (g.FormedEvent != 0) _groupByEvent[g.FormedEvent] = g;
@@ -48,6 +54,10 @@ namespace CivSim.Core.Story
 
         /// <summary>Events naming this character, in chronicle order.</summary>
         public IReadOnlyList<WorldEvent> OfCharacter(int id) { return _byCharacter.TryGetValue(id, out var l) ? l : None; }
+
+        /// <summary>Events naming this character as the second party (M12: the target of a decision, the other side of
+        /// a bond, an assassin's victim), in chronicle order.</summary>
+        public IReadOnlyList<WorldEvent> AsOther(int id) { return _byOther.TryGetValue(id, out var l) ? l : None; }
 
         /// <summary>The idea an idea event is about: the idea it founded (founding, schism, blend), or the idea a
         /// conversion or extinction refers to (through its cause, the idea's founding). Null otherwise.</summary>

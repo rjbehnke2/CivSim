@@ -92,6 +92,10 @@ public static partial class Program
         StoryTests();
         TradeTests();
         RouteTests();
+        MindTests();
+        ActionTests();
+        RelationTests();
+        ArcTests();
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
         return _failures == 0 ? 0 : 1;
@@ -967,13 +971,16 @@ public static partial class Program
             heirs++;
             var prev = chars[ch.HeirOf];
             // The predecessor ended (died or returned) before the heir rose, in the same settlement and house.
-            if (!prev.Alive && prev.EndSeason <= ch.RoseSeason && prev.Settlement == ch.Settlement && prev.HouseId == ch.HouseId && chars[ch.HouseId].HeirOf < 0) ok++;
+            // M12: notables can move (settlers, defectors), so compare where the heir rose.
+            var rose = w.Chronicle.FirstOrDefault(e => e.CharacterId == ch.Id && e.Season == ch.RoseSeason);
+            int roseAt = rose != null ? rose.Settlement : ch.Settlement;
+            if (!prev.Alive && prev.EndSeason <= ch.RoseSeason && prev.Settlement == roseAt && prev.HouseId == ch.HouseId && chars[ch.HouseId].HeirOf < 0) ok++;
             if (prev.HeirOf >= 0) chain++;
         }
         Check(heirs > 5 && ok == heirs, "heirs follow an ended member of their house, in its settlement (" + ok + "/" + heirs + ")");
         Check(chain > 0, "houses pass through several generations (" + chain + " heirs of heirs)");
         bool remembered = true;
-        foreach (var s in w.Settlements) foreach (var h in s.Houses) if (w.Season - h.Season > 4 * w.Params.HouseMemoryYears) remembered = false;
+        foreach (var s in w.Settlements) foreach (var h in s.Houses) if (w.Season - h.Season > 4 * w.Params.HouseMemoryYears + 4) remembered = false;
         Check(remembered, "houses are forgotten after the memory window");
     }
 

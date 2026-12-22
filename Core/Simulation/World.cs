@@ -21,6 +21,8 @@ namespace CivSim.Core.Simulation
         public readonly List<Settlement> Settlements = new List<Settlement>();
         public readonly List<Character> Characters = new List<Character>();
         public readonly List<WorldEvent> Chronicle = new List<WorldEvent>();
+        /// <summary>Chronicle index up to which MindSystem has read events for characters' grudges (M12).</summary>
+        public int MindCursor;
         /// <summary>The map (M5): sites by id (Sites[id - 1]) and every link once.</summary>
         public List<Site> Sites = new List<Site>();
         public List<Edge> Edges = new List<Edge>();
@@ -232,6 +234,7 @@ namespace CivSim.Core.Simulation
             }
             foreach (var pol in Polities)
             {
+                h = Mix(h, Bits(pol.CoupPlot)); h = Mix(h, Bits(pol.Support));
                 h = Mix(h, (ulong)pol.Members.Count); h = Mix(h, (ulong)(uint)pol.Ruler); h = Mix(h, (ulong)pol.Government);
                 h = Mix(h, Bits(pol.Legitimacy)); h = Mix(h, Bits(pol.Treasury)); h = Mix(h, Bits(pol.Granary));
             }
@@ -254,6 +257,9 @@ namespace CivSim.Core.Simulation
                 foreach (var t in ch.Traits) h = Mix(h, (ulong)t);
                 foreach (var t in ch.Ideas) h = Mix(h, (ulong)t);
                 h = Mix(h, (ulong)ch.Role);
+                h = Mix(h, Bits(ch.Mood)); h = Mix(h, Bits(ch.Wealth)); h = Mix(h, (ulong)ch.Ambition); h = Mix(h, (ulong)(uint)ch.PatronId); h = Mix(h, (ulong)(uint)ch.SpouseId);
+                foreach (var r in ch.Relations) { h = Mix(h, (ulong)r.Other); h = Mix(h, Bits(r.Opinion)); h = Mix(h, (ulong)r.Bonds); }
+                foreach (var g in ch.Grudges) { h = Mix(h, (ulong)g.Target); h = Mix(h, Bits(g.Strength)); }
                 h = Mix(h, (ulong)ch.Backstory.Count);
             }
             return h;

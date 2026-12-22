@@ -45,6 +45,32 @@ namespace CivSim.Core.Characters
         public int FoundedIdea = -1;
         public CharacterRole Role = CharacterRole.Rebel;
 
+        // ---- Mind (M12) ----
+        /// <summary>Needs (Need order, 0 unmet .. 1 met) and mood (-1 miserable .. 1 content), updated each spring.</summary>
+        public double[] Needs = { 0.5, 0.5, 0.5, 0.5 };
+        public double Mood;
+        /// <summary>Life goal, its target (a polity, character or settlement id by kind; 0 = none), when and why it was
+        /// taken up (event), progress (0..1) and outcome (0 pursuing, 1 achieved, -1 failed or given up).</summary>
+        public AmbitionKind Ambition;
+        public int AmbitionTarget, AmbitionSince, AmbitionOutcome;
+        /// <summary>What AmbitionTarget names: a polity (Power, Revenge on a polity), a character (Revenge on a person); for
+        /// Faith it is an idea id and for Protect a settlement id (kind left at Polity).</summary>
+        public GrudgeTarget AmbitionTargetKind;
+        public ulong AmbitionEvent;
+        public double AmbitionProgress;
+        /// <summary>Where the goal started (Wealth: the fortune to multiply; Faith: towns the faith already led).</summary>
+        public double AmbitionBase;
+        /// <summary>Personal fortune (goods), apart from the settlement's.</summary>
+        public double Wealth;
+        /// <summary>Old wrongs remembered, strongest first is not guaranteed; at most a few.</summary>
+        public readonly List<Grudge> Grudges = new List<Grudge>();
+        /// <summary>Ties to other characters (lazy), sorted by the other's id. Use RelationSystem to read and change them.</summary>
+        public readonly List<Relation> Relations = new List<Relation>();
+        /// <summary>Patron (character id or -1), spouse (-1), clients (ids), and the last season a decision was taken.</summary>
+        public int PatronId = -1, SpouseId = -1;
+        public readonly List<int> Clients = new List<int>();
+        public int LastDecisionSeason = int.MinValue / 2, Decisions;
+
         public bool Alive { get { return Status == CharacterStatus.Active || Status == CharacterStatus.Imprisoned; } }
 
         public double[] BaseAxes;

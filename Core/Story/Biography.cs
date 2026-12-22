@@ -74,6 +74,7 @@ namespace CivSim.Core.Story
 
             // ---- life, from the chronicle ----
             var life = new List<(int season, ulong id, string text)>();
+            var acts = new List<(int season, ulong id, string text, double score)>();
             WorldEvent promo = null, death = null, ret = null;
             foreach (var e in events) if (e.Type == WorldEventType.Promotion || e.Type == WorldEventType.HighPriest || e.Type == WorldEventType.Prophet || e.Type == WorldEventType.Succession || e.Type == WorldEventType.General || e.Type == WorldEventType.Merchant) { promo = e; break; }
             int riots = 0;
@@ -175,8 +176,26 @@ namespace CivSim.Core.Story
                     }
                     case WorldEventType.Death: death = e; break;
                     case WorldEventType.Return: ret = e; break;
+                    case WorldEventType.Decision:
+                    case WorldEventType.Bond:
+                    case WorldEventType.Assassination:
+                        // Character AI (M12): choices, ties and killings; the most significant are told.
+                        acts.Add((e.Season, e.Id, at + EventText.Sentence(x, e, home).TrimEnd('.') + ".", Timeline.Significance(x, e)));
+                        break;
                 }
             }
+            foreach (var e in x.AsOther(c.Id))
+            {
+                if (e.Type != WorldEventType.Bond && e.Type != WorldEventType.Assassination) continue;
+                if (e.Type == WorldEventType.Assassination && e.Detail == "killed") continue; // told as the fate
+                int age = (e.Season - c.BirthSeason) / 4;
+                acts.Add((e.Season, e.Id, "In " + Names.Year(e.Season) + ", aged " + age + ", " + EventText.Sentence(x, e, home).TrimEnd('.') + ".", Timeline.Significance(x, e)));
+            }
+            // A marriage or patronage told by its decision need not be told again by its bond.
+            var told = new HashSet<ulong>();
+            foreach (var d in acts) told.Add(d.id);
+            acts.RemoveAll(d => x.Event(d.id) is WorldEvent be && be.Type == WorldEventType.Bond && be.Causes.Exists(k => told.Contains(k) && x.Event(k)?.Season == be.Season));
+            var arcs = Arcs.Of(x, c);
             // Moves: a notable whose settlement changed went with an abandonment.
             if (c.Settlement != home && c.Settlement > 0)
                 foreach (var e in w.Chronicle)
@@ -187,22 +206,90 @@ namespace CivSim.Core.Story
                     }
             life.Sort((a, b) => a.season != b.season ? a.season.CompareTo(b.season) : a.id.CompareTo(b.id));
 
-            if (promo == null && life.Count == 0)
+            if (promo == null && life.Count == 0 && acts.Count == 0 && arcs.Count == 0)
             {
                 // Not from the seasonal loop: tell the raw record.
                 sb.AppendLine();
                 sb.AppendLine("Record");
                 foreach (var l in c.Biography) sb.AppendLine("  " + l);
+                if (Ties(w, c) is string t0)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("Ties");
+                    sb.AppendLine("  " + t0);
+                }
                 return sb.ToString();
             }
-            sb.AppendLine();
-            sb.AppendLine("Life");
-            foreach (var l in life) sb.AppendLine("  " + l.text + "  #" + l.id);
+            string heldLine = null;
             if (c.Ideas.Count > 0)
             {
                 var held = new List<string>();
                 foreach (var id in c.Ideas) if (x.Idea(id) is Idea i) held.Add(i.Name);
-                if (held.Count > 0) sb.AppendLine("  " + (c.Alive ? "Holds " : "Held ") + Text.Join(held) + ".");
+                if (held.Count > 0) heldLine = (c.Alive ? "Holds " : "Held ") + Text.Join(held) + ".";
+            }
+            string ties = Ties(w, c);
+            if (arcs.Count == 0)
+            {
+                // No ambition: the life as before, with the most significant choices and ties woven in.
+                foreach (var d in Top(acts, MaxDeeds, x)) life.Add((d.season, d.id, d.text));
+                life.Sort((a, b) => a.season != b.season ? a.season.CompareTo(b.season) : a.id.CompareTo(b.id));
+                sb.AppendLine();
+                sb.AppendLine("Life");
+                foreach (var l in life) sb.AppendLine("  " + l.text + "  #" + l.id);
+                if (heldLine != null) sb.AppendLine("  " + heldLine);
+                if (ties != null)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("Ties");
+                    sb.AppendLine("  " + ties);
+                }
+            }
+            else
+            {
+                // An ambition: origin and rise, the goal, the struggle, the outcome (the verdict comes last).
+                int start = arcs[0].Season;
+                var rise = life.FindAll(l => l.season < start || (promo != null && l.id == (promo.Causes.Count > 0 ? promo.Causes[0] : promo.Id) && l.season <= start));
+                if (rise.Count > 0)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("Rise");
+                    foreach (var l in rise) sb.AppendLine("  " + l.text + "  #" + l.id);
+                }
+                sb.AppendLine();
+                sb.AppendLine("The goal");
+                for (int i = 0; i < arcs.Count; i++)
+                {
+                    var a = arcs[i];
+                    var cause = a.Cause != 0 ? x.Event(a.Cause) : null;
+                    string goal = Arcs.Goal(x, c, a);
+                    string line = (i == 0 ? "In " : "Later, in ") + Names.Year(a.Season) + ", aged " + Math.Max(0, (a.Season - c.BirthSeason) / 4) + ", " + given + " set out " + goal
+                        + (cause == null || a.Kind == AmbitionKind.Revenge ? "" : cause.CharacterId == c.Id && IsRise(cause.Type) ? ", soon after rising in " + Names.Year(cause.Season) : ", after " + EventText.Noun(x, cause, home)) + ".";
+                    ulong id = a.Start != null ? a.Start.Id : cause != null ? cause.Id : 0;
+                    sb.AppendLine("  " + line + (id != 0 ? "  #" + id : ""));
+                }
+                sb.AppendLine();
+                sb.AppendLine("The struggle");
+                var struggle = new List<(int season, ulong id, string text, double score)>();
+                foreach (var l in life)
+                    if (!rise.Contains(l)) struggle.Add((l.season, l.id, l.text, x.Event(l.id) is WorldEvent le ? Timeline.Significance(x, le) : 0));
+                struggle.AddRange(acts);
+                var shown = Top(struggle, MaxStruggle, x);
+                var goals = new List<string>();
+                foreach (var a in arcs) goals.Add(" out of ambition " + Arcs.Goal(x, c, a));
+                foreach (var l in shown)
+                {
+                    // The goal is told once above; the deeds done for it need not repeat it.
+                    string t = l.text;
+                    foreach (var g in goals) t = t.Replace(g, "");
+                    sb.AppendLine("  " + t + "  #" + l.id);
+                }
+                if (struggle.Count > shown.Count) sb.AppendLine("  ... and " + Text.Plural(struggle.Count - shown.Count, "lesser deed") + ".");
+                if (shown.Count == 0) sb.AppendLine("  The chronicle records no deeds in pursuit of it.");
+                if (ties != null) sb.AppendLine("  " + ties);
+                if (heldLine != null) sb.AppendLine("  " + heldLine);
+                sb.AppendLine();
+                sb.AppendLine("The outcome");
+                foreach (var a in arcs) sb.AppendLine("  " + Outcome(x, c, a, arcs.Count > 1));
             }
 
             // ---- fate ----
@@ -221,8 +308,9 @@ namespace CivSim.Core.Story
                     var riot = cause.Causes.Count > 0 ? x.Event(cause.Causes[0]) : null;
                     because = riot != null ? " after the riot of " + Names.Year(riot.Season) : null;
                 }
+                else if (cause != null && cause.Type == WorldEventType.Assassination && cause.CharacterId == c.Id) because = ", after " + EventText.Short(x, cause, home);
                 else if (cause != null) because = ", during " + EventText.Short(x, cause, home);
-                bool passive = how.StartsWith("executed", StringComparison.Ordinal) || how.StartsWith("killed", StringComparison.Ordinal);
+                bool passive = Text.Passive(how);
                 sb.AppendLine("  In " + Names.Year(death.Season) + ", aged " + age + ", " + given + (passive ? " was " : " ") + how + (because ?? "") + ".  #" + death.Id);
             }
             else if (ret != null)
@@ -249,7 +337,111 @@ namespace CivSim.Core.Story
             sb.AppendLine();
             sb.AppendLine("Legacy");
             foreach (var l in legacy) sb.AppendLine("  " + l);
+            if (arcs.Count > 0)
+            {
+                // The verdict judges the ambition that defined the life: the last one achieved, else the last.
+                var main = arcs[arcs.Count - 1];
+                for (int i = arcs.Count - 1; i >= 0; i--) if (arcs[i].Outcome == 1) { main = arcs[i]; break; }
+                sb.AppendLine();
+                sb.AppendLine("Verdict");
+                sb.AppendLine("  " + Arcs.Verdict(x, c, main));
+            }
             return sb.ToString();
+        }
+
+        /// <summary>Most deeds told in a life without an ambition, and in an ambition's struggle.</summary>
+        public const int MaxDeeds = 6, MaxStruggle = 7;
+
+        private static bool IsRise(WorldEventType t)
+        {
+            return t == WorldEventType.Promotion || t == WorldEventType.Merchant || t == WorldEventType.General || t == WorldEventType.HighPriest
+                || t == WorldEventType.Prophet || t == WorldEventType.Succession;
+        }
+
+        /// <summary>The n most significant lines (ties to the earlier; each repeat of the same kind of deed counts
+        /// 0.6 times the last, so one life is not told as ten alms), told oldest first.</summary>
+        private static List<(int season, ulong id, string text, double score)> Top(List<(int season, ulong id, string text, double score)> lines, int n, StoryIndex x = null)
+        {
+            var pool = new List<(int season, ulong id, string text, double score)>(lines);
+            var sorted = new List<(int season, ulong id, string text, double score)>();
+            var repeats = new Dictionary<string, int>();
+            while (sorted.Count < n && pool.Count > 0)
+            {
+                int best = -1; double bestScore = 0;
+                for (int i = 0; i < pool.Count; i++)
+                {
+                    repeats.TryGetValue(Kind(x, pool[i].id), out int k);
+                    double sc = pool[i].score * Math.Pow(0.6, k);
+                    if (best < 0 || sc > bestScore || (sc == bestScore && (pool[i].season < pool[best].season || (pool[i].season == pool[best].season && pool[i].id < pool[best].id)))) { best = i; bestScore = sc; }
+                }
+                var key = Kind(x, pool[best].id);
+                repeats.TryGetValue(key, out int r); repeats[key] = r + 1;
+                sorted.Add(pool[best]); pool.RemoveAt(best);
+            }
+            sorted.Sort((a, b) => a.season != b.season ? a.season.CompareTo(b.season) : a.id.CompareTo(b.id));
+            return sorted;
+        }
+
+        private static string Kind(StoryIndex x, ulong id)
+        {
+            var e = x != null ? x.Event(id) : null;
+            return e == null ? "" : e.Type + "/" + e.Action;
+        }
+
+        /// <summary>How an ambition ended: "In year 130, aged 52, Asha achieved the ambition to rule ...".</summary>
+        private static string Outcome(StoryIndex x, Character c, Arc a, bool several)
+        {
+            var w = x.World;
+            string given = Names.Given(w, c.Id);
+            if (a.End != null)
+                return "In " + Names.Year(a.End.Season) + ", aged " + (a.End.Season - c.BirthSeason) / 4 + ", " + EventText.Sentence(x, a.End, c.CohortOrigin.Settlement) + "  #" + a.End.Id;
+            string goal = Arcs.Goal(x, c, a);
+            string what = several ? " the ambition " + goal : " it";
+            switch (a.Outcome)
+            {
+                case 1: return Text.Cap(given) + " achieved" + what + ".";
+                case -1: return Text.Cap(given) + " failed in" + (several ? " the ambition " + goal : " it") + ".";
+                case -2: return Text.Cap(given) + " gave up" + what + ".";
+            }
+            if (!c.Alive)
+                return given + " was still pursuing" + what + " at the end, in " + Names.Year(c.EndSeason) + ", aged " + Math.Max(0, (c.EndSeason - c.BirthSeason) / 4) + ".";
+            string progress = c.Ambition == a.Kind ? (c.AmbitionProgress >= 0.75 ? ", close to it" : c.AmbitionProgress >= 0.4 ? ", well on the way" : c.AmbitionProgress > 0.1 ? ", with some way to go" : ", still far from it") : "";
+            return "In " + Names.Year(w.Season) + ", " + given + " is still pursuing" + what + progress + ".";
+        }
+
+        /// <summary>Spouse, patron, clients, friends and rivals by name ("Married to Kara of Velmor. Client of ...."),
+        /// or null when the character has no ties.</summary>
+        internal static string Ties(World w, Character c)
+        {
+            var parts = new List<string>();
+            int spouse = c.SpouseId;
+            if (spouse < 0) foreach (var r in c.Relations) if ((r.Bonds & Bond.Spouse) != 0) { spouse = r.Other; break; }
+            if (spouse >= 0) parts.Add("Married to " + Names.Character(w, spouse) + ".");
+            int patron = c.PatronId;
+            if (patron < 0) foreach (var r in c.Relations) if ((r.Bonds & Bond.Patron) != 0) { patron = r.Other; break; }
+            if (patron >= 0) parts.Add("Client of " + Names.Character(w, patron) + ".");
+            var clients = new List<int>(c.Clients);
+            foreach (var r in c.Relations) if ((r.Bonds & Bond.Client) != 0 && !clients.Contains(r.Other)) clients.Add(r.Other);
+            if (clients.Count > 0) parts.Add("Patron of " + Named(w, clients, 3) + ".");
+            var friends = new List<Relation>(); var rivals = new List<Relation>();
+            foreach (var r in c.Relations)
+            {
+                if ((r.Bonds & Bond.Friend) != 0) friends.Add(r);
+                if ((r.Bonds & Bond.Rival) != 0) rivals.Add(r);
+            }
+            friends.Sort((a, b) => a.Opinion != b.Opinion ? b.Opinion.CompareTo(a.Opinion) : a.Other.CompareTo(b.Other));
+            rivals.Sort((a, b) => a.Opinion != b.Opinion ? a.Opinion.CompareTo(b.Opinion) : a.Other.CompareTo(b.Other));
+            if (friends.Count > 0) parts.Add("Friends with " + Named(w, friends.ConvertAll(r => r.Other), 3) + ".");
+            if (rivals.Count > 0) parts.Add("Rivals of " + Named(w, rivals.ConvertAll(r => r.Other), 3) + ".");
+            return parts.Count > 0 ? string.Join(" ", parts) : null;
+        }
+
+        private static string Named(World w, List<int> ids, int max)
+        {
+            var names = new List<string>();
+            for (int i = 0; i < ids.Count && i < max; i++) names.Add(Names.Character(w, ids[i]));
+            if (ids.Count > max) names.Add(Text.Plural(ids.Count - max, "other"));
+            return Text.Join(names);
         }
 
         /// <summary>True if a later character is heir to this one's house (houses are named for their founder).</summary>

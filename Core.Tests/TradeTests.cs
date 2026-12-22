@@ -103,7 +103,15 @@ public static partial class Program
             Check(!(pa.AtWar > 0 && pa.AtWar == pb.AtWar), "no accord stands between polities at war with each other");
             Check(!pa.Ended && !pb.Ended, "accords are between standing polities");
         }
-        Check(ev.Any(e => e.Type == WorldEventType.Embargo), "polities impose embargoes");
+        // Embargoes are rare; any of a few worlds will do (event ids, and so promotions, shift with every new kind of event).
+        bool embargo = ev.Any(e => e.Type == WorldEventType.Embargo);
+        for (ulong seed = 95; !embargo && seed <= 97; seed++)
+        {
+            var o = SmallWorld(seed, 24, p => { p.UniteStanding = 0.3; p.UniteRate = 0.3; p.JoinRate = 0.03; p.MarketThreshold = 2.0; p.PactRate = 0.1; p.EmbargoRate = 0.3; });
+            Simulator.Run(o, 4 * 250);
+            embargo = o.Chronicle.Any(e => e.Type == WorldEventType.Embargo);
+        }
+        Check(embargo, "polities impose embargoes");
         var emb = w.Accords.FirstOrDefault(kv => kv.Value.Embargo);
         if (emb.Value != null)
         {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CivSim.Core.Characters;
 using CivSim.Core.Simulation;
 
 namespace CivSim.Viewer
@@ -17,7 +18,10 @@ namespace CivSim.Viewer
     /// polity is in (0: peace) and how many times it was conquered that year. Trade (M11): the value moved along all
     /// links in the year (TradeRoute.ValueYear, read after the year's last season), roads, market towns, the mean
     /// supply of salt and of metals where wanted, banditry events that year, and per settlement whether it is a market
-    /// town. Read-only over the world: no RNG, no state changes.
+    /// town. Character AI (M12): decisions taken that year by category (Decision events, the category of their
+    /// ActionKind), assassinations (Assassination events), ambitions achieved and failed (Ambition events with Detail
+    /// "achieved", or "failed" / "gave up"), and the mean mood of active notables at the sample. Read-only over the
+    /// world: no RNG, no state changes.
     ///
     /// Memory is bounded: when Capacity samples are held, neighbouring pairs merge (levels keep the later value, counts
     /// add up) and each later sample covers twice as many years (Stride). So below Capacity years there is exactly one
@@ -62,6 +66,14 @@ namespace CivSim.Viewer
         public readonly List<float> SaltSupply = new List<float>();
         public readonly List<float> MetalSupply = new List<float>();
         public readonly List<float> Banditry = new List<float>();
+        /// <summary>Character AI (M12): Decision events per ActionCategory (Political, Economic, Faith, War order) in the
+        /// years covered; Assassination events; Ambition events achieved and failed (or given up); and the mean Mood of
+        /// active notables at the sample (NaN when there are none).</summary>
+        public readonly List<float>[] Decisions = { new List<float>(), new List<float>(), new List<float>(), new List<float>() };
+        public readonly List<float> Assassinations = new List<float>();
+        public readonly List<float> AmbitionsAchieved = new List<float>();
+        public readonly List<float> AmbitionsFailed = new List<float>();
+        public readonly List<float> MeanMood = new List<float>();
         /// <summary>Holders per tracked idea id, aligned with Years.</summary>
         public readonly Dictionary<int, List<float>> IdeaHolders = new Dictionary<int, List<float>>();
         /// <summary>Per settlement id, aligned with Years.</summary>
@@ -92,8 +104,10 @@ namespace CivSim.Viewer
         World world;
         int lastYear, chronicleSeen;
         float pendingFamines, pendingRiots, pendingRaids, pendingInventions, pendingLosses, pendingBattles, pendingConquests, pendingBattleDeaths, pendingBanditry;
-        // Famine, riot, raid, invention, loss, battle, conquest counts, then battle deaths, then banditry.
-        const int EventKinds = 9;
+        // Famine, riot, raid, invention, loss, battle, conquest counts, then battle deaths, then banditry; then (M12)
+        // decisions by category (4), assassinations, ambitions achieved, ambitions failed.
+        const int EventKinds = 16;
+        readonly float[] pendingMind = new float[7];
         // Conquests per settlement by the year they happened, for years not yet sampled, and those pending a sample.
         readonly Dictionary<int, Dictionary<int, int>> conquestsByYear = new Dictionary<int, Dictionary<int, int>>();
         readonly Dictionary<int, int> pendingSettlementConquests = new Dictionary<int, int>();
@@ -110,6 +124,9 @@ namespace CivSim.Viewer
             WarsActive.Clear(); Battles.Clear(); Conquests.Clear(); BattleDeaths.Clear(); SettlementWar.Clear(); SettlementConquests.Clear();
             conquestsByYear.Clear(); pendingSettlementConquests.Clear();
             TradeValue.Clear(); Roads.Clear(); MarketTowns.Clear(); SaltSupply.Clear(); MetalSupply.Clear(); Banditry.Clear(); SettlementMarket.Clear();
+            foreach (var l in Decisions) l.Clear();
+            Assassinations.Clear(); AmbitionsAchieved.Clear(); AmbitionsFailed.Clear(); MeanMood.Clear();
+            Array.Clear(pendingMind, 0, pendingMind.Length);
             IdeaHolders.Clear(); SettlementPopulation.Clear(); SettlementFood.Clear(); SettlementFaith.Clear();
             SettlementTechs.Clear(); SettlementSoil.Clear();
             eventsByYear.Clear();
@@ -131,7 +148,7 @@ namespace CivSim.Viewer
                 var e = w.Chronicle[i];
                 int k = e.Type == WorldEventType.Famine ? 0 : e.Type == WorldEventType.Riot ? 1 : e.Type == WorldEventType.Raid ? 2
                     : e.Type == WorldEventType.TechInvented ? 3 : e.Type == WorldEventType.TechLost ? 4
-                    : e.Type == WorldEventType.Battle ? 5 : e.Type == WorldEventType.Conquest ? 6 : e.Type == WorldEventType.Banditry ? 8 : -1;
+                    : e.Type == WorldEventType.Battle ? 5 : e.Type == WorldEventType.Conquest ? 6 : e.Type == WorldEventType.Banditry ? 8 : MindKind(e);
                 if (k < 0) continue;
                 int y = World.YearOf(e.Season);
                 if (!eventsByYear.TryGetValue(y, out var c)) eventsByYear[y] = c = new float[EventKinds];
@@ -151,6 +168,7 @@ namespace CivSim.Viewer
                 {
                     pendingFamines += c[0]; pendingRiots += c[1]; pendingRaids += c[2]; pendingInventions += c[3]; pendingLosses += c[4];
                     pendingBattles += c[5]; pendingConquests += c[6]; pendingBattleDeaths += c[7]; pendingBanditry += c[8];
+                    for (int j = 0; j < pendingMind.Length; j++) pendingMind[j] += c[9 + j];
                     eventsByYear.Remove(lastYear);
                 }
                 if (conquestsByYear.TryGetValue(lastYear, out var at))
@@ -178,6 +196,10 @@ namespace CivSim.Viewer
             Inventions.Add(pendingInventions); Losses.Add(pendingLosses);
             Battles.Add(pendingBattles); Conquests.Add(pendingConquests); BattleDeaths.Add(pendingBattleDeaths);
             Banditry.Add(pendingBanditry);
+            for (int j = 0; j < 4; j++) Decisions[j].Add(pendingMind[j]);
+            Assassinations.Add(pendingMind[4]); AmbitionsAchieved.Add(pendingMind[5]); AmbitionsFailed.Add(pendingMind[6]);
+            Array.Clear(pendingMind, 0, pendingMind.Length);
+            MeanMood.Add((float)MeanNotableMood(w));
             TradeValue.Add((float)TotalTradeValue(w));
             Roads.Add(RoadCount(w));
             MarketTowns.Add(MarketTownCount(w));
@@ -263,6 +285,11 @@ namespace CivSim.Viewer
                 Conquests[i] = Conquests[a] + Conquests[b];
                 BattleDeaths[i] = BattleDeaths[a] + BattleDeaths[b];
                 Banditry[i] = Banditry[a] + Banditry[b];
+                foreach (var l in Decisions) l[i] = l[a] + l[b];
+                Assassinations[i] = Assassinations[a] + Assassinations[b];
+                AmbitionsAchieved[i] = AmbitionsAchieved[a] + AmbitionsAchieved[b];
+                AmbitionsFailed[i] = AmbitionsFailed[a] + AmbitionsFailed[b];
+                MeanMood[i] = MeanMood[b];
                 TradeValue[i] = TradeValue[b];
                 Roads[i] = Roads[b];
                 MarketTowns[i] = MarketTowns[b];
@@ -277,6 +304,8 @@ namespace CivSim.Viewer
             Trim(Inventions, half); Trim(Losses, half); Trim(MeanTechs, half); Trim(MedianSoil, half);
             Trim(PolitiesStanding, half); Trim(InPolityShare, half); Trim(MeanLegitimacy, half);
             Trim(WarsActive, half); Trim(Battles, half); Trim(Conquests, half); Trim(BattleDeaths, half);
+            foreach (var l in Decisions) Trim(l, half);
+            Trim(Assassinations, half); Trim(AmbitionsAchieved, half); Trim(AmbitionsFailed, half); Trim(MeanMood, half);
             Trim(Banditry, half); Trim(TradeValue, half); Trim(Roads, half); Trim(MarketTowns, half); Trim(SaltSupply, half); Trim(MetalSupply, half);
             foreach (var d in new[] { IdeaHolders, SettlementPopulation, SettlementFood, SettlementFaith, SettlementTechs, SettlementSoil, SettlementPolity, SettlementWar, SettlementMarket })
                 foreach (var l in d.Values) { for (int i = 0; i < half; i++) l[i] = l[2 * i + 1]; Trim(l, half); }
@@ -297,6 +326,34 @@ namespace CivSim.Viewer
         static void Trim<T>(List<T> l, int n) { if (l.Count > n) l.RemoveRange(n, l.Count - n); }
 
         // ---------- shared definitions (the check uses these too) ----------
+
+        /// <summary>The M12 slot of an event in the yearly counts (9-12 decisions by category, 13 assassination, 14
+        /// ambition achieved, 15 ambition failed or given up), or -1.</summary>
+        static int MindKind(WorldEvent e)
+        {
+            if (e.Type == WorldEventType.Decision) { var c = DecisionCategory(e); return c.HasValue ? 9 + (int)c.Value : -1; }
+            if (e.Type == WorldEventType.Assassination) return 13;
+            if (e.Type == WorldEventType.Ambition) return AmbitionAchieved(e) ? 14 : AmbitionFailed(e) ? 15 : -1;
+            return -1;
+        }
+
+        /// <summary>A Decision event's category (Actions.Of(ActionKind named in Action).Category), or null if it names none.</summary>
+        public static ActionCategory? DecisionCategory(WorldEvent e)
+        {
+            if (e == null || e.Action == null || !Enum.TryParse(e.Action, out ActionKind k) || !Enum.IsDefined(typeof(ActionKind), k)) return null;
+            return Actions.Of(k).Category;
+        }
+
+        public static bool AmbitionAchieved(WorldEvent e) { return e.Type == WorldEventType.Ambition && e.Detail == "achieved"; }
+        public static bool AmbitionFailed(WorldEvent e) { return e.Type == WorldEventType.Ambition && (e.Detail == "failed" || e.Detail == "gave up"); }
+
+        /// <summary>The mean Mood of active notables (Status Active), NaN when there are none.</summary>
+        public static double MeanNotableMood(World w)
+        {
+            int n = 0; double sum = 0;
+            foreach (var ch in w.Characters) if (ch.Status == CharacterStatus.Active) { n++; sum += ch.Mood; }
+            return n > 0 ? sum / n : double.NaN;
+        }
 
         public static int StandingTemples(World w)
         {

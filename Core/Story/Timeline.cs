@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using CivSim.Core.Characters;
 using CivSim.Core.Simulation;
 
 namespace CivSim.Core.Story
@@ -69,6 +70,7 @@ namespace CivSim.Core.Story
                 case WorldEventType.Suppression: return (e.Detail == "executed" ? 1.5 : 0.7) + 0.5 * fame;
                 case WorldEventType.Death:
                     if (e.Detail != null && e.Detail.StartsWith("executed", StringComparison.Ordinal)) return 0; // the suppression covers it
+                    if (e.Detail != null && e.Detail.StartsWith("assassinated", StringComparison.Ordinal)) return 0; // the assassination covers it
                     return 0.3 + 2 * fame;
                 case WorldEventType.Return: return 0.2 + fame;
                 case WorldEventType.Faction:
@@ -121,7 +123,57 @@ namespace CivSim.Core.Story
                 case WorldEventType.Rivalry: return 1.2;
                 case WorldEventType.Prophet: return 1.4;
                 case WorldEventType.HighPriest: return 0.2;
+                case WorldEventType.Decision: return DecisionScore(x, e);
+                case WorldEventType.Ambition:
+                    switch (e.Detail)
+                    {
+                        case "achieved":
+                        {
+                            bool rules = e.Reason == "power" || (ch != null && ch.Role == CharacterRole.Ruler);
+                            return (rules ? 2.0 : 1.0) + fame;
+                        }
+                        case "failed": return 0.5 + 0.5 * fame;
+                        case "gave up": return 0.2;
+                        default: return 0.3 + 0.5 * fame;
+                    }
+                case WorldEventType.Bond:
+                    switch (e.Detail)
+                    {
+                        case "betrayed": return 1.0;
+                        case "feud inherited": return 0.6;
+                        case "married": return 0.5;
+                        case "reconciled": return 0.5;
+                        default: return 0.25;
+                    }
+                case WorldEventType.Assassination:
+                {
+                    var victim = e.OtherCharacter >= 0 ? Names.Find(w, e.OtherCharacter) : null;
+                    double vf = victim != null ? 0.5 * victim.PeakStanding + (victim.Role == CharacterRole.Ruler ? 0.6 : 0) : 0;
+                    return e.Detail == "killed" ? 2.2 + vf : e.Detail == "failed and was executed" ? 1.3 + 0.5 * vf : 0.9 + 0.5 * vf;
+                }
                 default: return 1 + dead;
+            }
+        }
+
+        /// <summary>Decisions are many and mostly routine; the dramatic ones score high: a plot that became a coup, a
+        /// defection, a war urged that came, settlers who founded a town, a new teaching.</summary>
+        private static double DecisionScore(StoryIndex x, WorldEvent e)
+        {
+            if (!Arcs.TryAction(e, out var k)) return 0.2;
+            switch (k)
+            {
+                case ActionKind.PlotCoup:
+                    foreach (var o in x.Effects(e.Id)) if (o.Type == WorldEventType.Coup) return 2.0;
+                    return 0.4;
+                case ActionKind.Defect: return 1.5;
+                case ActionKind.UrgeWar:
+                    foreach (var o in x.Effects(e.Id)) if (o.Type == WorldEventType.WarDeclared) return 1.0;
+                    return 0.3;
+                case ActionKind.LeadSettlers: return e.OtherParty > 0 ? 0.8 : 0.3;
+                case ActionKind.FoundFaith: return 0.5;
+                case ActionKind.LeadRaid: return 0.3 + Math.Min(1.0, e.Deaths / 500.0);
+                case ActionKind.Assassinate: return 0.2; // the assassination itself carries the story
+                default: return 0.2;
             }
         }
 
@@ -248,6 +300,10 @@ namespace CivSim.Core.Story
             (WorldEventType.TradePact, "trade pact event", "trade pact events", false),
             (WorldEventType.Embargo, "embargo event", "embargo events", false),
             (WorldEventType.Shortage, "shortage", "shortages", false),
+            (WorldEventType.Ambition, "ambition taken up or ended", "ambitions taken up or ended", false),
+            (WorldEventType.Decision, "notable's decision", "notables' decisions", false),
+            (WorldEventType.Bond, "tie made or broken", "ties made or broken", false),
+            (WorldEventType.Assassination, "assassination or attempt", "assassinations and attempts", true),
         };
 
         private static string Summary(Dictionary<(int, WorldEventType), (int n, long dead)> counts, int sec)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using CivSim.Core.Characters;
 using CivSim.Core.Simulation;
 
 namespace CivSim.Core.Story
@@ -69,7 +70,25 @@ namespace CivSim.Core.Story
             return "";
         }
 
+        [ThreadStatic] private static int _nest;
+
         private static void Parts(StoryIndex x, WorldEvent e, int ctx, out string noun, out string sentence, out List<string> facts)
+        {
+            // Character-AI text cites other events (an ambition's cause, a revenge's wrong); a bounded nesting depth
+            // keeps hand-built or cyclic chronicles from recursing without end.
+            if (_nest >= 4)
+            {
+                facts = new List<string>();
+                noun = "an earlier " + Text.Words(e.Type.ToString());
+                sentence = noun;
+                return;
+            }
+            _nest++;
+            try { PartsInner(x, e, ctx, out noun, out sentence, out facts); }
+            finally { _nest--; }
+        }
+
+        private static void PartsInner(StoryIndex x, WorldEvent e, int ctx, out string noun, out string sentence, out List<string> facts)
         {
             var w = x.World;
             facts = new List<string>();
@@ -149,7 +168,7 @@ namespace CivSim.Core.Story
                 {
                     string how = Text.AgedAt(e.Detail ?? "died");
                     noun = "the death of " + agent;
-                    sentence = agent + Epithet(x, e.CharacterId) + (how.StartsWith("executed", StringComparison.Ordinal) || how.StartsWith("killed", StringComparison.Ordinal) ? " was " : " ") + how;
+                    sentence = agent + Epithet(x, e.CharacterId) + (Text.Passive(how) ? " was " : " ") + how;
                     break;
                 }
                 case WorldEventType.Return:
@@ -515,6 +534,96 @@ namespace CivSim.Core.Story
                     if (after != null) facts.Add("after the " + after);
                     break;
                 }
+                case WorldEventType.Decision:
+                    Decision(x, e, ctx, agent, place, out noun, out sentence, facts);
+                    break;
+                case WorldEventType.Ambition:
+                {
+                    var c = Names.Find(w, e.CharacterId);
+                    string goal = Arcs.Goal(x, c, Arcs.ArcFor(x, e));
+                    var cause = e.Causes.Count > 0 ? x.Event(e.Causes[0]) : null;
+                    switch (e.Detail)
+                    {
+                        case "achieved":
+                            noun = "the fulfilment of " + agent + "'s ambition " + goal;
+                            sentence = agent + " achieved the ambition " + goal;
+                            if (cause != null) facts.Add("through " + CauseShort(x, cause, ctx));
+                            break;
+                        case "failed":
+                            noun = "the failure of " + agent + "'s ambition " + goal;
+                            sentence = agent + " failed in the ambition " + goal;
+                            if (cause != null) facts.Add("after " + CauseShort(x, cause, ctx));
+                            break;
+                        case "gave up":
+                            noun = agent + "'s giving up the ambition " + goal;
+                            sentence = agent + " gave up the ambition " + goal;
+                            if (cause != null) facts.Add("after " + CauseShort(x, cause, ctx));
+                            break;
+                        case "took up":
+                        case null:
+                            noun = agent + "'s ambition " + goal;
+                            sentence = agent + " set out " + goal;
+                            break;
+                        default:
+                            noun = agent + "'s ambition " + goal;
+                            sentence = agent + " had the ambition " + goal;
+                            facts.Add(e.Detail);
+                            break;
+                    }
+                    break;
+                }
+                case WorldEventType.Bond:
+                {
+                    string b = e.OtherCharacter >= 0 ? Names.CharacterIn(w, e.OtherCharacter, ctx >= 0 ? ctx : e.Settlement) : "another";
+                    switch (e.Detail)
+                    {
+                        case "friends": noun = "the friendship of " + agent + " and " + b; sentence = agent + " and " + b + " became friends"; break;
+                        case "rivals": noun = "the rivalry between " + agent + " and " + b; sentence = agent + " and " + b + " became rivals"; break;
+                        case "married": noun = "the marriage of " + agent + " and " + b; sentence = agent + " married " + b; break;
+                        case "patron":
+                        {
+                            // CharacterId is the client and OtherCharacter the patron, unless the data says otherwise.
+                            var ca = Names.Find(w, e.CharacterId); var cb = Names.Find(w, e.OtherCharacter);
+                            bool aIsPatron = cb != null && ca != null && cb.PatronId == ca.Id && ca.PatronId != cb.Id;
+                            string patron = aIsPatron ? agent : b, client = aIsPatron ? b : agent;
+                            noun = patron + "'s patronage of " + client;
+                            sentence = client + " became a client of " + patron;
+                            break;
+                        }
+                        case "feud inherited":
+                        {
+                            noun = "the feud between " + agent + " and " + b;
+                            sentence = agent + " inherited a feud with " + b;
+                            var ca = Names.Find(w, e.CharacterId);
+                            if (ca != null && ca.HeirOf >= 0 && ca.HeirOf != ca.Id) facts.Add("as heir to " + Names.CharacterIn(w, ca.HeirOf, ctx >= 0 ? ctx : e.Settlement));
+                            break;
+                        }
+                        case "betrayed": noun = agent + "'s betrayal of " + b; sentence = agent + " betrayed " + b; break;
+                        case "reconciled": noun = "the reconciliation of " + agent + " and " + b; sentence = agent + " and " + b + " were reconciled"; break;
+                        default:
+                            noun = "the tie between " + agent + " and " + b; sentence = agent + " and " + b + " formed a tie";
+                            if (e.Detail != null) facts.Add(e.Detail);
+                            break;
+                    }
+                    break;
+                }
+                case WorldEventType.Assassination:
+                {
+                    string victim = e.OtherCharacter >= 0 ? Names.CharacterIn(w, e.OtherCharacter, ctx >= 0 ? ctx : e.Settlement) : "a rival";
+                    if (e.Detail == "killed")
+                    {
+                        noun = "the assassination of " + victim + (who != null ? " by " + who : "");
+                        sentence = (who != null ? who + " had " + victim + " killed" : victim + " was assassinated") + " in " + place;
+                    }
+                    else
+                    {
+                        noun = "the attempt on the life of " + victim + (who != null ? " by " + who : "");
+                        sentence = (who != null ? who + "'s" : "an") + " attempt on the life of " + victim + " in " + place + " failed";
+                        if (e.Detail == "failed and was executed") sentence += ", and " + (who ?? "the assassin") + " was executed";
+                        else if (e.Detail != null && e.Detail != "failed") facts.Add(e.Detail);
+                    }
+                    break;
+                }
                 default:
                     noun = "the " + Text.Words(e.Type.ToString()) + (e.Settlement > 0 ? " in " + place : "");
                     sentence = Text.Words(e.Type.ToString()) + (e.Settlement > 0 ? " in " + place : "");
@@ -525,8 +634,75 @@ namespace CivSim.Core.Story
             // Hindsight for ideas that caught on: how far the new idea went.
             if (idea != null && (e.Type == WorldEventType.IdeaFounded || e.Type == WorldEventType.Schism || e.Type == WorldEventType.Syncretism) && idea.PeakSettlements >= 3)
                 facts.Add("in time it reached " + Text.Plural(idea.PeakSettlements, "settlement"));
-            if (e.Deaths > 0 && e.Type != WorldEventType.Pandemic && e.Type != WorldEventType.Death && e.Type != WorldEventType.Suppression)
+            if (e.Deaths > 0 && e.Type != WorldEventType.Pandemic && e.Type != WorldEventType.Death && e.Type != WorldEventType.Suppression && e.Type != WorldEventType.Assassination)
                 facts.Add(Text.Num(e.Deaths) + " dead");
+        }
+
+        /// <summary>A cited event's short noun (the decisive event of an ambition, a revenge's wrong).</summary>
+        private static string CauseShort(StoryIndex x, WorldEvent cause, int ctx)
+        {
+            Parts(x, cause, ctx, out var noun, out _, out _);
+            return noun;
+        }
+
+        /// <summary>A notable's decision (M12): what they did and to whom, why (the reason as a fact of the
+        /// sentence), and how it went (Detail).</summary>
+        private static void Decision(StoryIndex x, WorldEvent e, int ctx, string agent, string place, out string noun, out string sentence, List<string> facts)
+        {
+            var w = x.World;
+            int here = ctx >= 0 ? ctx : e.Settlement;
+            string tc = e.OtherCharacter >= 0 ? Names.CharacterIn(w, e.OtherCharacter, here) : null;
+            string tp = e.Polity > 0 && e.Polity <= w.Polities.Count ? Names.Polity(w, e.Polity) : null;
+            string ts = e.OtherParty > 0 && e.OtherParty <= w.Settlements.Count ? Names.Settlement(w, e.OtherParty) : null;
+            string town = ts ?? place;
+            string verb, what;
+            if (!Arcs.TryAction(e, out var kind)) { verb = "made a fateful choice"; what = "decision"; }
+            else switch (kind)
+            {
+                case ActionKind.PlotCoup:
+                {
+                    string target = tc != null ? tc + (tp != null ? ", ruler of " + tp : "") : "the ruler of " + (tp ?? place);
+                    verb = "plotted against " + target; what = "plot against " + target; break;
+                }
+                case ActionKind.SeekPower: verb = "sought power in " + (tp ?? town); what = "bid for power in " + (tp ?? town); break;
+                case ActionKind.PushLaw: verb = "pressed " + (tp ?? "the rulers of " + place) + " for a new law"; what = "push for a new law in " + (tp ?? place); break;
+                case ActionKind.RallyUnrest: verb = "stirred up the people of " + town; what = "stirring of unrest in " + town; break;
+                case ActionKind.BackRuler:
+                {
+                    string target = tc != null ? tc + (tp != null ? ", ruler of " + tp : "") : "the ruler of " + (tp ?? place);
+                    verb = "backed " + target; what = "support for " + target; break;
+                }
+                case ActionKind.Marry: verb = tc != null ? "married " + tc : "married into another house"; what = tc != null ? "marriage to " + tc : "marriage"; break;
+                case ActionKind.Recruit: verb = "gathered followers in " + town; what = "gathering of followers in " + town; break;
+                case ActionKind.Invest: verb = "invested in a trade venture" + (ts != null ? " with " + ts : ""); what = "trade venture" + (ts != null ? " with " + ts : ""); break;
+                case ActionKind.LeadSettlers: verb = "led settlers out of " + place + (ts != null && e.OtherParty != e.Settlement ? " to found " + ts : " to found a new town"); what = "settling party from " + place; break;
+                case ActionKind.FundTemple: verb = "endowed the temple of " + town; what = "endowment of the temple of " + town; break;
+                case ActionKind.Hoard: verb = "hoarded wealth in " + place; what = "hoarding in " + place; break;
+                case ActionKind.GiveAlms: verb = "gave alms to the poor of " + town; what = "alms to the poor of " + town; break;
+                case ActionKind.Preach:
+                {
+                    string faith = Arcs.FaithOf(x, Names.Find(w, e.CharacterId)) ?? "the faith";
+                    verb = "preached " + faith + " in " + town; what = "preaching in " + town; break;
+                }
+                case ActionKind.FoundFaith: verb = "began to teach a new way in " + town; what = "new teaching in " + town; break;
+                case ActionKind.Persecute: verb = "persecuted unbelievers in " + town; what = "persecution of unbelievers in " + town; break;
+                case ActionKind.Convert: verb = "took up the faith of their neighbours in " + place; what = "conversion in " + place; break;
+                case ActionKind.UrgeWar: verb = "urged war" + (tp != null ? " on " + tp : ""); what = "call for war" + (tp != null ? " on " + tp : ""); break;
+                case ActionKind.LeadRaid: verb = "led a raid on " + (ts ?? tp ?? "a neighbour"); what = "raid on " + (ts ?? tp ?? "a neighbour"); break;
+                case ActionKind.Assassinate: verb = "plotted to kill " + (tc ?? "a rival"); what = "plot to kill " + (tc ?? "a rival"); break;
+                case ActionKind.Defect: verb = "went over to " + (tp ?? "the other side"); what = "defection to " + (tp ?? "the other side"); break;
+                default: verb = Actions.Of(kind).Verb; what = "decision"; break;
+            }
+            noun = agent + "'s " + what;
+            string why = Arcs.Reason(x, e);
+            sentence = agent + " " + verb + (why.Length > 0 ? " " + why : "");
+            switch (e.Detail)
+            {
+                case null: break;
+                case "failed": facts.Add("it failed"); break;
+                case "succeeded": facts.Add("it worked"); break;
+                default: facts.Add(e.Detail); break;
+            }
         }
     }
 
@@ -536,6 +712,13 @@ namespace CivSim.Core.Story
         public static string Num(long n) { return n.ToString("N0", CultureInfo.InvariantCulture); }
         public static string Pct(double share) { return share > 0 && share < 0.005 ? "under 1%" : Math.Round(100 * share).ToString("0", CultureInfo.InvariantCulture) + "%"; }
         public static string Plural(long n, string word) { return Num(n) + " " + word + (n == 1 ? "" : "s"); }
+        /// <summary>True for fates told in the passive ("executed", "killed in battle", "assassinated", "deposed and killed").</summary>
+        public static bool Passive(string how)
+        {
+            return how.StartsWith("executed", StringComparison.Ordinal) || how.StartsWith("killed", StringComparison.Ordinal)
+                || how.StartsWith("assassinated", StringComparison.Ordinal) || how.StartsWith("deposed", StringComparison.Ordinal);
+        }
+
         public static string Cap(string s) { return string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1); }
 
         /// <summary>"a", "a and b", "a, b and c".</summary>

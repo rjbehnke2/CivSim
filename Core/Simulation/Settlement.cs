@@ -80,6 +80,12 @@ namespace CivSim.Core.Simulation
         public double MarketScore, Inequality;
         /// <summary>Caravans and distant traders this year (origin settlement, strength 0..1), for ideas and techniques.</summary>
         public readonly List<(int from, double strength)> Contacts = new List<(int from, double strength)>();
+        /// <summary>Characters' pressure (M12, fading each spring): agitation (added to adults' grievance each season),
+        /// preaching (an idea id and strength, added to its exposure here) and zeal (multiplies persecution).</summary>
+        public double Agitation, PreachStrength, Zeal;
+        public int PreachIdea;
+        /// <summary>The town's faith as MindSystem saw it this spring (its temple's, else the most held belief; 0 = none).</summary>
+        public int TownFaith;
         public int AbandonedSeason;
         public double ClimateVolatility;
         /// <summary>Local AR(1) climate state in standard units, updated each spring.</summary>
