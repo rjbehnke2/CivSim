@@ -140,6 +140,16 @@ namespace CivSim.Core.Story
             return "the war of " + Polity(w, war.Attacker) + " against " + Polity(w, war.Defender);
         }
 
+        /// <summary>A trade route between two settlements (M11): "the salt road from Velmor to Ulby", or "the road from
+        /// Velmor to Ulby" for staples (commodity -1).</summary>
+        public static string Road(World w, int a, int b, int commodity = -1)
+        {
+            return "the " + (commodity >= 0 && commodity < Commodities.Count ? Commodities.Name(commodity) + " " : "") + "road from " + Settlement(w, a) + " to " + Settlement(w, b);
+        }
+
+        /// <summary>A commodity by index, or "goods".</summary>
+        public static string Commodity(int k) { return k >= 0 && k < Commodities.Count ? Commodities.Name(k) : "goods"; }
+
         /// <summary>A raider band by its chronicle party id, e.g. "the Red Jackals".</summary>
         public static string Raiders(World w, int party) { return "the " + Band(w.Seed, party - w.Params.RaiderPartyBase); }
 

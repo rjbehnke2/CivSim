@@ -22,6 +22,14 @@
           <ui:Button name="polityButton" text="" class="notable-button polity-link hidden" />
           <ui:Label name="settlementPolity" text="" class="panel-text" />
           <ui:Button name="rulerButton" text="" class="notable-button hidden" />
+          <ui:Label name="settlementWarTitle" text="War" class="section-title" />
+          <ui:Button name="warButton" text="" class="notable-button polity-link hidden" />
+          <ui:Label name="settlementWar" text="" class="panel-text" />
+          <ui:Button name="warGeneralButton" text="" class="notable-button hidden" />
+          <ui:VisualElement name="settlementBattleList" class="tech-list" />
+          <ui:Label name="settlementTradeTitle" text="Trade" class="section-title" />
+          <ui:Label name="settlementTrade" text="" class="panel-text" />
+          <ui:VisualElement name="settlementTradeList" class="tech-list" />
           <ui:Label text="Beliefs and customs" class="section-title" />
           <ui:Label name="settlementIdeas" text="" class="panel-text" />
           <ui:Label text="Temple" class="section-title" />
@@ -54,6 +62,9 @@
             <ui:Button name="techModeButton" text="Technology" class="mode-button" />
             <ui:Button name="soilModeButton" text="Soil" class="mode-button" />
             <ui:Button name="polityModeButton" text="Polities" class="mode-button" />
+            <ui:Button name="warModeButton" text="Wars" class="mode-button" />
+            <ui:Button name="tradeModeButton" text="Trade" class="mode-button" />
+            <ui:Button name="resourceModeButton" text="Resources" class="mode-button" />
             <ui:Label name="legendLabel" text="green: normal   red: famine   yellow: recent riot   grey: empty site" class="legend-label" picking-mode="Ignore" />
           </ui:VisualElement>
           <ui:VisualElement name="faithLegend" class="faith-legend hidden" picking-mode="Ignore" />
@@ -66,8 +77,10 @@
           <ui:Button name="chronicleTabButton" text="Chronicle" class="tab-button selected" />
           <ui:Button name="timelineTabButton" text="Timeline" class="tab-button" />
           <ui:Button name="faithsTabButton" text="Faiths" class="tab-button" />
-          <ui:Button name="techTabButton" text="Technology" class="tab-button" />
+          <ui:Button name="techTabButton" text="Tech" class="tab-button" />
           <ui:Button name="polityTabButton" text="Polities" class="tab-button" />
+          <ui:Button name="warTabButton" text="Wars" class="tab-button" />
+          <ui:Button name="tradeTabButton" text="Trade" class="tab-button" />
           <ui:Button name="historyTabButton" text="History" class="tab-button" />
         </ui:VisualElement>
         <ui:Toggle name="chronicleFilterToggle" label="Selected settlement only" class="filter-toggle" />
@@ -97,6 +110,21 @@
             <ui:ScrollView name="polityDetailScroll" class="tab-scroll" />
           </ui:VisualElement>
           <ui:ScrollView name="polityScroll" class="tab-scroll polity-list" />
+        </ui:VisualElement>
+        <ui:VisualElement name="warTab" class="tab-content hidden">
+          <ui:Label name="warHeader" text="" class="panel-hint" />
+          <ui:VisualElement name="warDetail" class="polity-detail hidden">
+            <ui:VisualElement class="why-header">
+              <ui:Label name="warDetailTitle" text="" class="panel-title why-title" />
+              <ui:Button name="warDetailCloseButton" text="Close" class="small-button" />
+            </ui:VisualElement>
+            <ui:ScrollView name="warDetailScroll" class="tab-scroll" />
+          </ui:VisualElement>
+          <ui:ScrollView name="warScroll" class="tab-scroll polity-list" />
+        </ui:VisualElement>
+        <ui:VisualElement name="tradeTab" class="tab-content hidden">
+          <ui:Label name="tradeHeader" text="" class="panel-hint" />
+          <ui:ScrollView name="tradeScroll" class="tab-scroll" />
         </ui:VisualElement>
         <ui:VisualElement name="historyTab" class="tab-content hidden">
           <ui:Label name="historyHeader" text="" class="panel-hint" />

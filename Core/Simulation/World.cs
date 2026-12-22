@@ -41,6 +41,24 @@ namespace CivSim.Core.Simulation
         public readonly List<War> Wars = new List<War>();
         public readonly Dictionary<long, double> Enmity = new Dictionary<long, double>();
         public readonly Dictionary<long, int> Truces = new Dictionary<long, int>();
+        /// <summary>Trade (M11): one route per edge (Routes[i] for Edges[i]), and trade pacts and embargoes between
+        /// polities (key low x 1e6 + high).</summary>
+        public readonly List<TradeRoute> Routes = new List<TradeRoute>();
+        public readonly Dictionary<long, TradeAccord> Accords = new Dictionary<long, TradeAccord>();
+        /// <summary>Settlement pairs (low x 1e6 + high id) a caravan has travelled between, for first-caravan events.</summary>
+        public readonly HashSet<long> CaravanPairs = new HashSet<long>();
+        private Dictionary<long, int> _edgeIndex;
+        /// <summary>The index in Edges (and Routes) of the link between two sites, or -1.</summary>
+        public int EdgeIndex(int siteA, int siteB)
+        {
+            if (_edgeIndex == null)
+            {
+                _edgeIndex = new Dictionary<long, int>();
+                for (int i = 0; i < Edges.Count; i++) _edgeIndex[(long)Edges[i].A * 1_000_000 + Edges[i].B] = i;
+            }
+            long key = (long)Math.Min(siteA, siteB) * 1_000_000 + Math.Max(siteA, siteB);
+            return _edgeIndex.TryGetValue(key, out int ix) ? ix : -1;
+        }
         /// <summary>Riots this season, for contagion to neighbours (cleared by Links.Step).</summary>
         public readonly List<WorldEvent> RiotsThisSeason = new List<WorldEvent>();
 
@@ -128,6 +146,8 @@ namespace CivSim.Core.Simulation
 
             w.Sites = Map.Generate(p, seed, out var edges);
             w.Edges = edges;
+            TradeSystem.Setup(w);
+            RouteSystem.Setup(w);
             var initial = Map.InitialSites(w.Sites, p, seed);
             for (int si = 0; si < initial.Count; si++)
             {
@@ -169,6 +189,7 @@ namespace CivSim.Core.Simulation
                 Materials = site.Materials,
                 Prosperity = p.InitialProsperity,
                 ArtisanTarget = p.InitialOccupationShare[1],
+                MerchantTarget = p.InitialOccupationShare[3],
                 ClimateVolatility = site.ClimateVolatility,
                 ClimateState = rng.NextGaussian(),
                 RaidRate = p.RaidRate * (1 + p.RaidRateSpread * (2 * rng.NextDouble() - 1)),
@@ -177,6 +198,7 @@ namespace CivSim.Core.Simulation
             };
             for (int b = 0; b < nB; b++) s.Bands[b] = new List<Cohort> { new Cohort(Defs, new CohortKey(s.Id, b, Occupation, Culture, Faith), s.History) };
             s.Climate = Simulator.MixClimate(GlobalClimate, s.ClimateState, p);
+            TradeSystem.Init(s);
             site.SettlementId = s.Id;
             Settlements.Add(s);
             return s;
@@ -214,6 +236,13 @@ namespace CivSim.Core.Simulation
                 h = Mix(h, Bits(pol.Legitimacy)); h = Mix(h, Bits(pol.Treasury)); h = Mix(h, Bits(pol.Granary));
             }
             foreach (var war in Wars) { h = Mix(h, Bits(war.Score)); h = Mix(h, (ulong)war.Battles); h = Mix(h, (ulong)war.AttackerDeaths); h = Mix(h, (ulong)(war.Ended ? 1 : 0)); }
+            foreach (var s in Settlements)
+            {
+                if (s.Stock != null) foreach (var x in s.Stock) h = Mix(h, Bits(x));
+                h = Mix(h, Bits(s.MerchantTarget)); h = Mix(h, s.Market ? 1UL : 0UL);
+            }
+            foreach (var r in Routes) { h = Mix(h, Bits(r.Level)); h = Mix(h, Bits(r.Danger)); h = Mix(h, r.Road ? 1UL : 0UL); }
+            foreach (var kv in Accords) { h = Mix(h, (ulong)kv.Key); h = Mix(h, kv.Value.Embargo ? 1UL : 0UL); h = Mix(h, (ulong)(uint)kv.Value.Since); }
             foreach (var t in Temples) { h = Mix(h, (ulong)t.Faith); h = Mix(h, Bits(t.Food)); h = Mix(h, Bits(t.Authority)); h = Mix(h, (ulong)(t.HighPriest + 1)); }
             foreach (var e in Chronicle) { h = Mix(h, e.Id); h = Mix(h, (ulong)e.Type); h = Mix(h, Bits(e.Severity)); h = Mix(h, (ulong)e.Deaths); }
             foreach (var ch in Characters)

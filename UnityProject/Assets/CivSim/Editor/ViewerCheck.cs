@@ -30,11 +30,16 @@ namespace CivSim.Editor
     /// map highlight, technology and soil history series), and that none of it changes the state hash. Fifth pass:
     /// polities (Core's membership bookkeeping, the Polity map mode with capitals, realm lines and legend, every
     /// settlement's Polity section, the Polities tab with its detail view, member rings and Why? links, polity history
-    /// series), again without changing the state hash.
+    /// series), again without changing the state hash. Sixth pass: wars (after the 220-year checks the world runs on,
+    /// still sampling, until two wars are going on and a tribute is owed): Core's war bookkeeping against the
+    /// chronicle, levies and weariness, the Wars map mode (colours, side rings, fronts and front lines, recent
+    /// conquests, tribute lines, legend), every settlement's War section and battle list, the Wars tab with its detail
+    /// view (sides, strength, generals, chronicle, map highlight), war relations in every polity's detail view, and
+    /// the war history series; again without changing the state hash. Seventh pass: trade (ViewerCheckTrade.cs).
     /// Menu: CivSim > Run Viewer Check.
     /// Batch: -executeMethod CivSim.Editor.ViewerCheck.RunBatch
     /// </summary>
-    public static class ViewerCheck
+    public static partial class ViewerCheck
     {
         static bool ok;
 
@@ -163,6 +168,9 @@ namespace CivSim.Editor
             CheckHistory(app, ui);
             CheckTechnology(app, ui);
             CheckPolities(app, ui);
+            StepToWars(app, ui);
+            CheckWars(app, ui);
+            CheckTrade(app, ui);
 
             // Clock: 0.5 s at 4 seasons/s is 2 seasons; fast-forward is bounded.
             var clock = app.Clock;
@@ -180,8 +188,9 @@ namespace CivSim.Editor
             // A new world replaces the map rather than adding to it.
             app.NewWorld(2025);
             CheckMap(app, "after new world (seed 2025)");
-            Check(app.Map.transform.childCount == 10 && app.SelectedSettlement == 0 && app.Map.HighlightTech == -1 && app.Map.HighlightPolity == 0 && ui.SelectedPolity == 0,
-                "new world leaves only Edges, Rivalries, Realms, Sites, Temples, HolySites, TechRings, Capitals, PolityRings and Selection under the map and clears the selection and highlights");
+            Check(app.Map.transform.childCount == 21 && app.SelectedSettlement == 0 && app.Map.HighlightTech == -1 && app.Map.HighlightPolity == 0 && ui.SelectedPolity == 0
+                  && app.Map.HighlightWar == 0 && ui.SelectedWar == 0 && !ui.WarDetailVisible,
+                "new world leaves only Edges, Rivalries, Realms, Sites, Temples, HolySites, TechRings, Capitals, PolityRings, WarRings, FrontLines, Fronts, Conquests, Tributes, TradeLinks, Roads, Dangers, Accords, Markets, Deposits and Selection under the map and clears the selection and highlights");
             Check(app.History.Count == 0 && app.History.StartYear == app.World.Year && app.History.IdeaHolders.Count == 0 && app.History.SettlementPopulation.Count == 0,
                 "new world resets the history (" + app.History.Count + " samples, start year " + app.History.StartYear + ")");
             ui.SelectTab(ViewerUI.Tab.History);
@@ -596,6 +605,8 @@ namespace CivSim.Editor
             if (h.InPolityShare[i] != share) return "share in a polity " + h.InPolityShare[i] + " vs " + share;
             float legit = pols > 0 ? (float)(w.Polities.Where(p => !p.Ended).Sum(p => p.Legitimacy) / pols) : float.NaN;
             if (!(h.MeanLegitimacy[i] == legit || (float.IsNaN(legit) && float.IsNaN(h.MeanLegitimacy[i])))) return "mean legitimacy " + h.MeanLegitimacy[i] + " vs " + legit;
+            int wars = w.Wars.Count(x => !x.Ended);
+            if (h.WarsActive[i] != wars) return "wars going on " + h.WarsActive[i] + " vs " + wars;
             foreach (var idea in HistoryRecorder.TopIdeas(w, ViewerUI.HistoryIdeas))
                 if (!h.IdeaHolders.TryGetValue(idea.Id, out var l) || l[i] != (float)idea.Holders) return idea.Name + " holders";
             foreach (var s in w.Settlements)
@@ -611,8 +622,10 @@ namespace CivSim.Editor
                 if (s.Alive ? soil != (float)s.SoilQuality : !float.IsNaN(soil)) return Names.Settlement(w, s.Id) + " soil";
                 int sp = s.Alive && s.PolityId > 0 && !w.Polities[s.PolityId - 1].Ended ? s.PolityId : 0;
                 if (h.SettlementPolity[s.Id][i] != sp) return Names.Settlement(w, s.Id) + " polity";
+                int sw = sp > 0 ? w.Polities[sp - 1].AtWar : 0;
+                if (h.SettlementWar[s.Id][i] != sw) return Names.Settlement(w, s.Id) + " war";
             }
-            return null;
+            return TradeSampleMismatch(w, h);
         }
 
         static void CheckHistory(ViewerApp app, ViewerUI ui)
@@ -734,18 +747,29 @@ namespace CivSim.Editor
             Check(bookBad == 0 && totalInv > 0, "technology at year " + w.Year + ": " + totalInv + " inventions, " + totalLost + " losses, "
                 + w.TechFirst.Count(f => f != 0) + " of " + Techs.Count + " techniques invented somewhere; TechInventions, TechLosses and TechFirst agree with the chronicle (" + bookBad + " differ)");
 
-            // Cached effect multipliers against the known techniques.
+            // Cached effect multipliers against the known techniques. With trade (M11) metalworking works in proportion
+            // to its metals' supply (at least MetalFloor) and salt cuts spoilage.
             int cacheBad = 0;
+            var tp = w.Params;
             foreach (var s in live)
             {
                 var k = KnownOf(s);
+                bool trade = tp.TradeEnabled && s.Supply != null;
                 double y = 1, c = 1, sp = 1, pl = 1, inv = 1, dg = 1, def = 0;
                 for (int t = 0; t < Techs.Count; t++)
-                    if (k[t]) { var d = Techs.All[t]; y *= d.Yield; c *= d.Craft; sp *= d.Spoilage; pl *= d.Plague; inv *= d.Invention; dg *= d.Degrade; def += d.Defense; }
+                    if (k[t])
+                    {
+                        var d = Techs.All[t];
+                        double m = 1;
+                        if (trade && (t == Techs.Bronze || t == Techs.BronzeArms)) m = tp.MetalFloor + (1 - tp.MetalFloor) * Math.Min(s.Supply[(int)Commodity.Copper], s.Supply[(int)Commodity.Tin]);
+                        else if (trade && t == Techs.Iron) m = tp.MetalFloor + (1 - tp.MetalFloor) * s.Supply[(int)Commodity.Iron];
+                        y *= 1 + m * (d.Yield - 1); c *= 1 + m * (d.Craft - 1); sp *= d.Spoilage; pl *= d.Plague; inv *= d.Invention; dg *= d.Degrade; def += m * d.Defense;
+                    }
+                if (trade) sp *= 1 - tp.SaltPreserve * s.Supply[(int)Commodity.Salt];
                 if (Math.Abs(y - s.TechYield) > 1e-12 || Math.Abs(c - s.TechCraft) > 1e-12 || Math.Abs(sp - s.TechSpoilage) > 1e-12 || Math.Abs(pl - s.TechPlague) > 1e-12
                     || Math.Abs(inv - s.TechInvention) > 1e-12 || Math.Abs(dg - s.TechDegrade) > 1e-12 || Math.Abs(def - s.TechDefense) > 1e-12) cacheBad++;
             }
-            Check(cacheBad == 0, "cached effect multipliers of " + live.Count + " settlements equal the products of their known techniques' effects (" + cacheBad + " differ)");
+            Check(cacheBad == 0, "cached effect multipliers of " + live.Count + " settlements equal the products of their known techniques' effects, metals and salt scaled by supply (" + cacheBad + " differ)");
 
             // Technology map mode.
             ui.SetMapMode(MapView.MapMode.Technology);

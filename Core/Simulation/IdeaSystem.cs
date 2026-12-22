@@ -50,7 +50,7 @@ namespace CivSim.Core.Simulation
                 {
                     var ch = s.Notables[i];
                     double u = rng.NextDouble();
-                    if (ch.Status != CharacterStatus.Active || ch.FoundedIdea >= 0 || ch.Role == CharacterRole.Priest) continue; // priests keep their faith
+                    if (ch.Status != CharacterStatus.Active || ch.FoundedIdea >= 0 || ch.Role == CharacterRole.Priest || ch.Role == CharacterRole.Merchant) continue; // priests keep their faith; merchants carry ideas, they don't found them (M11)
                     var c = s.Main(Math.Max(0, Math.Min(s.BandCount - 1, ch.AgeYears / AgeBands.Width)));
                     var eff = ch.EffectiveAxes(w.Defs);
                     double curZ = Math.Max(-3, Math.Min(3, c.AxisZ(DefaultDefs.Curiosity, eff[DefaultDefs.Curiosity])));
@@ -178,7 +178,8 @@ namespace CivSim.Core.Simulation
                 var a = Links.At(w, e.A); var b = Links.At(w, e.B);
                 if (a == null || b == null || !a.Alive || !b.Alive || a.Population <= 0 || b.Population <= 0) continue;
                 double need = Simulator.AnnualConsumption(a, p) + Simulator.AnnualConsumption(b, p);
-                double trade = Math.Min(1, (a.FoodTradedYear + b.FoodTradedYear + a.GoodsTradedYear + b.GoodsTradedYear) / Math.Max(1, 0.1 * need));
+                double trade = p.TradeEnabled ? TradeSystem.LinkTrade(w, a, b) // M11: ideas travel with merchants
+                    : Math.Min(1, (a.FoodTradedYear + b.FoodTradedYear + a.GoodsTradedYear + b.GoodsTradedYear) / Math.Max(1, 0.1 * need));
                 double k = p.IdeaContactRate * Map.Access(e.Distance, p) * (1 + p.IdeaTradeWeight * trade);
                 for (int j = 1; j <= nI; j++)
                 {
@@ -189,6 +190,14 @@ namespace CivSim.Core.Simulation
                     exposure[b.Id - 1][j] += kj * share[a.Id - 1][j];
                 }
             }
+
+            // Caravans and distant traders (M11) bring the ideas of their home towns.
+            for (int si = 0; si < nS; si++)
+                foreach (var (from, str) in w.Settlements[si].Contacts)
+                {
+                    double k = p.IdeaContactRate * p.ContactIdeas * str;
+                    for (int j = 1; j <= nI; j++) exposure[si][j] += k * share[from - 1][j];
+                }
 
             // An official faith is carried from the capital to every member (M9).
             for (int si = 0; si < nS; si++)

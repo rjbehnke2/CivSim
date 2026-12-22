@@ -7,7 +7,7 @@ namespace CivSim.Core.Simulation
     /// Sim.Cli batch runs, not research. Per-band arrays are indexed by age band (10 years each; the last band is open).
     /// Rates marked "annual" are converted to per season inside the loop.
     /// </summary>
-    public sealed class SimParams
+    public sealed partial class SimParams
     {
         // ---- World generation ----
         public int Settlements = 50;
@@ -210,7 +210,7 @@ namespace CivSim.Core.Simulation
 
         // ---- Occupations and goods (M5) ----
         /// <summary>Starting shares of farmers, artisans and soldiers in the working bands (1 and up; children farm).</summary>
-        public double[] InitialOccupationShare = { 0.85, 0.10, 0.05 };
+        public double[] InitialOccupationShare = { 0.83, 0.10, 0.05, 0.02 };
         /// <summary>Artisans and soldiers learn their trade: extra growth of their primary skill (crafting, combat) on
         /// entering each band.</summary>
         public double[] OccupationSkillBonus = { 0, 1.0, 1.5, 0.8, 0.3, 0, 0, 0, 0, 0 };
@@ -450,6 +450,63 @@ namespace CivSim.Core.Simulation
         /// their standing is driven by GeneralWarDrive while their polity is at war, and fades in peace.</summary>
         public double GeneralInitialStanding = 0.35, GeneralWinStanding = 0.15, GeneralLossStanding = 0.15, GeneralDeath = 0.1, GeneralWarDrive = 0.3;
 
+        // ---- Trade (M11, section 6.22; routes, caravans, bandits and seasons are in SimParams.Routes.cs) ----
+        public bool TradeEnabled = true;
+        /// <summary>Deposits: each site has each commodity with its DepositChance x DepositScale. A deposit worked by
+        /// DepositArtisans of the labor in crafts yields DepositOutput x the settlement's own need a year (up to
+        /// DepositArtisanCap times that with more artisans).</summary>
+        public double DepositScale = 1, DepositOutput = 5, DepositArtisans = 0.1, DepositArtisanCap = 1.5;
+        /// <summary>Commodity markets: price = value x (need / stock)^CommodityElasticity within [PriceFloor, PriceCap];
+        /// each season a share CommodityTradeRate x capacity x (1 - cheap / dear price) of the seller's stock moves,
+        /// when the dear price is above CommodityMargin x the cheap one. Luxuries are fully wanted at LuxuryWealth goods
+        /// per person.</summary>
+        public double CommodityElasticity = 0.7, PriceFloor = 0.2, PriceCap = 5, CommodityTradeRate = 0.15, CommodityMargin = 1.1, LuxuryWealth = 3;
+        /// <summary>Metals: bronze and bronze arms work in proportion to the supply of copper and tin (the lesser), iron
+        /// to iron's, with MetalFloor of the effect even without any. Salt cuts spoilage by SaltPreserve at full supply.</summary>
+        public double MetalFloor = 0.3, SaltPreserve = 0.15;
+        /// <summary>Merchants: capacity of a link = MerchantBase + MerchantGain x the ends' mean merchant labor share (at
+        /// most MerchantCapMax), x MarketCapacity at each market town; merchants keep MerchantCut of payments. Their job
+        /// share follows their income against farmers' (MerchantSeedPremium where there are none); MerchantRef is a
+        /// typical merchant share; ideas travel up to MerchantIdeas x faster on links busy with merchants.</summary>
+        public double MerchantBase = 0.6, MerchantGain = 15, MerchantCapMax = 2.5, MerchantCut = 0.1, MerchantSeedPremium = 1.2, MerchantRef = 0.02, MerchantIdeas = 1;
+        public double MerchantSmoothing = 0.3, MerchantShareMax = 0.12;
+        public double MarketCapacity = 1.3;
+        /// <summary>Market towns: links' trade value against the town's consumption, smoothed by MarketSmoothing, passes
+        /// MarketThreshold x the median settlement's (at least MarketFloor) with MarketPartners links each carrying MarketPartnerShare of consumption, in a town of at
+        /// least MarketMinPopulation x the starting size; lost below MarketKeep x the threshold. They draw migrants
+        /// (MarketAttraction added to attractiveness).</summary>
+        public double MarketPartnerShare = 0.02, MarketSmoothing = 0.3, MarketThreshold = 3.5, MarketFloor = 0.3, MarketMinPopulation = 0.5, MarketKeep = 0.5, MarketAttraction = 0.1;
+        public int MarketPartners = 3;
+        /// <summary>Merchant houses: a merchant's drive is the town's merchant income against MerchantWealth x its
+        /// consumption; above MerchantRiseDrive a merchant rises with chance MerchantRise x drive a year (an heir of a
+        /// remembered merchant house with MerchantHeirChance), at MerchantInitialStanding, in market towns only. A merchant of standing
+        /// MerchantCouncil in a council's capital leads the council. MerchantInequality x standing adds to inequality.</summary>
+        public double MerchantWealth = 0.02, MerchantRiseDrive = 0.3, MerchantRise = 0.08, MerchantHeirChance = 0.5, MerchantInitialStanding = 0.3, MerchantCouncil = 0.5, MerchantInequality = 0.1;
+        /// <summary>Inequality adds InequalityGrievance x inequality to non-merchants' grievance each season.</summary>
+        public double InequalityGrievance = 0.03;
+        /// <summary>Pacts and embargoes between neighbouring polities, each spring: pact chance PactRate x border trade
+        /// (value against PactTradeRef x the smaller side's consumption, at most 1) x (1 + PactMerchant x merchants'
+        /// standing) x (1 - enmity) x (1 - faith feud); embargo chance EmbargoRate x hostility (enmity + faith feud,
+        /// x1.5 for theocracies) x (1 - trade / 2), lasting EmbargoYears. A pact cuts war declarations by PactPeace;
+        /// merchants hold their polity back by MerchantPeace x standing x border trade.</summary>
+        public double PactTradeRef = 0.05, PactRate = 0.03, PactMerchant = 1, EmbargoRate = 0.02, PactPeace = 0.5, MerchantPeace = 0.5;
+        public int EmbargoYears = 10;
+        /// <summary>Tolls: a polity adopts them (a law) when its members' links carry TollAdopt x their consumption a
+        /// year and drops them below half that; each side of a border takes TollShare of commodity payments, none under
+        /// a pact. A polity holding MonopolyHold of the settled deposits of a commodity (two or more) adds MonopolyDuty on
+        /// its exports.</summary>
+        public double TollAdopt = 0.3, TollShare = 0.05, MonopolyHold = 0.5, MonopolyDuty = 0.2;
+        /// <summary>A shortage is chronicled when a needed commodity's supply falls below ShortageLow after at least
+        /// ShortageHigh the year before, at most once in ShortageYears per commodity.</summary>
+        public double ShortageLow = 0.35, ShortageHigh = 0.8;
+        public int ShortageYears = 20;
+        /// <summary>Trade as a cause of war (WarTrade x lure), luxuries at the capital in legitimacy (LuxuryLegitimacy x
+        /// (supply - 0.5)), and how strongly caravans' contacts carry ideas and techniques (ContactIdeas x a link's).</summary>
+        public double WarTrade = 0.7, LuxuryLegitimacy = 0.06, ContactIdeas = 1;
+        /// <summary>A link's trade for ideas and techniques: LinkTradeScale x its value against a tenth of the pair's
+        /// consumption (3 matches the M5-M10 measure, which used each town's total trade).</summary>
+        public double LinkTradeScale = 3;
+
         /// <summary>History buffer shared by a settlement's cohorts. Must cover the formative windows of everyone alive.</summary>
         public int HistoryCapacity = 256;
 
@@ -460,7 +517,7 @@ namespace CivSim.Core.Simulation
             foreach (var a in new[] { MortalityAnnual, FertilityAnnual, LaborShare, ConsumptionShare, HungerVulnerability,
                                        PlagueVulnerability, GrievanceAgeFactor, OccupationSkillBonus, MigrationAgeWeight })
                 if (a.Length != b) throw new ArgumentException("Per-band arrays must have AgeBandCount entries.");
-            if (InitialOccupationShare.Length != 3) throw new ArgumentException("InitialOccupationShare needs farmers, artisans, soldiers.");
+            if (InitialOccupationShare.Length != 4) throw new ArgumentException("InitialOccupationShare needs farmers, artisans, soldiers, merchants.");
             if (SkillGrowth.Length != b || SkillGrowthVar.Length != b) throw new ArgumentException("Skill growth tables need AgeBandCount rows.");
         }
     }

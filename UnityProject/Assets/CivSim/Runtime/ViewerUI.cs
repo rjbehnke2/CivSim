@@ -27,11 +27,16 @@ namespace CivSim.Viewer
     /// section in the settlement panel (polity, government, capital, joining, ruler and house, legitimacy and its
     /// terms, laws, treasury, the tax burden here), a Polities tab (standing and ended polities; a click rings the
     /// members on the map and opens a detail view of members and the polity's chronicle), a Polity map mode with its
-    /// legend, and polity series in the History tab. Event rows go through Story.EventText, so event types added later
-    /// (wars between polities) show without changes here.
+    /// legend, and polity series in the History tab. Wars (M10): a War section in the settlement panel (the war, side,
+    /// cause, score, battles, front, levy and weariness here, the side's general, tribute, and the battles and
+    /// conquests fought here), a Wars tab (going on and ended; a click opens a detail view of sides, strength,
+    /// generals and the war's chronicle, and rings both sides on the map), the current war, tribute, truces and
+    /// enmities in the polity detail view, a Wars map mode with its legend, and war series in the History tab. Event
+    /// rows go through Story.EventText, so event types added later show without changes here. Trade (M11): see
+    /// ViewerUITrade.cs (a Trade section, a Trade tab, Trade and Resources map modes and legends, trade history).
     /// Plain class over a root element, so it also works on a cloned tree with no panel (ViewerCheck).
     /// </summary>
-    public sealed class ViewerUI
+    public sealed partial class ViewerUI
     {
         public const int ChronicleLimit = 300;
         /// <summary>Entries the timeline asks for (TimelineOptions.MaxEntries).</summary>
@@ -41,12 +46,15 @@ namespace CivSim.Viewer
         /// <summary>Settlements named on the map (the largest), besides the selected one.</summary>
         public const int MapLabelCount = 10;
 
-        public enum Tab { Chronicle, Timeline, Faiths, Technology, History, Polities }
+        public enum Tab { Chronicle, Timeline, Faiths, Technology, History, Polities, Wars, Trade }
         /// <summary>Ended polities listed in the Polities tab (most recently ended first), and chronicle events in the
         /// polity detail view (newest first).</summary>
         public const int EndedPolitiesShown = 15, PolityEventsShown = 15;
         /// <summary>Standing polities given a swatch in the Polity legend.</summary>
         public const int LegendPolityCount = 10;
+        /// <summary>Ended wars in the Wars tab (most recently ended first), events in the war detail view (newest first),
+        /// battles and conquests in the settlement panel (newest first), and active wars in the Wars legend.</summary>
+        public const int EndedWarsShown = 20, WarEventsShown = 20, SettlementBattlesShown = 6, LegendWarCount = 8;
         /// <summary>Inventions the settlement panel lists as likely this year.</summary>
         public const int LikelyInventions = 3;
         /// <summary>Lines in the ideas chart.</summary>
@@ -60,21 +68,26 @@ namespace CivSim.Viewer
         const string TechLegend = "colour = techniques known (of " + "{0}" + "); settlements at each level:";
         const string SoilLegend = "colour = soil quality (worn land yields less); settlements in each band:";
         const string PolityLegend = "colour = polity, grey = independent; squares mark capitals, thick lines join members:";
+        const string WarLegend = "colour = polity, bright when at war and muted at peace; rings mark the sides:";
 
         readonly ViewerApp app;
         readonly VisualElement root, mapArea, mapLabels, faithLegend, notablesList, characterPanel,
-            chronicleTab, timelineTab, faithsTab, historyTab, whyPanel, techTab, settlementTechList, techLegendBox, polityTab, polityDetail;
+            chronicleTab, timelineTab, faithsTab, historyTab, whyPanel, techTab, settlementTechList, techLegendBox, polityTab, polityDetail,
+            warTab, warDetail, settlementBattleList;
         readonly Button playButton, stepButton, newWorldButton, closeCharacterButton, stateModeButton, faithModeButton,
             chronicleTabButton, timelineTabButton, faithsTabButton, historyTabButton, whyBackButton, whyCloseButton, highPriestButton,
-            techModeButton, soilModeButton, techTabButton, polityModeButton, polityTabButton, polityButton, rulerButton, polityDetailCloseButton;
+            techModeButton, soilModeButton, techTabButton, polityModeButton, polityTabButton, polityButton, rulerButton, polityDetailCloseButton,
+            warModeButton, warTabButton, warButton, warGeneralButton, warDetailCloseButton;
         readonly SliderInt speedSlider;
         readonly Toggle fastForwardToggle, chronicleFilterToggle;
         readonly TextField seedField;
         readonly Label dateLabel, speedLabel, settlementTitle, settlementNote, settlementStats, settlementIdeas, characterTitle, characterBody,
             chronicleCount, worldStats, legendLabel, hoverLabel, timelineHeader, faithsHeader, whyTitle, settlementTemple, settlementRivals, historyHeader,
-            settlementTech, settlementSoil, settlementTechTitle, techHeader, settlementPolity, settlementPolityTitle, polityHeader, polityDetailTitle;
+            settlementTech, settlementSoil, settlementTechTitle, techHeader, settlementPolity, settlementPolityTitle, polityHeader, polityDetailTitle,
+            settlementWar, settlementWarTitle, warHeader, warDetailTitle;
         readonly ListView chronicleList;
-        readonly ScrollView timelineScroll, faithsScroll, whyScroll, historyScroll, settlementScroll, techScroll, polityScroll, polityDetailScroll;
+        readonly ScrollView timelineScroll, faithsScroll, whyScroll, historyScroll, settlementScroll, techScroll, polityScroll, polityDetailScroll,
+            warScroll, warDetailScroll;
 
         readonly List<WorldEvent> chronicleItems = new List<WorldEvent>();
         readonly List<(int id, double share)> settlementIdeaShares = new List<(int, double)>();
@@ -115,6 +128,23 @@ namespace CivSim.Viewer
         readonly List<Label> polityEventRows = new List<Label>();
         readonly List<int> legendPolities = new List<int>();
         int polityShown, rulerShown = -1, selectedPolity;
+        // Wars (M10).
+        LineChart warsChart, battleDeathsChart, battlesChart, sWarChart;
+        readonly List<int> warTabIds = new List<int>();
+        readonly List<VisualElement> warTabRows = new List<VisualElement>();
+        readonly List<Label> warTabTexts = new List<Label>();
+        readonly List<ulong> settlementBattleIds = new List<ulong>();
+        readonly List<Label> settlementBattleRows = new List<Label>();
+        readonly List<ulong> warEventIds = new List<ulong>();
+        readonly List<Label> warEventRows = new List<Label>();
+        readonly List<int> warSideIds = new List<int>();
+        readonly List<Label> warSideRows = new List<Label>();
+        readonly List<int> warGeneralIds = new List<int>();
+        readonly List<Button> warGeneralRows = new List<Button>();
+        readonly List<int> legendWars = new List<int>();
+        int warShown, warGeneralShown = -1, selectedWar, polityWarShown;
+        Label polityWarRow;
+        string warKey, warDetailText = "";
         string polityDetailText = "";
         Label historySettlementHeader;
         VisualElement historySettlementBox;
@@ -236,6 +266,40 @@ namespace CivSim.Viewer
         public LineChart PolityShareChart { get { return polityShareChart; } }
         public LineChart SettlementPolityChart { get { return sPolityChart; } }
 
+        /// <summary>Settlement panel, War section: the war it links to (0: at peace), its button and text, the side's
+        /// general (-1: none shown), and the battles and conquests listed here (event ids and row texts).</summary>
+        public int WarShown { get { return warShown; } }
+        public string WarButtonText { get { return warButton.text; } }
+        public string SettlementWarText { get { return settlementWar.text; } }
+        public int WarGeneralShown { get { return warGeneralShown; } }
+        public string WarGeneralText { get { return warGeneralButton.text; } }
+        public IReadOnlyList<ulong> SettlementBattleIds { get { return settlementBattleIds; } }
+        public IEnumerable<string> SettlementBattleTexts { get { foreach (var l in settlementBattleRows) yield return l.text; } }
+        /// <summary>Wars tab: war ids in display order (going on, then ended) and their texts; the header.</summary>
+        public IReadOnlyList<int> WarTabIds { get { return warTabIds; } }
+        public IEnumerable<string> WarTabTexts { get { foreach (var l in warTabTexts) yield return l.text; } }
+        public string WarHeaderText { get { return warHeader.text; } }
+        /// <summary>The war open in the detail view and ringed on the map (0: none): its sides (polity ids), generals
+        /// (character ids) and chronicle (event ids), with their texts.</summary>
+        public int SelectedWar { get { return selectedWar; } }
+        public bool WarDetailVisible { get { return !warDetail.ClassListContains("hidden"); } }
+        public string WarDetailTitle { get { return warDetailTitle.text; } }
+        public string WarDetailText { get { return warDetailText; } }
+        public IReadOnlyList<int> WarSideIds { get { return warSideIds; } }
+        public IEnumerable<string> WarSideTexts { get { foreach (var l in warSideRows) yield return l.text; } }
+        public IReadOnlyList<int> WarGeneralIds { get { return warGeneralIds; } }
+        public IEnumerable<string> WarGeneralTexts { get { foreach (var b in warGeneralRows) yield return b.text; } }
+        public IReadOnlyList<ulong> WarEventIds { get { return warEventIds; } }
+        public IEnumerable<string> WarEventTexts { get { foreach (var l in warEventRows) yield return l.text; } }
+        /// <summary>Polity detail view: the war it links to (0: none).</summary>
+        public int PolityWarShown { get { return polityWarShown; } }
+        /// <summary>Wars legend: the active wars given a swatch, in order.</summary>
+        public IReadOnlyList<int> LegendWars { get { return legendWars; } }
+        public LineChart WarsChart { get { return warsChart; } }
+        public LineChart BattleDeathsChart { get { return battleDeathsChart; } }
+        public LineChart BattlesChart { get { return battlesChart; } }
+        public LineChart SettlementWarChart { get { return sWarChart; } }
+
         /// <summary>The story lookups for the world as it is now (rebuilt when the season or the chronicle changes).</summary>
         public StoryIndex Story
         {
@@ -275,6 +339,20 @@ namespace CivSim.Viewer
             polityButton = Q<Button>("polityButton");
             rulerButton = Q<Button>("rulerButton");
             polityDetailCloseButton = Q<Button>("polityDetailCloseButton");
+            warModeButton = Q<Button>("warModeButton");
+            warTabButton = Q<Button>("warTabButton");
+            warButton = Q<Button>("warButton");
+            warGeneralButton = Q<Button>("warGeneralButton");
+            warDetailCloseButton = Q<Button>("warDetailCloseButton");
+            settlementWar = Q<Label>("settlementWar");
+            settlementWarTitle = Q<Label>("settlementWarTitle");
+            settlementBattleList = Q<VisualElement>("settlementBattleList");
+            warHeader = Q<Label>("warHeader");
+            warDetailTitle = Q<Label>("warDetailTitle");
+            warTab = Q<VisualElement>("warTab");
+            warDetail = Q<VisualElement>("warDetail");
+            warScroll = Q<ScrollView>("warScroll");
+            warDetailScroll = Q<ScrollView>("warDetailScroll");
             settlementPolity = Q<Label>("settlementPolity");
             settlementPolityTitle = Q<Label>("settlementPolityTitle");
             polityHeader = Q<Label>("polityHeader");
@@ -345,11 +423,17 @@ namespace CivSim.Viewer
             polityButton.clicked += ClickPolityButton;
             rulerButton.clicked += ClickRuler;
             polityDetailCloseButton.clicked += ClosePolity;
+            warModeButton.clicked += () => SetMapMode(MapView.MapMode.Wars);
+            warTabButton.clicked += () => SelectTab(Tab.Wars);
+            warButton.clicked += ClickWarButton;
+            warGeneralButton.clicked += ClickWarGeneral;
+            warDetailCloseButton.clicked += CloseWar;
             chronicleTabButton.clicked += () => SelectTab(Tab.Chronicle);
             timelineTabButton.clicked += () => SelectTab(Tab.Timeline);
             faithsTabButton.clicked += () => SelectTab(Tab.Faiths);
             historyTabButton.clicked += () => SelectTab(Tab.History);
             highPriestButton.clicked += ClickHighPriest;
+            InitTrade();
             BuildHistoryCharts();
             whyBackButton.clicked += WhyBack;
             whyCloseButton.clicked += CloseWhy;
@@ -433,10 +517,12 @@ namespace CivSim.Viewer
         {
             newWorldButton.SetEnabled(true);
             chronicleSeen = -1;
-            notablesKey = timelineKey = faithsKey = historyKey = techKey = settlementTechKey = polityKey = null;
-            if (app.Map != null) { app.Map.HighlightTech = -1; app.Map.HighlightPolity = 0; }
+            notablesKey = timelineKey = faithsKey = historyKey = techKey = settlementTechKey = polityKey = warKey = tradeKey = null;
+            if (app.Map != null) { app.Map.HighlightTech = -1; app.Map.HighlightPolity = 0; app.Map.HighlightWar = 0; }
             selectedPolity = 0;
+            selectedWar = 0;
             polityDetail.AddToClassList("hidden");
+            warDetail.AddToClassList("hidden");
             story = null;
             shownCharacter = -1;
             characterPanel.AddToClassList("hidden");
@@ -490,6 +576,8 @@ namespace CivSim.Viewer
                 templeRivalIds.Clear();
                 SetHighPriest(-1, "");
                 RefreshPolitySection(w, null);
+                RefreshWarSection(w, null);
+                RefreshTradeSection(w, null);
                 RefreshTechnology(w, null);
                 SetNotables(w, null);
                 return;
@@ -521,6 +609,8 @@ namespace CivSim.Viewer
             settlementStats.text = sb.ToString();
             settlementIdeas.text = IdeasHere(w, s);
             RefreshPolitySection(w, s);
+            RefreshWarSection(w, s);
+            RefreshTradeSection(w, s);
             RefreshTemple(w, s);
             RefreshTechnology(w, s);
             SetNotables(w, s);
@@ -615,6 +705,12 @@ namespace CivSim.Viewer
         /// <summary>Scroll the settlement panel so the Polity section is in view.</summary>
         public void ScrollToPolity() { settlementScroll.ScrollTo(rulerButton.ClassListContains("hidden") ? (VisualElement)settlementPolity : rulerButton); }
 
+        /// <summary>Scroll the History tab to the war charts.</summary>
+        public void ScrollHistoryToWars() { historyScroll.ScrollTo(battlesChart.ReadoutLabel); }
+
+        /// <summary>Scroll the settlement panel so the War section is in view.</summary>
+        public void ScrollToWar() { settlementScroll.ScrollTo(settlementBattleList); }
+
         /// <summary>Scroll the History tab to the technology and soil charts.</summary>
         public void ScrollHistoryToTechnology() { historyScroll.ScrollTo(techEventsChart.ReadoutLabel); }
 
@@ -666,7 +762,7 @@ namespace CivSim.Viewer
             notableGroups.Clear();
             if (s == null) return;
             if (s.Notables.Count == 0) { notablesList.Add(new Label("(none)")); return; }
-            foreach (var role in new[] { CharacterRole.Rebel, CharacterRole.Priest, CharacterRole.Prophet, CharacterRole.Ruler, CharacterRole.General })
+            foreach (var role in new[] { CharacterRole.Rebel, CharacterRole.Priest, CharacterRole.Prophet, CharacterRole.Ruler, CharacterRole.General, CharacterRole.Merchant })
             {
                 int n = 0;
                 foreach (var ch in s.Notables) if (ch.Role == role) n++;
@@ -691,7 +787,7 @@ namespace CivSim.Viewer
 
         public static string RoleGroup(CharacterRole role)
         {
-            return role == CharacterRole.Priest ? "Priests" : role == CharacterRole.Prophet ? "Prophets" : role == CharacterRole.Ruler ? "Rulers" : role == CharacterRole.General ? "Generals" : "Rebels";
+            return role == CharacterRole.Priest ? "Priests" : role == CharacterRole.Prophet ? "Prophets" : role == CharacterRole.Ruler ? "Rulers" : role == CharacterRole.General ? "Generals" : role == CharacterRole.Merchant ? "Merchants" : "Rebels";
         }
 
         static string NotableLine(World w, Character ch)
@@ -705,6 +801,7 @@ namespace CivSim.Viewer
             }
             else if (ch.Role == CharacterRole.Prophet) role = ", prophet";
             else if (ch.Role == CharacterRole.General) role = ", general";
+            else if (ch.Role == CharacterRole.Merchant) role = ", merchant";
             else if (ch.Role == CharacterRole.Ruler)
             {
                 var s = ch.Settlement > 0 ? w.Settlements[ch.Settlement - 1] : null;
@@ -1248,6 +1345,7 @@ namespace CivSim.Viewer
             polityMemberRows.Clear();
             polityEventIds.Clear();
             polityEventRows.Clear();
+            polityWarShown = 0;
             if (w == null || selectedPolity <= 0 || selectedPolity > w.Polities.Count)
             {
                 polityDetailText = "";
@@ -1258,10 +1356,23 @@ namespace CivSim.Viewer
             var x = Story;
             var pol = w.Polities[selectedPolity - 1];
             polityDetailTitle.text = Cap(Names.Polity(w, pol.Id));
-            polityDetailText = PolityLine(x, pol) + (pol.Ended ? "" : "\n" + LegitimacyText(w, pol));
+            string relations = PolityWarText(w, pol);
+            polityDetailText = PolityLine(x, pol) + (pol.Ended ? "" : "\n" + LegitimacyText(w, pol)) + (relations.Length > 0 ? "\n" + relations : "");
             var summary = new Label(polityDetailText);
             summary.AddToClassList("why-line");
             polityDetailScroll.Add(summary);
+            var current = pol.Ended ? null : WarSystem.Of(w, pol);
+            polityWarShown = current != null ? current.Id : 0;
+            polityWarRow = null;
+            if (current != null)
+            {
+                int wid = current.Id;
+                polityWarRow = new Label("Open " + Names.War(w, wid));
+                polityWarRow.AddToClassList("tech-row");
+                polityWarRow.AddToClassList("link");
+                polityWarRow.AddManipulator(new Clickable(() => OpenWar(wid)));
+                polityDetailScroll.Add(polityWarRow);
+            }
             if (pol.Members.Count > 0)
             {
                 var head = new Label("Members (" + pol.Members.Count + ")");
@@ -1332,6 +1443,453 @@ namespace CivSim.Viewer
                 + ", legitimacy " + Pct(pol.Legitimacy) + ")";
         }
 
+        // ---------- wars ----------
+
+        /// <summary>"+0.32 (favours the attackers)", "-0.10 (favours the defenders)", "+0.00 (even)".</summary>
+        public static string ScoreText(double score)
+        {
+            return Signed(score) + (score > 0 ? " (favours the attackers)" : score < 0 ? " (favours the defenders)" : " (even)");
+        }
+
+        /// <summary>Live members of a polity (0 for an ended one).</summary>
+        public static int LiveMembers(World w, int polityId)
+        {
+            if (polityId <= 0 || polityId > w.Polities.Count) return 0;
+            int n = 0;
+            foreach (int id in w.Polities[polityId - 1].Members) if (w.Settlements[id - 1].Alive) n++;
+            return n;
+        }
+
+        /// <summary>The settlement panel's War section: the war its polity is in, or peace with tribute and truces.</summary>
+        void RefreshWarSection(World w, Settlement s)
+        {
+            var pol = s != null ? StandingPolityOf(w, s) : null;
+            var war = pol != null ? WarSystem.Of(w, pol) : null;
+            warShown = war != null ? war.Id : 0;
+            warButton.EnableInClassList("hidden", war == null);
+            warButton.text = war != null ? Cap(Names.War(w, war.Id)) : "";
+            if (w == null || s == null) { settlementWar.text = ""; SetWarGeneral(-1, ""); SetBattleRows(w, null); return; }
+            settlementWar.text = war != null ? WarSectionText(w, war, pol, s) : PeaceText(w, pol, s);
+            int g = war == null ? -1 : pol.Id == war.Attacker ? war.AttackerGeneral : war.DefenderGeneral;
+            if (g > 0 && g <= w.Characters.Count)
+            {
+                var ch = w.CharacterById(g);
+                SetWarGeneral(g, "Its general: " + Names.Character(w, g) + ", " + ch.AgeYears + (ch.Alive ? "" : " (" + ch.Status.ToString().ToLowerInvariant() + ")")
+                    + ", standing " + F2(ch.Standing));
+            }
+            else SetWarGeneral(-1, "");
+            SetBattleRows(w, s);
+        }
+
+        /// <summary>The War section's text for a settlement whose polity is at war.</summary>
+        public static string WarSectionText(World w, War war, Polity pol, Settlement s)
+        {
+            bool att = war.Attacker == pol.Id;
+            var sb = new StringBuilder();
+            sb.Append("Side: ").Append(att ? "attacker" : "defender").Append(", against ").Append(Names.Polity(w, att ? war.Defender : war.Attacker)).Append('\n');
+            sb.Append("Cause: ").Append(war.Cause).Append("; began year ").Append(World.YearOf(war.StartSeason)).Append('\n');
+            sb.Append("Score ").Append(ScoreText(war.Score)).Append('\n');
+            sb.Append("Battles ").Append(war.Battles).Append(", conquests ").Append(war.Conquests).Append("; dead: attackers ").Append(N(war.AttackerDeaths))
+              .Append(", defenders ").Append(N(war.DefenderDeaths)).Append('\n');
+            sb.Append("Front: ").Append(war.Front == s.Id ? "here (under attack)" : war.Front > 0 ? Names.Settlement(w, war.Front) : "none yet").Append('\n');
+            sb.Append("Levy this season: ").Append(s.Levy > 0 ? SharePct(s.Levy) + " of farmers called up" : "none").Append('\n');
+            sb.Append("War weariness here: ").Append(BurdenText(s.WarBurden)).Append(" grievance a season");
+            foreach (var line in TributeLines(w, pol)) sb.Append('\n').Append(line);
+            return sb.ToString();
+        }
+
+        /// <summary>The War section at peace: tribute paid or received and truces.</summary>
+        public static string PeaceText(World w, Polity pol, Settlement s)
+        {
+            if (!s.Alive) return "Abandoned.";
+            if (pol == null) return "At peace: independent settlements fight no wars.";
+            var sb = new StringBuilder("At peace.");
+            foreach (var line in TributeLines(w, pol)) sb.Append('\n').Append(line);
+            var truces = TruceTexts(w, pol);
+            if (truces.Count > 0) sb.Append("\nTruces: ").Append(string.Join(", ", truces));
+            return sb.ToString();
+        }
+
+        /// <summary>"Pays tribute to X until year Y (N paid last year)" and "Receives tribute from Z until year Y".</summary>
+        public static List<string> TributeLines(World w, Polity pol)
+        {
+            var lines = new List<string>();
+            if (pol == null) return lines;
+            if (MapView.TributeActive(w, pol))
+                lines.Add("Pays tribute to " + Names.Polity(w, pol.TributeTo) + " until year " + World.YearOf(pol.TributeUntil) + " (" + N((long)Math.Round(pol.TributePaidYear)) + " paid last year)");
+            foreach (var q in w.Polities)
+                if (q != pol && q.TributeTo == pol.Id && MapView.TributeActive(w, q))
+                    lines.Add("Receives tribute from " + Names.Polity(w, q.Id) + " until year " + World.YearOf(q.TributeUntil));
+            return lines;
+        }
+
+        /// <summary>Truces with a polity still in force (World.Truces), by polity id: "the Ulby league until year 140".</summary>
+        public static List<string> TruceTexts(World w, Polity pol)
+        {
+            var list = new List<(int other, int until)>();
+            foreach (var kv in w.Truces)
+            {
+                int lo = (int)(kv.Key / 1_000_000), hi = (int)(kv.Key % 1_000_000);
+                if ((lo != pol.Id && hi != pol.Id) || w.Season >= kv.Value) continue;
+                list.Add((lo == pol.Id ? hi : lo, kv.Value));
+            }
+            list.Sort((a, b) => a.other.CompareTo(b.other));
+            return list.Select(t => Names.Polity(w, t.other) + " until year " + World.YearOf(t.until)).ToList();
+        }
+
+        /// <summary>Enmity a polity holds (from it) or is held in (towards it), strongest first (ties: lower id).</summary>
+        public static List<(int other, double v)> Enmities(World w, int polityId, bool held)
+        {
+            var list = new List<(int, double)>();
+            foreach (var key in w.Enmity.Keys)
+            {
+                int from = (int)(key / 1_000_000), to = (int)(key % 1_000_000);
+                if (held && from == polityId) list.Add((to, WarSystem.Enmity(w, from, to)));
+                else if (!held && to == polityId) list.Add((from, WarSystem.Enmity(w, from, to)));
+            }
+            list.Sort((a, b) => a.Item2 != b.Item2 ? b.Item2.CompareTo(a.Item2) : a.Item1.CompareTo(b.Item1));
+            return list;
+        }
+
+        /// <summary>The polity detail view's war lines: current war or peace, truces, tribute and enmities.</summary>
+        public static string PolityWarText(World w, Polity pol)
+        {
+            if (pol.Ended) return "";
+            var sb = new StringBuilder();
+            var war = WarSystem.Of(w, pol);
+            if (war != null) sb.Append("At war: ").Append(Names.War(w, war.Id)).Append(", as the ").Append(war.Attacker == pol.Id ? "attacker" : "defender")
+                .Append(" since year ").Append(World.YearOf(war.StartSeason)).Append("; score ").Append(ScoreText(war.Score));
+            else sb.Append("At peace");
+            var truces = TruceTexts(w, pol);
+            if (truces.Count > 0) sb.Append("\nTruces: ").Append(string.Join(", ", truces));
+            foreach (var line in TributeLines(w, pol)) sb.Append('\n').Append(line);
+            var holds = Enmities(w, pol.Id, true);
+            var held = Enmities(w, pol.Id, false);
+            if (holds.Count == 0 && held.Count == 0) sb.Append("\nNo enmities.");
+            if (holds.Count > 0) sb.Append("\nEnmity it holds: ").Append(string.Join(", ", holds.Select(e => Names.Polity(w, e.other) + " " + F2(e.v))));
+            if (held.Count > 0) sb.Append("\nEnmity held against it: ").Append(string.Join(", ", held.Select(e => Names.Polity(w, e.other) + " " + F2(e.v))));
+            return sb.ToString();
+        }
+
+        void SetWarGeneral(int id, string text)
+        {
+            warGeneralShown = id;
+            warGeneralButton.text = text;
+            warGeneralButton.EnableInClassList("hidden", id <= 0);
+        }
+
+        /// <summary>The settlement panel's war button (open the war in the Wars tab) and general button (biography).</summary>
+        public void ClickWarButton() { if (warShown > 0) OpenWar(warShown); }
+        public void ClickWarGeneral() { if (warGeneralShown > 0) ShowCharacter(warGeneralShown); }
+        /// <summary>The polity detail view's war row: open the war.</summary>
+        public void ClickPolityWar() { if (polityWarShown > 0) OpenWar(polityWarShown); }
+
+        /// <summary>Battles and conquests at a settlement (WorldEvent.Settlement), newest first, at most max; total counts all.</summary>
+        public static List<WorldEvent> SettlementBattles(World w, int settlementId, int max, out int total)
+        {
+            var list = new List<WorldEvent>();
+            total = 0;
+            for (int i = w.Chronicle.Count - 1; i >= 0; i--)
+            {
+                var e = w.Chronicle[i];
+                if (e.Settlement != settlementId || (e.Type != WorldEventType.Battle && e.Type != WorldEventType.Conquest)) continue;
+                total++;
+                if (list.Count < max) list.Add(e);
+            }
+            return list;
+        }
+
+        void SetBattleRows(World w, Settlement s)
+        {
+            settlementBattleList.Clear();
+            settlementBattleIds.Clear();
+            settlementBattleRows.Clear();
+            if (w == null || s == null) return;
+            var x = Story;
+            var events = SettlementBattles(w, s.Id, SettlementBattlesShown, out int total);
+            var head = new Label(total == 0 ? "No battles fought here." : "Battles and conquests here (" + total + (total > events.Count ? ", newest " + events.Count + " shown" : "") + "):");
+            head.AddToClassList("tech-domain");
+            settlementBattleList.Add(head);
+            foreach (var e in events)
+            {
+                ulong id = e.Id;
+                var row = new Label("Y" + World.YearOf(e.Season) + "  " + EventText.Sentence(x, e, s.Id));
+                row.AddToClassList("tech-row");
+                row.AddToClassList("link");
+                Action open = () => ShowWhy(id);
+                row.userData = open;
+                row.AddManipulator(new Clickable(open));
+                settlementBattleList.Add(row);
+                settlementBattleIds.Add(id);
+                settlementBattleRows.Add(row);
+            }
+        }
+
+        /// <summary>Click battle row i of the settlement panel (Why?).</summary>
+        public void ClickSettlementBattle(int i) { ((Action)settlementBattleRows[i].userData)(); }
+
+        /// <summary>Wars going on, newest first (ties: higher id).</summary>
+        public static List<War> ActiveWars(World w)
+        {
+            var list = new List<War>();
+            foreach (var war in w.Wars) if (!war.Ended) list.Add(war);
+            list.Sort((a, b) => a.StartSeason != b.StartSeason ? b.StartSeason.CompareTo(a.StartSeason) : b.Id.CompareTo(a.Id));
+            return list;
+        }
+
+        /// <summary>Ended wars, most recently ended first (ties: higher id), at most max.</summary>
+        public static List<War> EndedWars(World w, int max)
+        {
+            var list = new List<War>();
+            foreach (var war in w.Wars) if (war.Ended) list.Add(war);
+            list.Sort((a, b) => a.EndSeason != b.EndSeason ? b.EndSeason.CompareTo(a.EndSeason) : b.Id.CompareTo(a.Id));
+            if (list.Count > max) list.RemoveRange(max, list.Count - max);
+            return list;
+        }
+
+        /// <summary>A Wars-tab entry: name; cause and years; battles, conquests and deaths each side; outcome and winner
+        /// (or the score and front of a war going on).</summary>
+        public static string WarLine(World w, War war)
+        {
+            var sb = new StringBuilder();
+            sb.Append(Cap(Names.War(w, war.Id))).Append('\n');
+            sb.Append("Cause: ").Append(war.Cause).Append(", ").Append(war.Ended ? "years " + World.YearOf(war.StartSeason) + "-" + World.YearOf(war.EndSeason) : "since year " + World.YearOf(war.StartSeason)).Append('\n');
+            sb.Append("Battles ").Append(war.Battles).Append(", conquests ").Append(war.Conquests).Append("; dead: attackers ").Append(N(war.AttackerDeaths))
+              .Append(", defenders ").Append(N(war.DefenderDeaths)).Append('\n');
+            if (war.Ended) sb.Append("Outcome: ").Append(war.Outcome).Append(war.Winner > 0 ? ", won by " + Names.Polity(w, war.Winner) : ", no winner");
+            else sb.Append("Going on: score ").Append(ScoreText(war.Score)).Append(", front ").Append(war.Front > 0 ? Names.Settlement(w, war.Front) : "none yet");
+            return sb.ToString();
+        }
+
+        /// <summary>The Wars tab: wars going on, then recently ended ones. Rebuilt each season.</summary>
+        void RefreshWarTab(bool force)
+        {
+            var w = app.World;
+            if (w == null) return;
+            string key = w.GetHashCode() + ":" + w.Season + ":" + w.Wars.Count;
+            if (!force && key == warKey) return;
+            warKey = key;
+            warScroll.Clear();
+            warTabIds.Clear();
+            warTabRows.Clear();
+            warTabTexts.Clear();
+            var active = ActiveWars(w);
+            int ended = w.Wars.Count - active.Count, battles = 0, conquests = 0;
+            long dead = 0;
+            foreach (var war in w.Wars) { battles += war.Battles; conquests += war.Conquests; dead += war.AttackerDeaths + war.DefenderDeaths; }
+            warHeader.text = w.Wars.Count == 0 ? "No wars yet. Polities go to war over ambition, hunger, faith and revenge."
+                : active.Count + (active.Count == 1 ? " war" : " wars") + " going on, " + ended + " ended; " + N(battles) + " battles, " + N(conquests) + " settlements conquered, "
+                  + N(dead) + " killed in battle. Click a war to see its sides and story and ring them on the map.";
+            if (active.Count > 0) AddWarGroup("Going on (" + active.Count + ")");
+            foreach (var war in active) AddWarRow(w, war);
+            var gone = EndedWars(w, EndedWarsShown);
+            if (gone.Count > 0) AddWarGroup("Ended (" + ended + (ended > gone.Count ? ", latest " + gone.Count + " shown" : "") + ")");
+            foreach (var war in gone) AddWarRow(w, war);
+            RenderWarDetail();
+        }
+
+        void AddWarGroup(string text)
+        {
+            var head = new Label(text);
+            head.AddToClassList("faith-group");
+            warScroll.Add(head);
+        }
+
+        void AddWarRow(World w, War war)
+        {
+            int id = war.Id;
+            var row = new VisualElement();
+            row.AddToClassList("faith-row");
+            row.AddToClassList("polity-row");
+            row.EnableInClassList("selected", selectedWar == id);
+            var swatch = new VisualElement();
+            swatch.AddToClassList("faith-swatch");
+            swatch.style.backgroundColor = war.Ended ? MapView.IndependentColor : MapView.AttackerColor;
+            row.Add(swatch);
+            var text = new Label(WarLine(w, war));
+            text.AddToClassList("faith-row-text");
+            row.Add(text);
+            Action open = () => SelectWar(selectedWar == id ? 0 : id);
+            row.userData = open;
+            row.AddManipulator(new Clickable(open));
+            warScroll.Add(row);
+            warTabIds.Add(id);
+            warTabRows.Add(row);
+            warTabTexts.Add(text);
+        }
+
+        /// <summary>Click Wars-tab row i (ring both sides and open it; again to close).</summary>
+        public void ClickWarRow(int i) { ((Action)warTabRows[i].userData)(); }
+        /// <summary>Click side row i (open the polity), general i (biography) or event row i (Why?) of the war detail view.</summary>
+        public void ClickWarSide(int i) { ((Action)warSideRows[i].userData)(); }
+        public void ClickWarGeneralRow(int i) { ((Action)warGeneralRows[i].userData)(); }
+        public void ClickWarEvent(int i) { ((Action)warEventRows[i].userData)(); }
+
+        /// <summary>Show a war in the Wars tab's detail view and ring its sides on the map.</summary>
+        public void OpenWar(int id)
+        {
+            SelectTab(Tab.Wars);
+            SelectWar(id);
+        }
+
+        /// <summary>Ring a war's sides and open its detail view (0 closes both).</summary>
+        public void SelectWar(int id)
+        {
+            var w = app.World;
+            selectedWar = w != null && id > 0 && id <= w.Wars.Count ? id : 0;
+            if (app.Map != null)
+            {
+                app.Map.HighlightWar = selectedWar;
+                if (w != null) app.Map.Refresh(w, app.SelectedSettlement);
+            }
+            for (int i = 0; i < warTabRows.Count; i++) warTabRows[i].EnableInClassList("selected", warTabIds[i] == selectedWar);
+            RenderWarDetail();
+            RefreshLegend();
+        }
+
+        public void CloseWar() { SelectWar(0); }
+
+        /// <summary>The events of a war (WorldEvent.War), newest first, at most max; total counts all. Only the span of
+        /// the chronicle from the declaration on is read.</summary>
+        public static List<WorldEvent> WarEvents(World w, War war, int max, out int total)
+        {
+            var list = new List<WorldEvent>();
+            total = 0;
+            for (int i = w.Chronicle.Count - 1; i >= 0; i--)
+            {
+                var e = w.Chronicle[i];
+                if (e.Id < war.StartEvent) break;
+                if (e.War != war.Id) continue;
+                total++;
+                if (list.Count < max) list.Add(e);
+            }
+            return list;
+        }
+
+        /// <summary>"Attacker: The chiefdom of Ulby, 5 members, strength 320 now" (or when it fell), and the winner.</summary>
+        public static string WarSideLine(World w, War war, bool attacker)
+        {
+            int id = attacker ? war.Attacker : war.Defender;
+            var pol = w.Polities[id - 1];
+            return (attacker ? "Attacker: " : "Defender: ") + Cap(Names.Polity(w, id))
+                + (pol.Ended ? ", fell year " + World.YearOf(pol.EndSeason) : ", " + LiveMembers(w, id) + (LiveMembers(w, id) == 1 ? " member" : " members") + ", strength " + N((long)Math.Round(WarSystem.Strength(w, pol))) + " now")
+                + (war.Ended && war.Winner == id ? "; the winner" : "");
+        }
+
+        /// <summary>The war detail view: summary, sides with strength (click: polity), generals (click: biography) and
+        /// the war's chronicle (click: Why?).</summary>
+        void RenderWarDetail()
+        {
+            var w = app.World;
+            warDetailScroll.Clear();
+            warSideIds.Clear(); warSideRows.Clear();
+            warGeneralIds.Clear(); warGeneralRows.Clear();
+            warEventIds.Clear(); warEventRows.Clear();
+            if (w == null || selectedWar <= 0 || selectedWar > w.Wars.Count)
+            {
+                warDetailText = "";
+                warDetailTitle.text = "";
+                warDetail.AddToClassList("hidden");
+                return;
+            }
+            var x = Story;
+            var war = w.Wars[selectedWar - 1];
+            warDetailTitle.text = Cap(Names.War(w, war.Id));
+            warDetailText = WarLine(w, war);
+            var summary = new Label(warDetailText);
+            summary.AddToClassList("why-line");
+            warDetailScroll.Add(summary);
+
+            var sh = new Label("Sides");
+            sh.AddToClassList("polity-sub");
+            warDetailScroll.Add(sh);
+            foreach (bool attacker in new[] { true, false })
+            {
+                int pid = attacker ? war.Attacker : war.Defender;
+                var row = new Label(WarSideLine(w, war, attacker));
+                row.AddToClassList("tech-row");
+                row.AddToClassList("link");
+                row.AddToClassList(attacker ? "attacker" : "defender");
+                Action open = () => OpenPolity(pid);
+                row.userData = open;
+                row.AddManipulator(new Clickable(open));
+                warDetailScroll.Add(row);
+                warSideIds.Add(pid);
+                warSideRows.Add(row);
+            }
+
+            var gh = new Label("Generals");
+            gh.AddToClassList("polity-sub");
+            warDetailScroll.Add(gh);
+            foreach (bool attacker in new[] { true, false })
+            {
+                int g = attacker ? war.AttackerGeneral : war.DefenderGeneral;
+                if (g <= 0 || g > w.Characters.Count) continue;
+                var ch = w.CharacterById(g);
+                int gid = g;
+                Action open = () => ShowCharacter(gid);
+                var b = new Button(open)
+                {
+                    text = (attacker ? "Attackers: " : "Defenders: ") + Names.Character(w, g) + ", " + ch.AgeYears + (ch.Alive ? "" : " (" + ch.Status.ToString().ToLowerInvariant() + ")")
+                        + ", standing " + F2(ch.Standing)
+                };
+                b.userData = open;
+                b.AddToClassList("notable-button");
+                warDetailScroll.Add(b);
+                warGeneralIds.Add(g);
+                warGeneralRows.Add(b);
+            }
+            if (warGeneralIds.Count == 0) warDetailScroll.Add(new Label("No general leads either side yet.") { name = "noGenerals" });
+
+            var events = WarEvents(w, war, WarEventsShown, out int total);
+            var eh = new Label("Its chronicle (" + total + (total > events.Count ? " events, newest " + events.Count + " shown" : total == 1 ? " event" : " events") + ")");
+            eh.AddToClassList("polity-sub");
+            warDetailScroll.Add(eh);
+            foreach (var e in events)
+            {
+                ulong id = e.Id;
+                var row = new Label("Y" + World.YearOf(e.Season) + " " + SeasonNames[World.SeasonOfYear(e.Season)] + "  " + EventText.Sentence(x, e, -1));
+                row.AddToClassList("story-row");
+                row.AddToClassList("link");
+                Action open = () => ShowWhy(id);
+                row.userData = open;
+                row.AddManipulator(new Clickable(open));
+                warDetailScroll.Add(row);
+                warEventIds.Add(id);
+                warEventRows.Add(row);
+            }
+            warDetail.RemoveFromClassList("hidden");
+        }
+
+        /// <summary>Wars legend: markers, then the wars going on.</summary>
+        void WarLegendItems(World w)
+        {
+            int conquered = MapView.RecentlyConquered(w).Count, tribute = 0;
+            foreach (var pol in w.Polities) if (MapView.TributeActive(w, pol)) tribute++;
+            var markers = LegendRow(null);
+            AddMarker(markers, "attacker", "attacking side");
+            AddMarker(markers, "defender", "defending side");
+            AddMarker(markers, "front", "front (cross; line from the attackers)");
+            AddMarker(markers, "conquered", "conquered in the last " + MapView.RecentConquestYears + " years (" + conquered + ")");
+            AddMarker(markers, "tribute", "tribute, payer to receiver (" + tribute + ")");
+            var active = ActiveWars(w);
+            var row = LegendRow("Wars:");
+            for (int k = 0; k < active.Count && k < LegendWarCount; k++)
+            {
+                legendWars.Add(active[k].Id);
+                AddLegendItem(MapView.PolityColor(active[k].Attacker), WarLegendText(w, active[k]), row);
+            }
+            if (active.Count > LegendWarCount) AddLegendItem(new Color(0, 0, 0, 0), "and " + (active.Count - LegendWarCount) + " more", row);
+            if (active.Count == 0) AddLegendItem(new Color(0, 0, 0, 0), "no wars going on", row);
+        }
+
+        /// <summary>"The war of A against B (since year 59, 3 battles, score +0.21)".</summary>
+        public static string WarLegendText(World w, War war)
+        {
+            return Cap(Names.War(w, war.Id)) + " (since year " + World.YearOf(war.StartSeason) + ", " + war.Battles + (war.Battles == 1 ? " battle" : " battles")
+                + ", score " + Signed(war.Score) + ")";
+        }
+
         // ---------- chronicle ----------
 
         void RefreshChronicle(bool force)
@@ -1390,6 +1948,10 @@ namespace CivSim.Viewer
             historyTab.EnableInClassList("hidden", t != Tab.History);
             techTab.EnableInClassList("hidden", t != Tab.Technology);
             polityTab.EnableInClassList("hidden", t != Tab.Polities);
+            warTab.EnableInClassList("hidden", t != Tab.Wars);
+            tradeTab.EnableInClassList("hidden", t != Tab.Trade);
+            tradeTabButton.EnableInClassList("selected", t == Tab.Trade);
+            warTabButton.EnableInClassList("selected", t == Tab.Wars);
             polityTabButton.EnableInClassList("selected", t == Tab.Polities);
             techTabButton.EnableInClassList("selected", t == Tab.Technology);
             historyTabButton.EnableInClassList("selected", t == Tab.History);
@@ -1406,6 +1968,8 @@ namespace CivSim.Viewer
             else if (tab == Tab.History) RefreshHistory(force);
             else if (tab == Tab.Technology) RefreshTechTab(force);
             else if (tab == Tab.Polities) RefreshPolityTab(force);
+            else if (tab == Tab.Wars) RefreshWarTab(force);
+            else if (tab == Tab.Trade) RefreshTradeTab(force);
         }
 
         /// <summary>The timeline of the world, or of the selected settlement when the filter is on. Rebuilt once a year.</summary>
@@ -1556,6 +2120,30 @@ namespace CivSim.Viewer
         static readonly Color LossColor = new Color(0.93f, 0.45f, 0.35f);
         static readonly Color PolitiesColor = new Color(0.62f, 0.72f, 1f);
         static readonly Color LegitimacyColor = new Color(1f, 0.78f, 0.45f);
+        static readonly Color ConquestLineColor = new Color(0.85f, 0.3f, 0.6f);
+        public static readonly Color StripWarColor = new Color(0.95f, 0.55f, 0.2f);
+        public static readonly Color StripConquestColor = new Color(0.9f, 0.1f, 0.15f);
+        public static readonly Color StripPeaceColor = new Color(0.3f, 0.33f, 0.38f);
+
+        /// <summary>The settlement war strip: red in a year it was conquered, orange while its polity was at war, dim at
+        /// peace, nothing before it was founded or once abandoned.</summary>
+        public static Color WarStripColor(float war, float conquests, float population)
+        {
+            if (float.IsNaN(war)) return new Color(0, 0, 0, 0);
+            if (conquests > 0) return StripConquestColor;
+            if (war > 0) return StripWarColor;
+            return population > 0 ? StripPeaceColor : new Color(0, 0, 0, 0);
+        }
+
+        /// <summary>The war strip's readout: "conquered (2 times); at war: the war of ...", "at war: ...", "at peace".</summary>
+        public static string WarStripText(World w, float war, float conquests, float population)
+        {
+            if (float.IsNaN(war)) return "not yet founded";
+            string at = war > 0 ? "at war: " + Names.War(w, (int)war) : null;
+            if (conquests > 0) return "conquered" + (conquests > 1 ? " (" + ((int)conquests).ToString(Inv) + " times)" : "") + (at != null ? "; " + at : "");
+            if (at != null) return at;
+            return population > 0 ? "at peace" : "abandoned";
+        }
 
         /// <summary>The settlement polity strip's readout: "not yet founded", "abandoned", "independent" or the polity's name.</summary>
         public static string PolityStripText(World w, float polity, float population)
@@ -1576,6 +2164,10 @@ namespace CivSim.Viewer
             techEventsChart = AddChart("Inventions and techniques lost per year", historyScroll);
             politiesChart = AddChart("Polities standing", historyScroll);
             polityShareChart = AddChart("Settlements in a polity and mean legitimacy (%)", historyScroll);
+            warsChart = AddChart("Wars going on", historyScroll);
+            battleDeathsChart = AddChart("Battle deaths per year", historyScroll);
+            battlesChart = AddChart("Battles and conquests per year", historyScroll);
+            BuildTradeCharts(historyScroll);
             historySettlementHeader = new Label("");
             historySettlementHeader.AddToClassList("history-section");
             historyScroll.Add(historySettlementHeader);
@@ -1589,6 +2181,9 @@ namespace CivSim.Viewer
             sSoilChart = AddChart("Soil quality", historySettlementBox);
             sPolityChart = AddChart("Polity", historySettlementBox);
             sPolityChart.AddToClassList("strip");
+            sWarChart = AddChart("War and conquest", historySettlementBox);
+            sWarChart.AddToClassList("strip");
+            BuildTradeSettlementCharts(historySettlementBox);
         }
 
         LineChart AddChart(string title, VisualElement parent)
@@ -1645,6 +2240,14 @@ namespace CivSim.Viewer
                 L("in a polity", PolitiesColor, i => 100f * h.InPolityShare[i]),
                 L("legitimacy", LegitimacyColor, i => 100f * h.MeanLegitimacy[i]),
             }, "%");
+            warsChart.SetLines(n, year, new[] { L("wars", MapView.AttackerColor, i => h.WarsActive[i]) });
+            battleDeathsChart.SetLines(n, year, new[] { L("dead", MapView.FrontColor, i => h.PerYear(h.BattleDeaths, i)) });
+            battlesChart.SetLines(n, year, new[]
+            {
+                L("battles", MapView.AttackerColor, i => h.PerYear(h.Battles, i)),
+                L("conquests", ConquestLineColor, i => h.PerYear(h.Conquests, i)),
+            });
+            RefreshTradeHistory(h, n, year);
 
             var s = app.SelectedSettlementObject;
             bool show = s != null && h.SettlementPopulation.ContainsKey(s.Id);
@@ -1669,6 +2272,10 @@ namespace CivSim.Viewer
                 sPolityChart.SetStrip(n, year,
                     i => float.IsNaN(polity[i]) || (polity[i] == 0 && pop[i] <= 0) ? new Color(0, 0, 0, 0) : MapView.PolityColor((int)polity[i]),
                     i => PolityStripText(w, polity[i], pop[i]));
+                var war = h.SettlementWar[s.Id];
+                var taken = h.SettlementConquests[s.Id];
+                sWarChart.SetStrip(n, year, i => WarStripColor(war[i], taken[i], pop[i]), i => WarStripText(w, war[i], taken[i], pop[i]));
+                RefreshTradeSettlementHistory(h, n, year, s, pop);
             }
         }
 
@@ -1782,6 +2389,9 @@ namespace CivSim.Viewer
             techModeButton.EnableInClassList("selected", mode == MapView.MapMode.Technology);
             soilModeButton.EnableInClassList("selected", mode == MapView.MapMode.Soil);
             polityModeButton.EnableInClassList("selected", mode == MapView.MapMode.Polity);
+            warModeButton.EnableInClassList("selected", mode == MapView.MapMode.Wars);
+            tradeModeButton.EnableInClassList("selected", mode == MapView.MapMode.Trade);
+            resourceModeButton.EnableInClassList("selected", mode == MapView.MapMode.Resources);
             RefreshLegend();
         }
 
@@ -1792,20 +2402,34 @@ namespace CivSim.Viewer
             var mode = app.Map != null ? app.Map.Mode : MapView.MapMode.State;
             int hl = HighlightedTech;
             legendLabel.text = mode == MapView.MapMode.Faith ? FaithLegend : mode == MapView.MapMode.Technology ? string.Format(Inv, TechLegend, Techs.Count)
-                : mode == MapView.MapMode.Soil ? SoilLegend : mode == MapView.MapMode.Polity ? PolityLegend : StateLegend;
+                : mode == MapView.MapMode.Soil ? SoilLegend : mode == MapView.MapMode.Polity ? PolityLegend : mode == MapView.MapMode.Wars ? WarLegend
+                : mode == MapView.MapMode.Trade ? TradeLegend : mode == MapView.MapMode.Resources ? ResourceLegend : StateLegend;
             int hp = app.Map != null ? app.Map.HighlightPolity : 0;
-            bool box = mode != MapView.MapMode.State || hl >= 0 || hp > 0;
+            int hw = app.Map != null ? app.Map.HighlightWar : 0;
+            bool box = mode != MapView.MapMode.State || hl >= 0 || hp > 0 || hw > 0;
             faithLegend.EnableInClassList("hidden", !box);
             faithLegend.Clear();
             legendReligions.Clear();
             legendBeliefs.Clear();
             legendTechLevels.Clear();
             legendPolities.Clear();
+            legendWars.Clear();
             if (w == null) return;
             if (mode == MapView.MapMode.Faith) FaithLegendItems(w);
             else if (mode == MapView.MapMode.Technology) TechLegendItems(w);
             else if (mode == MapView.MapMode.Soil) SoilLegendItems(w);
             else if (mode == MapView.MapMode.Polity) PolityLegendItems(w);
+            else if (mode == MapView.MapMode.Wars) WarLegendItems(w);
+            else if (mode == MapView.MapMode.Trade) TradeLegendItems(w);
+            else if (mode == MapView.MapMode.Resources) ResourceLegendItems(w);
+            if (hw > 0 && hw <= w.Wars.Count)
+            {
+                var war = w.Wars[hw - 1];
+                var row = LegendRow(Cap(Names.War(w, hw)) + ":");
+                AddMarker(row, "attacker", "attackers: " + Names.Polity(w, war.Attacker) + " (" + LiveMembers(w, war.Attacker) + ")");
+                AddMarker(row, "defender", "defenders: " + Names.Polity(w, war.Defender) + " (" + LiveMembers(w, war.Defender) + ")");
+                if (!war.Ended && war.Front > 0) AddMarker(row, "front", "front: " + Names.Settlement(w, war.Front));
+            }
             if (hp > 0 && hp <= w.Polities.Count)
             {
                 var pol = w.Polities[hp - 1];
@@ -1996,8 +2620,10 @@ namespace CivSim.Viewer
             return Names.Settlement(w, s.Id) + ": " + N(s.Population) + " people"
                 + (s.MajorityBelief > 0 ? ", most hold " + w.IdeaById(s.MajorityBelief).Name : "")
                 + (MapView.StandingTemple(w, s) != null ? ", temple of " + w.IdeaById(MapView.StandingTemple(w, s).Faith).Name : "")
+                + (s.Alive && s.Market ? ", market town" : "")
                 + (s.OpenFamine != null ? ", in famine" : "")
                 + (HistoryRecorder.PolityOfLive(w, s) > 0 ? ", " + Names.Polity(w, s.PolityId) : s.Alive ? ", independent" : "")
+                + (HistoryRecorder.WarOfLive(w, s) > 0 ? ", at war" + (MapView.FrontWarOf(w, s) != null ? " (the front)" : "") : "")
                 + ", " + TechSystem.KnownCount(s) + (TechSystem.KnownCount(s) == 1 ? " technique" : " techniques") + ", soil " + Pct(s.SoilQuality);
         }
 

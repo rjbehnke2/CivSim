@@ -63,6 +63,23 @@ namespace CivSim.Core.Simulation
         public double PolityBurden;
         /// <summary>War (M10): the share of adult farmers levied this season, and the season's grievance gain from war.</summary>
         public double Levy, WarBurden;
+        /// <summary>Trade (M11): commodity stocks, last year's supply against need (0..1), how much each is wanted
+        /// (0..1), local prices (food per unit), this year's imports, the largest single supplier this year and last,
+        /// and the shortage each began (Commodities.All order).</summary>
+        public double[] Stock, Supply, PrevSupply, Wanted, Price, ImportYear, BestImport;
+        public int[] MainSupplier, LastSupplier;
+        public ulong[] ShortageEvent;
+        public int[] ShortageSeason;
+        /// <summary>Merchants: their labor share (each spring), target share, this year's and smoothed income (goods),
+        /// commodity trade value and deposit output this year (food).</summary>
+        public double MerchantShare, MerchantTarget = 0.02, MerchantIncomeYear, MerchantIncome, CommodityTradeYear, MadeYear;
+        /// <summary>A market town (since a season, with its event), its smoothed trade score, and inequality (0..1).</summary>
+        public bool Market;
+        public int MarketSince;
+        public ulong MarketEvent;
+        public double MarketScore, Inequality;
+        /// <summary>Caravans and distant traders this year (origin settlement, strength 0..1), for ideas and techniques.</summary>
+        public readonly List<(int from, double strength)> Contacts = new List<(int from, double strength)>();
         public int AbandonedSeason;
         public double ClimateVolatility;
         /// <summary>Local AR(1) climate state in standard units, updated each spring.</summary>
@@ -174,6 +191,8 @@ namespace CivSim.Core.Simulation
         public int Season;
         public double[] BaseAxes;
         public double PeakStanding;
+        /// <summary>A merchant house (M11) rather than a rebel dynasty.</summary>
+        public bool Merchant;
     }
 
     /// <summary>A pandemic's arrival at one settlement.</summary>

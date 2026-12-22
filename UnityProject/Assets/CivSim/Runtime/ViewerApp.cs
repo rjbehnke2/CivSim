@@ -23,7 +23,9 @@ namespace CivSim.Viewer
     /// panel's Technology section as &lt;file&gt;-tech.png, and the Soil map with the technology history as
     /// &lt;file&gt;-soil.png; then the Polity map with the largest polity ringed, its capital selected (the settlement
     /// panel scrolled to its Polity section) and its detail open in the Polities tab as &lt;file&gt;-polities.png, and the
-    /// polity history charts as &lt;file&gt;-polities-history.png, and quits.
+    /// polity history charts as &lt;file&gt;-polities-history.png; then the Wars map with the newest war going on (else the
+    /// latest war) open in the Wars tab, its front selected (the settlement panel scrolled to its War section) as
+    /// &lt;file&gt;-wars.png, and the war history charts as &lt;file&gt;-wars-history.png, and quits.
     /// </summary>
     public sealed class ViewerApp : MonoBehaviour
     {
@@ -312,6 +314,67 @@ namespace CivSim.Viewer
                 string eighth = System.IO.Path.ChangeExtension(path, null) + "-polities-history.png";
                 ScreenCapture.CaptureScreenshot(eighth);
                 Debug.Log("[CivSim viewer] capture: polity history, '" + UI.PolitiesChart.ReadoutText + "', '" + UI.PolityShareChart.ReadoutText + "', screenshot " + eighth);
+                for (int i = 0; i < 10; i++) yield return null;
+
+                // Wars: the newest war going on (else the latest), its front (else the attacker's capital) selected.
+                UI.SelectPolity(0);
+                var active = ViewerUI.ActiveWars(World);
+                var war = active.Count > 0 ? active[0] : World.Wars.Count > 0 ? World.Wars[World.Wars.Count - 1] : null;
+                int at = war == null ? 0 : !war.Ended && war.Front > 0 ? war.Front : World.Polities[war.Attacker - 1].Capital;
+                Select(at);
+                UI.SetMapMode(MapView.MapMode.Wars);
+                if (war != null) UI.OpenWar(war.Id); else UI.SelectTab(ViewerUI.Tab.Wars);
+                int general = war == null ? -1 : war.AttackerGeneral > 0 ? war.AttackerGeneral : war.DefenderGeneral;
+                UI.ShowCharacter(general);
+                UI.RefreshAll();
+                for (int i = 0; i < 20; i++) yield return null;
+                UI.ScrollToWar();
+                for (int i = 0; i < 20; i++) yield return null;
+                string ninth = System.IO.Path.ChangeExtension(path, null) + "-wars.png";
+                ScreenCapture.CaptureScreenshot(ninth);
+                Debug.Log("[CivSim viewer] capture: wars, " + active.Count + " going on of " + World.Wars.Count + ", selected " + UI.WarDetailTitle + " (" + UI.WarEventIds.Count
+                    + " events shown), legend '" + string.Join(", ", UI.LegendItemTexts) + "', panel: " + UI.WarButtonText + " | " + UI.SettlementWarText.Replace("\n", " | ")
+                    + " | " + string.Join(" | ", UI.SettlementBattleTexts) + ", screenshot " + ninth);
+                for (int i = 0; i < 10; i++) yield return null;
+
+                UI.ShowCharacter(-1);
+                UI.SelectTab(ViewerUI.Tab.History);
+                for (int i = 0; i < 20; i++) yield return null;
+                UI.ScrollHistoryToWars();
+                UI.BattlesChart.SetHover(UI.BattlesChart.SampleCount * 2 / 3);
+                for (int i = 0; i < 20; i++) yield return null;
+                string tenth = System.IO.Path.ChangeExtension(path, null) + "-wars-history.png";
+                ScreenCapture.CaptureScreenshot(tenth);
+                Debug.Log("[CivSim viewer] capture: war history, '" + UI.WarsChart.ReadoutText + "', '" + UI.BattleDeathsChart.ReadoutText + "', '" + UI.BattlesChart.ReadoutText
+                    + "', strip '" + UI.SettlementWarChart.ReadoutText + "', screenshot " + tenth);
+                for (int i = 0; i < 10; i++) yield return null;
+
+                // Trade: the top market selected, the Trade map and tab, its Trade section in view.
+                UI.SelectWar(0);
+                var markets = ViewerUI.TopMarkets(World, 1);
+                Select(markets.Count > 0 ? markets[0].Id : 0);
+                UI.SetMapMode(MapView.MapMode.Trade);
+                UI.SelectTab(ViewerUI.Tab.Trade);
+                UI.RefreshAll();
+                for (int i = 0; i < 20; i++) yield return null;
+                UI.ScrollToTrade();
+                for (int i = 0; i < 20; i++) yield return null;
+                string eleventh = System.IO.Path.ChangeExtension(path, null) + "-trade.png";
+                ScreenCapture.CaptureScreenshot(eleventh);
+                Debug.Log("[CivSim viewer] capture: trade, selected " + SelectedSettlement + ", legend '" + string.Join(", ", UI.LegendItemTexts) + "', header '" + UI.TradeHeaderText
+                    + "', panel: " + UI.SettlementTradeText.Replace("\n", " | ") + " | " + string.Join(" | ", UI.SettlementCommodityTexts) + ", screenshot " + eleventh);
+                for (int i = 0; i < 10; i++) yield return null;
+
+                UI.SetMapMode(MapView.MapMode.Resources);
+                UI.SelectTab(ViewerUI.Tab.History);
+                for (int i = 0; i < 20; i++) yield return null;
+                UI.ScrollHistoryToTrade();
+                UI.SupplyChart.SetHover(UI.SupplyChart.SampleCount * 2 / 3);
+                for (int i = 0; i < 20; i++) yield return null;
+                string twelfth = System.IO.Path.ChangeExtension(path, null) + "-resources.png";
+                ScreenCapture.CaptureScreenshot(twelfth);
+                Debug.Log("[CivSim viewer] capture: resources map and trade history, '" + UI.TradeValueChart.ReadoutText + "', '" + UI.RoadsMarketsChart.ReadoutText + "', '"
+                    + UI.SupplyChart.ReadoutText + "', '" + UI.BanditryChart.ReadoutText + "', legend '" + string.Join(", ", UI.LegendItemTexts) + "', screenshot " + twelfth);
                 for (int i = 0; i < 10; i++) yield return null;
             }
             Application.Quit();

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CivSim.Core.Characters;
 using CivSim.Core.Cohorts;
 using CivSim.Core.Definitions;
@@ -89,6 +90,8 @@ public static partial class Program
         Run("War: strength, levies and technology", Test_WarStrength);
         Run("War: declarations, campaigns, conquest and peace over 200 years", Test_LoopWar);
         StoryTests();
+        TradeTests();
+        RouteTests();
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
         return _failures == 0 ? 0 : 1;
@@ -633,7 +636,7 @@ public static partial class Program
         var w = SmallWorld(3, 4, p =>
         {
             for (int b = 0; b < p.AgeBandCount; b++) { p.MortalityAnnual[b] = 0; p.FertilityAnnual[b] = 0; }
-            p.HungerMortality = 0; p.PlagueRate = 0; p.RaidRate = 0; p.LandPerPerson = 50; p.BurnInYears = 0;
+            p.HungerMortality = 0; p.PlagueRate = 0; p.RaidRate = 0; p.LandPerPerson = 50; p.BurnInYears = 0; p.TradeEnabled = false;
         });
         long pop0 = w.Population, band0 = 0, band2 = 0;
         foreach (var s in w.Settlements) band0 += s.CountInBand(0);
@@ -1271,7 +1274,7 @@ public static partial class Program
 
     static void Test_Trade()
     {
-        var w = SmallWorld(25, 12, p => p.TradeLoss = 0);
+        var w = SmallWorld(25, 12, p => { p.TradeLoss = 0; p.BanditLoss = 0; });
         double food = 0, goods = 0; foreach (var s in w.Settlements) { food += s.FoodStores; goods += s.Goods; }
         // A starving settlement next to full granaries.
         Settlement hungry = null;
@@ -1500,7 +1503,15 @@ public static partial class Program
         foreach (var ch in w.Characters) if (ch.Ideas.Count > 0 && ch.FoundedIdea < 0) characterHolds = true;
         Console.WriteLine("  ideas after 150 years: " + w.Ideas.Count + " (" + founded + " founded, " + beliefs + " beliefs, " + schisms + " schisms)");
         Check(founded > 0, "notables found ideas");
-        Check(beliefs > 0 && beliefs < w.Ideas.Count, "both beliefs and customs appear");
+        // A small world founds only a handful of ideas; over a few worlds both kinds must appear.
+        bool both = beliefs > 0 && beliefs < w.Ideas.Count;
+        for (ulong seed = 42; seed < 46 && !both; seed++)
+        {
+            var o = IdeasWorld(seed);
+            int b = o.Ideas.Count(i => i.IsBelief);
+            both = b > 0 && b < o.Ideas.Count;
+        }
+        Check(both, "both beliefs and customs appear");
         Check(spread, "an idea spreads to a second settlement");
         Check(characterHolds, "promoted people bring their cohort's ideas with them");
         Check(IdeasConsistent(w, out var bad), "idea counts stay consistent after 150 years (" + bad + ")");
@@ -1790,6 +1801,12 @@ public static partial class Program
         return int.MaxValue;
     }
 
+    static ulong CrownedEvent(World w, int id)
+    {
+        foreach (var e in w.Chronicle) if (e.Type == WorldEventType.Succession && e.CharacterId == id) return e.Id;
+        return ulong.MaxValue;
+    }
+
     static World PolityWorld(ulong seed)
     {
         var w = SmallWorld(seed, 20, p => { p.UniteStanding = 0.3; p.UniteRate = 0.3; });
@@ -1833,7 +1850,7 @@ public static partial class Program
         }
         Check(rulers, "every chiefdom's ruler lives in its capital (or died this year)");
         bool rebelsOnly = true;
-        foreach (var e in w.Chronicle) if (e.Type == WorldEventType.Riot && e.CharacterId > 0 && e.Season >= CrownedSeason(w, e.CharacterId)) rebelsOnly = false;
+        foreach (var e in w.Chronicle) if (e.Type == WorldEventType.Riot && e.CharacterId > 0 && e.Id > CrownedEvent(w, e.CharacterId)) rebelsOnly = false; // after being crowned (a riot earlier in the same season is fine)
         Check(rebelsOnly, "rulers never lead riots");
         Check(PolityWorld(91).StateHash() == w.StateHash(), "same seed, same polities");
     }

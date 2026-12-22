@@ -21,17 +21,17 @@ namespace CivSim.Core.Simulation
     /// </summary>
     public static class Economy
     {
-        public const int Farmer = World.Occupation, Artisan = 2, Soldier = 3;
-        public static readonly int[] Occupations = { Farmer, Artisan, Soldier };
+        public const int Farmer = World.Occupation, Artisan = 2, Soldier = 3, Merchant = 4;
+        public static readonly int[] Occupations = { Farmer, Artisan, Soldier, Merchant };
 
         public static int PrimarySkill(int occupation)
         {
-            return occupation == Artisan ? DefaultDefs.Crafting : occupation == Soldier ? DefaultDefs.Combat : DefaultDefs.Farming;
+            return occupation == Artisan ? DefaultDefs.Crafting : occupation == Soldier ? DefaultDefs.Combat : occupation == Merchant ? DefaultDefs.Leadership : DefaultDefs.Farming;
         }
 
         public static string Name(int occupation)
         {
-            return occupation == Artisan ? "artisan" : occupation == Soldier ? "soldier" : "farmer";
+            return occupation == Artisan ? "artisan" : occupation == Soldier ? "soldier" : occupation == Merchant ? "merchant" : "farmer";
         }
 
         /// <summary>A notable's share of a working day: their band's labor share, less agitation; none in prison.</summary>
@@ -114,6 +114,7 @@ namespace CivSim.Core.Simulation
             double made = p.GoodsProductivity * eA * s.Materials * s.TechCraft;
             s.FoodStores += harvest;
             s.Goods = s.Goods * (1 - p.GoodsDecay) + made;
+            TradeSystem.Produce(w, s, s.Population); // M11: deposits worked by artisans
             s.LastHarvest = harvest; s.LastGoodsMade = made;
             s.FarmLabor = eF; s.CraftLabor = eA; s.SoldierLabor = eS;
             return harvest;
@@ -143,6 +144,12 @@ namespace CivSim.Core.Simulation
             s.ArtisanTarget = Math.Min(0.5, Math.Max(p.MinOccupationSeed, s.ArtisanTarget * (1 + r)));
             double artTarget = s.ArtisanTarget;
             double solTarget = Math.Min(p.SoldierShareMax, p.SoldierShareMin + p.SoldierShareRaid * s.RaidPressure);
+            // Merchants (M11) follow their income against farmers', like artisans.
+            double rm = Math.Max(-p.MaxOccupationShift, Math.Min(p.MaxOccupationShift, p.OccupationMobility * (TradeSystem.MerchantPremium(w, s) - 1)));
+            s.MerchantTarget = p.TradeEnabled ? Math.Min(p.MerchantShareMax, Math.Max(p.MinOccupationSeed, s.MerchantTarget * (1 + rm))) : 0;
+            double merTarget = s.MerchantTarget;
+            var leadUp = Shift(nS, DefaultDefs.Leadership, p.SelectionZ);
+            var leadDown = Shift(nS, DefaultDefs.Leadership, -p.SelectionZ);
             var craftUp = Shift(nS, DefaultDefs.Crafting, p.SelectionZ);
             var craftDown = Shift(nS, DefaultDefs.Crafting, -p.SelectionZ);
             var combatUp = Shift(nS, DefaultDefs.Combat, p.SelectionZ);
@@ -159,7 +166,8 @@ namespace CivSim.Core.Simulation
                 }
                 var artC = Simulator.GroupCohort(w, s, b, 0, Artisan);
                 var sol = Simulator.GroupCohort(w, s, b, 0, Soldier);
-                long band = farm.Count + artC.Count + sol.Count;
+                var mer = Simulator.GroupCohort(w, s, b, 0, Merchant);
+                long band = farm.Count + artC.Count + sol.Count + mer.Count;
                 if (band <= 0) continue;
                 double gapA = artTarget * band - artC.Count;
                 long ka = Simulator.StochasticRound(p.JobCatchUp * Math.Abs(gapA), rng);
@@ -170,6 +178,11 @@ namespace CivSim.Core.Simulation
                 long ks = Simulator.StochasticRound(p.JobCatchUp * Math.Abs(gap), rng);
                 if (gap > 0) Move(farm, sol, Math.Min(ks, farm.Count - 1), combatUp, rng);
                 else Move(sol, farm, ks, combatDown, rng);
+
+                double gapM = merTarget * band - mer.Count;
+                long km = Simulator.StochasticRound(p.JobCatchUp * Math.Abs(gapM), rng);
+                if (gapM > 0) Move(farm, mer, Math.Min(km, farm.Count - 1), leadUp, rng);
+                else Move(mer, farm, km, leadDown, rng);
             }
         }
 
@@ -185,7 +198,7 @@ namespace CivSim.Core.Simulation
                 for (int j = 1; j <= b; j++) bonus += p.OccupationSkillBonus[j];
                 var farm = s.Main(b);
                 long n = farm.Count;
-                for (int o = 1; o < 3; o++)
+                for (int o = 1; o < Occupations.Length; o++)
                 {
                     int occ = Occupations[o];
                     if (occ == Soldier && b > p.ShiftBandMax) continue;

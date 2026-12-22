@@ -45,6 +45,11 @@ namespace CivSim.Core.Simulation
         /// <summary>War (M10): the war this polity is fighting (World.Wars id, 0 = at peace), and tribute owed to another
         /// polity until a season (and paid this year).</summary>
         public int AtWar, TributeTo, TributeUntil;
+        /// <summary>Trade (M11): tolls on trade across its borders, monopolies (bit per commodity) with export duties,
+        /// and this year's toll income.</summary>
+        public bool Tolls;
+        public int Monopoly;
+        public double TollYear;
         public double TributePaidYear;
         public bool Ended;
         public int EndSeason;
@@ -307,6 +312,26 @@ namespace CivSim.Core.Simulation
                 if (t.HighPriest <= 0) pol.Ruler = -1;
                 return;
             }
+            if (pol.Government == Government.Council)
+            {
+                // M11: a rich merchant in the capital leads the council (a merchant prince); the council rules alone
+                // again when they fall or fade.
+                var m = TradeSystem.MerchantOf(w, cap);
+                int lead = m != null && m.Standing >= p.MerchantCouncil ? m.Id : -1;
+                if (pol.Ruler > 0 && pol.Ruler != lead)
+                {
+                    var r = w.CharacterById(pol.Ruler);
+                    if (!r.Alive || r.Settlement != cap.Id || r.Standing < 0.7 * p.MerchantCouncil) pol.Ruler = -1; else lead = pol.Ruler;
+                }
+                if (lead > 0 && pol.Ruler != lead)
+                {
+                    pol.Ruler = lead;
+                    var ev = w.NewEvent(WorldEventType.Succession, cap, 0);
+                    ev.Polity = pol.Id; ev.CharacterId = lead; ev.Detail = "a merchant leads the council";
+                    ev.Causes.Add(m.Id == lead && cap.MarketEvent != 0 ? cap.MarketEvent : pol.FoundedEvent);
+                }
+                return;
+            }
             if (pol.Government != Government.Chiefdom) return;
             if (pol.Ruler > 0)
             {
@@ -421,6 +446,15 @@ namespace CivSim.Core.Simulation
             if (!pol.StateGranary && famine > p.GranaryLawFamine) { Law(w, pol, cap, "the state granary", true, LatestOf(w, pol, WorldEventType.Famine)); return; }
             if (!pol.Conscription && raids > p.ConscriptionRaids) { Law(w, pol, cap, "conscription", true, LatestOf(w, pol, WorldEventType.Raid)); return; }
             if (pol.Conscription && raids < p.ConscriptionRepeal) { Law(w, pol, cap, "conscription", false, 0); return; }
+            // Tolls (M11): a polity whose borders carry rich trade taxes it; it drops tolls when trade dries up.
+            if (p.TradeEnabled)
+            {
+                double through = 0, need = 0;
+                foreach (var id in pol.Members) { var s = w.Settlements[id - 1]; through += TradeSystem.LinkValue(w, s, out _); need += Simulator.AnnualConsumption(s, p); }
+                double tv = need > 0 ? through / need : 0;
+                if (!pol.Tolls && tv > p.TollAdopt) { Law(w, pol, cap, "tolls", true, MarketOf(w, pol)); return; }
+                if (pol.Tolls && tv < 0.5 * p.TollAdopt) { Law(w, pol, cap, "tolls", false, 0); return; }
+            }
             // Official faith: the ruler's (or for a council, the capital's majority) religion, once it has a temple there.
             int faith = 0;
             var t = ReligionSystem.TempleOf(w, cap);
@@ -437,9 +471,27 @@ namespace CivSim.Core.Simulation
         {
             if (name == "the state granary") pol.StateGranary = adopt;
             if (name == "conscription") pol.Conscription = adopt;
+            if (name == "tolls") pol.Tolls = adopt;
             pol.LawSeason = w.Season;
             var ev = w.NewEvent(WorldEventType.Law, cap, 0);
             ev.Polity = pol.Id; ev.Detail = (adopt ? "adopted " : "repealed ") + name;
+            if (pol.Ruler > 0) ev.CharacterId = pol.Ruler;
+            if (cause != 0) ev.Causes.Add(cause);
+        }
+
+        private static ulong MarketOf(World w, Polity pol)
+        {
+            ulong best = 0;
+            foreach (var id in pol.Members) { var s = w.Settlements[id - 1]; if (s.Market && s.MarketEvent > best) best = s.MarketEvent; }
+            return best;
+        }
+
+        /// <summary>A trade law (M11: monopolies) chronicled like any other; doesn't count against the yearly law limit.</summary>
+        internal static void TradeLaw(World w, Polity pol, string name, bool adopt, ulong cause, int commodity)
+        {
+            var cap = w.Settlements[pol.Capital - 1];
+            var ev = w.NewEvent(WorldEventType.Law, cap, 0);
+            ev.Polity = pol.Id; ev.Detail = (adopt ? "adopted " : "repealed ") + name; ev.Commodity = commodity;
             if (pol.Ruler > 0) ev.CharacterId = pol.Ruler;
             if (cause != 0) ev.Causes.Add(cause);
         }
@@ -463,6 +515,8 @@ namespace CivSim.Core.Simulation
             pros /= pop; famine /= pop; raid /= pop;
             if (popOut == 0) { gOut = Simulator.AdultGrievance(w, w.Settlements[pol.Capital - 1]); } else gOut /= popOut;
             pol.Performance = p.LegitPerformance * Clamp((pros - p.LegitProsperity) / 0.3, -1, 1) - p.LegitFamine * famine - p.LegitRaid * raid;
+            var capS = w.Settlements[pol.Capital - 1];
+            if (p.TradeEnabled && capS.Supply != null) pol.Performance += p.LuxuryLegitimacy * (capS.Supply[(int)Commodity.Luxury] - 0.5); // M11: a court's splendour
             pol.FaithTerm = faith != 0 ? p.LegitFaith * (2.0 * faithful / pop - 1) : 0;
             var t = ReligionSystem.TempleOf(w, w.Settlements[pol.Capital - 1]);
             if (t != null && t.Faith == faith) pol.FaithTerm += p.LegitTemple * t.Authority;

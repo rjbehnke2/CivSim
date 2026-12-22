@@ -16,6 +16,8 @@ namespace CivSim.Core.Simulation
         /// <summary>Craft resources (timber, stone, ore) relative to average: multiplies artisans' output.</summary>
         public double Materials;
         public double ClimateVolatility;
+        /// <summary>Commodity deposits here (M11, Commodities.All order); set by TradeSystem.Setup.</summary>
+        public bool[] Deposits;
         public readonly List<SiteLink> Links = new List<SiteLink>();
         /// <summary>The settlement here, or 0 when empty.</summary>
         public int SettlementId;

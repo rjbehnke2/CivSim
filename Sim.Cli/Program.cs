@@ -236,6 +236,11 @@ public static class Program
             }
             Console.WriteLine("Wars: " + w.Wars.Count + " (" + w.Wars.Count(x => !x.Ended) + " going on), " + w.Wars.Sum(x => x.Battles) + " battles, " + w.Wars.Sum(x => x.Conquests) + " settlements conquered, "
                 + w.Chronicle.Count(e => e.Type == WorldEventType.PolityEnded && e.Detail == "conquered") + " polities absorbed, " + w.Wars.Sum(x => x.AttackerDeaths + x.DefenderDeaths).ToString("N0") + " killed in battle");
+            Console.WriteLine("Trade: merchants " + alive.Average(s => s.MerchantShare).ToString("P1") + ", " + alive.Count(s => s.Market) + " market towns, " + w.Routes.Count(r => r.Road) + " roads, "
+                + w.Characters.Count(c => c.Alive && c.Role == CivSim.Core.Characters.CharacterRole.Merchant) + " merchant notables, " + w.Accords.Values.Count(a => !a.Embargo) + " pacts, " + w.Accords.Values.Count(a => a.Embargo) + " embargoes; "
+                + w.Chronicle.Count(e => e.Type == WorldEventType.Caravan) + " first caravans, " + w.Chronicle.Count(e => e.Type == WorldEventType.Shortage) + " shortages, " + w.Wars.Count(x => x.Cause == "trade") + " trade wars");
+            Console.WriteLine("  supply where wanted: " + string.Join(", ", Enumerable.Range(0, CivSim.Core.Simulation.Commodities.Count).Select(k => CivSim.Core.Simulation.Commodities.Name(k) + " "
+                + (alive.Where(s => s.Wanted[k] > 0.5).Select(s => s.Supply[k]).DefaultIfEmpty(1).Average()).ToString("P0"))));
             Console.WriteLine("Technology: " + w.TechInventions.Sum() + " inventions, " + w.TechLosses.Sum() + " losses; known per settlement " + alive.Average(s => CivSim.Core.Simulation.TechSystem.KnownCount(s)).ToString("F1")
                 + " of " + CivSim.Core.Simulation.Techs.Count + "; soil quality median " + alive.Select(s => s.SoilQuality).OrderBy(x => x).ElementAt(alive.Count / 2).ToString("F2"));
             Console.WriteLine("  " + string.Join(", ", CivSim.Core.Simulation.Techs.All.Select(d => d.Name + " " + ((double)alive.Count(s => CivSim.Core.Simulation.TechSystem.Knows(s, d.Id)) / alive.Count).ToString("P0"))));

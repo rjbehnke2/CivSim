@@ -67,7 +67,7 @@ namespace CivSim.Core.Simulation
     /// </summary>
     public static class TechSystem
     {
-        public const ulong TechStreamTag = 0x7EC4;
+        public const ulong TechStreamTag = 0x7EC4, ContactStreamTag = 0xC0C7;
 
         public static bool Knows(Settlement s, int tech) { return s.Techs != null && s.Techs[tech]; }
 
@@ -105,7 +105,7 @@ namespace CivSim.Core.Simulation
                     Simulator.Remember(s, ev, p);
                 }
             }
-            if (w.Season < 0) { foreach (var s in w.Settlements) Recompute(s); return; }
+            if (w.Season < 0) { foreach (var s in w.Settlements) Recompute(s, w.Params); return; }
 
             // 3. Spread along links, from the state at the start of this pass.
             var known = new bool[n][];
@@ -116,11 +116,26 @@ namespace CivSim.Core.Simulation
                 double ua = rng.NextDouble(), ub = rng.NextDouble();
                 if (a == null || b == null || !a.Alive || !b.Alive || a.Population <= 0 || b.Population <= 0) continue;
                 double need = Simulator.AnnualConsumption(a, p) + Simulator.AnnualConsumption(b, p);
-                double trade = Math.Min(1, (a.FoodTradedYear + b.FoodTradedYear + a.GoodsTradedYear + b.GoodsTradedYear) / Math.Max(1, 0.1 * need));
+                double trade = p.TradeEnabled ? TradeSystem.LinkTrade(w, a, b) // M11: techniques travel with merchants
+                    : Math.Min(1, (a.FoodTradedYear + b.FoodTradedYear + a.GoodsTradedYear + b.GoodsTradedYear) / Math.Max(1, 0.1 * need));
                 double chance = p.TechSpread * Map.Access(e.Distance, p) * (1 + p.TechTradeWeight * trade);
                 // One draw per direction picks the first teachable technology in a shuffled-by-draw order.
                 SpreadOne(w, known[a.Id - 1], b, a.Id, chance, ua);
                 SpreadOne(w, known[b.Id - 1], a, b.Id, chance, ub);
+            }
+
+            // Caravans and distant traders (M11): one draw per contact, from its own stream.
+            foreach (var s in w.Settlements)
+            {
+                if (!s.Alive || s.Population <= 0 || s.Contacts.Count == 0) continue;
+                var crng = new Pcg32(SeedMix.Of(w.Seed, (ulong)s.Id, (ulong)(uint)w.Season, ContactStreamTag));
+                foreach (var (from, str) in s.Contacts)
+                {
+                    double u = crng.NextDouble();
+                    var o = w.Settlements[from - 1];
+                    if (o.Techs == null) continue;
+                    SpreadOne(w, known[o.Id - 1], s, o.Id, p.TechSpread * p.ContactIdeas * str, u);
+                }
             }
 
             // 4-5. Loss and soil.
@@ -148,7 +163,7 @@ namespace CivSim.Core.Simulation
                     w.TechLosses[t]++;
                 }
                 Soil(w, s);
-                Recompute(s);
+                Recompute(s, w.Params);
             }
         }
 
@@ -281,19 +296,27 @@ namespace CivSim.Core.Simulation
             Ensure(child); Ensure(parent);
             for (int t = 0; t < Techs.Count; t++)
                 if (parent.Techs[t]) { child.Techs[t] = true; child.TechSince[t] = w.Season; child.TechFrom[t] = parent.Id; child.TechEvent[t] = parent.TechEvent[t]; }
-            Recompute(child);
+            Recompute(child, w.Params);
         }
 
-        public static void Recompute(Settlement s)
+        /// <summary>Cached effects of the known techniques. With params and trade (M11), metalworking works in
+        /// proportion to the supply of its metals (copper and tin for bronze and bronze arms, iron for iron working; at
+        /// least MetalFloor), and salt cuts spoilage.</summary>
+        public static void Recompute(Settlement s, SimParams p = null)
         {
             double y = 1, c = 1, sp = 1, pl = 1, inv = 1, dg = 1, def = 0;
+            bool trade = p != null && p.TradeEnabled && s.Supply != null;
             if (s.Techs != null)
                 for (int t = 0; t < Techs.Count; t++)
                 {
                     if (!s.Techs[t]) continue;
                     var d = Techs.All[t];
-                    y *= d.Yield; c *= d.Craft; sp *= d.Spoilage; pl *= d.Plague; inv *= d.Invention; dg *= d.Degrade; def += d.Defense;
+                    double m = 1;
+                    if (trade && (t == Techs.Bronze || t == Techs.BronzeArms)) m = p.MetalFloor + (1 - p.MetalFloor) * Math.Min(s.Supply[(int)Commodity.Copper], s.Supply[(int)Commodity.Tin]);
+                    else if (trade && t == Techs.Iron) m = p.MetalFloor + (1 - p.MetalFloor) * s.Supply[(int)Commodity.Iron];
+                    y *= 1 + m * (d.Yield - 1); c *= 1 + m * (d.Craft - 1); sp *= d.Spoilage; pl *= d.Plague; inv *= d.Invention; dg *= d.Degrade; def += m * d.Defense;
                 }
+            if (trade) sp *= 1 - p.SaltPreserve * s.Supply[(int)Commodity.Salt];
             s.TechYield = y; s.TechCraft = c; s.TechSpoilage = sp; s.TechPlague = pl; s.TechInvention = inv; s.TechDegrade = dg; s.TechDefense = def;
         }
 

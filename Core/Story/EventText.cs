@@ -390,6 +390,7 @@ namespace CivSim.Core.Story
                     if (e.Detail == "hunger") facts.Add("driven by hunger");
                     else if (e.Detail == "faith") facts.Add("a war of faith");
                     else if (e.Detail == "revenge") facts.Add("for revenge");
+                    else if (e.Detail == "trade") facts.Add("over trade");
                     else facts.Add("out of ambition");
                     if (who != null) facts.Add("under " + who);
                     if (war != null && war.Ended) facts.Add("it ended in " + Names.Year(war.EndSeason) + " (" + war.Outcome + ")");
@@ -426,6 +427,77 @@ namespace CivSim.Core.Story
                     noun = agent + " taking command";
                     sentence = agent + " took command of the army of " + Names.Polity(w, e.Polity) + " at " + place;
                     if (e.War > 0) facts.Add("in " + Names.War(w, e.War));
+                    break;
+                }
+                case WorldEventType.MarketTown:
+                {
+                    noun = "the rise of the market at " + place;
+                    sentence = place + " became a market town";
+                    if (e.Detail != null) facts.Add("with " + e.Detail);
+                    break;
+                }
+                case WorldEventType.MarketLost:
+                {
+                    noun = "the decline of the market at " + place;
+                    sentence = "The market at " + place + " declined";
+                    break;
+                }
+                case WorldEventType.Merchant:
+                {
+                    var ch = Names.Find(w, e.CharacterId);
+                    noun = "the rise of the merchant " + agent;
+                    sentence = agent + " rose as a merchant in " + place;
+                    if (e.Detail == "heir to a merchant house" && ch != null && ch.HouseId >= 0) facts.Add("heir to " + Names.House(w, ch.HouseId));
+                    else if (ch != null && ch.HouseId >= 0) facts.Add("founding " + Names.House(w, ch.HouseId));
+                    break;
+                }
+                case WorldEventType.Route:
+                {
+                    string road = Names.Road(w, e.Settlement, e.OtherParty, e.Commodity);
+                    noun = "the opening of " + road;
+                    sentence = Text.Cap(road) + " became a trade route";
+                    break;
+                }
+                case WorldEventType.RouteLost:
+                {
+                    string road = Names.Road(w, e.Settlement, e.OtherParty, e.Commodity);
+                    noun = "the decline of " + road;
+                    sentence = Text.Cap(road) + " fell out of use";
+                    break;
+                }
+                case WorldEventType.Caravan:
+                {
+                    noun = "the first caravan from " + place + " to " + (other ?? "afar");
+                    sentence = "The first caravan from " + place + " reached " + (other ?? "a distant market");
+                    if (e.Commodity >= 0) facts.Add("carrying " + Names.Commodity(e.Commodity));
+                    break;
+                }
+                case WorldEventType.Banditry:
+                {
+                    string road = other != null ? Names.Road(w, e.Settlement, e.OtherParty) : "the roads near " + place;
+                    noun = "banditry on " + road;
+                    sentence = "Bandits " + (e.Detail != null && e.Detail.Contains("caravan") ? "took a caravan on " : "infested ") + road;
+                    break;
+                }
+                case WorldEventType.TradePact:
+                case WorldEventType.Embargo:
+                {
+                    string a = Names.Polity(w, e.Polity), b = Names.Polity(w, e.OtherParty);
+                    bool pact = e.Type == WorldEventType.TradePact;
+                    if (e.Detail == "pact broken by war") { noun = "the end of the trade pact between " + a + " and " + b; sentence = "War broke the trade pact between " + a + " and " + b; }
+                    else if (e.Detail == "embargo ended by war") { noun = "the end of " + a + "'s embargo on " + b; sentence = "War ended " + a + "'s embargo on " + b; }
+                    else if (e.Detail == "embargo lifted") { noun = "the lifting of " + a + "'s embargo on " + b; sentence = Text.Cap(a) + " lifted its embargo on " + b; }
+                    else if (pact) { noun = "the trade pact between " + a + " and " + b; sentence = Text.Cap(a) + " and " + b + " signed a trade pact"; if (who != null && e.Detail == "urged by a merchant") facts.Add("urged by " + who); }
+                    else { noun = a + "'s embargo on " + b; sentence = Text.Cap(a) + " placed an embargo on " + b; }
+                    break;
+                }
+                case WorldEventType.Shortage:
+                {
+                    string what = Names.Commodity(e.Commodity);
+                    noun = "the " + what + " shortage in " + place;
+                    sentence = Text.Cap(what) + " ran short in " + place;
+                    facts.Add(Text.Pct(1 - e.Severity) + " of need met");
+                    if (other != null) facts.Add("once supplied by " + other);
                     break;
                 }
                 case WorldEventType.HighPriest:

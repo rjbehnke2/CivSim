@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace CivSim.Core.Simulation
 {
-    public enum WorldEventType { Famine, Plague, Raid, Riot, Promotion, Pandemic, Suppression, Death, Return, Faction, FactionEnd, Split, Merge, Migration, Founding, Abandonment, IdeaFounded, Schism, Syncretism, Conversion, IdeaExtinct, TempleFounded, TempleClosed, Rivalry, HighPriest, Prophet, TechInvented, TechLost, PolityFounded, PolityJoined, Secession, Succession, Coup, Law, PolityEnded, WarDeclared, Battle, Conquest, Peace, General }
+    public enum WorldEventType { Famine, Plague, Raid, Riot, Promotion, Pandemic, Suppression, Death, Return, Faction, FactionEnd, Split, Merge, Migration, Founding, Abandonment, IdeaFounded, Schism, Syncretism, Conversion, IdeaExtinct, TempleFounded, TempleClosed, Rivalry, HighPriest, Prophet, TechInvented, TechLost, PolityFounded, PolityJoined, Secession, Succession, Coup, Law, PolityEnded, WarDeclared, Battle, Conquest, Peace, General, MarketTown, MarketLost, Merchant, Route, RouteLost, Caravan, Banditry, TradePact, Embargo, Shortage }
 
     /// <summary>
     /// A chronicle entry (DESIGN 4.7). Settlement 0 means the whole world (pandemics). Causes link to earlier entries: "why did this happen".
@@ -27,6 +27,8 @@ namespace CivSim.Core.Simulation
         public int Polity;
         /// <summary>The war involved (World.Wars id, M10), or 0.</summary>
         public int War;
+        /// <summary>The commodity involved (Commodities.All index, M11), or -1.</summary>
+        public int Commodity = -1;
         public long Deaths;
         public List<ulong> Causes = new List<ulong>();
         /// <summary>Short text for character events (e.g. "executed", "imprisoned 7 years", "aged 61").</summary>
@@ -44,7 +46,9 @@ namespace CivSim.Core.Simulation
                 && Type != WorldEventType.TechInvented && Type != WorldEventType.TechLost
                 && Type != WorldEventType.PolityFounded && Type != WorldEventType.PolityJoined && Type != WorldEventType.Succession
                 && Type != WorldEventType.Law && Type != WorldEventType.PolityEnded
-                && Type != WorldEventType.WarDeclared && Type != WorldEventType.Conquest && Type != WorldEventType.Peace && Type != WorldEventType.General;
+                && Type != WorldEventType.WarDeclared && Type != WorldEventType.Conquest && Type != WorldEventType.Peace && Type != WorldEventType.General
+                && Type != WorldEventType.MarketTown && Type != WorldEventType.MarketLost && Type != WorldEventType.Merchant && Type != WorldEventType.Route
+                && Type != WorldEventType.RouteLost && Type != WorldEventType.Caravan && Type != WorldEventType.TradePact && Type != WorldEventType.Embargo;
             if (hasSeverity) s += (Type == WorldEventType.Battle ? ", attackers' odds " : Type == WorldEventType.Faction ? ", leader standing " : Type == WorldEventType.Split ? ", spread " : Type == WorldEventType.Migration || Type == WorldEventType.Conversion || Type == WorldEventType.TempleFounded ? ", share " : Type == WorldEventType.Rivalry ? ", strength " : ", severity ") + Severity.ToString("F2");
             if (Detail != null) s += ", " + Detail;
             if (OtherParty >= 0) s += Type == WorldEventType.Raid ? ", by raider band " + OtherParty : Type == WorldEventType.Founding ? ", from settlement " + OtherParty : ", to settlement " + OtherParty;

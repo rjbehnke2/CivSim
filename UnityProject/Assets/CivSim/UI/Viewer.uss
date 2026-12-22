@@ -607,3 +607,107 @@
   flex-grow: 1;
   flex-basis: 0;
 }
+
+.legend-mark.attacker {
+  border-radius: 5px;
+  border-width: 2px;
+  border-color: rgb(247, 92, 64);
+}
+
+.legend-mark.defender {
+  border-radius: 5px;
+  border-width: 2px;
+  border-color: rgb(97, 158, 255);
+}
+
+.legend-mark.front {
+  width: 10px;
+  height: 10px;
+  rotate: 45deg;
+  border-width: 3px;
+  border-color: rgb(242, 31, 31);
+  border-radius: 1px;
+}
+
+.legend-mark.conquered {
+  border-width: 1px;
+  border-color: rgb(16, 18, 22);
+  border-radius: 0 0 5px 5px;
+  background-color: rgb(158, 13, 26);
+}
+
+.legend-mark.tribute {
+  width: 14px;
+  height: 0;
+  border-top-width: 3px;
+  border-color: rgb(255, 209, 82);
+}
+
+.viewer-root .tech-row.attacker {
+  color: rgb(255, 150, 130);
+}
+
+.viewer-root .tech-row.defender {
+  color: rgb(150, 190, 255);
+}
+
+.legend-mark.trade {
+  width: 14px;
+  height: 4px;
+  background-color: rgba(255, 219, 128, 0.8);
+}
+
+.legend-mark.road {
+  width: 14px;
+  height: 6px;
+  border-width: 1px;
+  border-color: rgb(20, 20, 26);
+  background-color: rgb(219, 194, 115);
+}
+
+.legend-mark.danger {
+  width: 14px;
+  height: 0;
+  border-top-width: 3px;
+  border-color: rgb(242, 38, 31);
+}
+
+.legend-mark.market {
+  border-radius: 5px;
+  border-width: 1px;
+  border-color: rgb(16, 18, 22);
+  background-color: rgb(255, 204, 64);
+}
+
+.legend-mark.pact {
+  rotate: 45deg;
+  border-width: 1px;
+  border-color: rgb(16, 18, 22);
+  background-color: rgb(77, 224, 115);
+}
+
+.legend-mark.embargo {
+  width: 10px;
+  height: 10px;
+  rotate: 45deg;
+  border-width: 3px;
+  border-color: rgb(242, 64, 191);
+  border-radius: 1px;
+}
+
+.viewer-root .tech-row.commodity-row {
+  border-left-width: 4px;
+  margin-top: 1px;
+}
+
+.viewer-root .tech-row.danger {
+  color: rgb(255, 150, 130);
+}
+
+.viewer-root .tech-row.pact {
+  color: rgb(140, 230, 160);
+}
+
+.viewer-root .tech-row.embargo {
+  color: rgb(245, 140, 215);
+}

@@ -64,7 +64,12 @@ namespace CivSim.Core.Simulation
                 StepSettlement(w, s, rng);
             }
             // Ideas see last year's trade, so they run before the links step resets it.
-            if (World.SeasonOfYear(w.Season) == 0) { IdeaSystem.Step(w); ReligionSystem.Step(w); TechSystem.Step(w); PolitySystem.Step(w); WarSystem.Step(w); }
+            if (World.SeasonOfYear(w.Season) == 0)
+            {
+                TradeSystem.Consume(w); // M11: last year's commodities are used up; supplies and prices for the year
+                IdeaSystem.Step(w); ReligionSystem.Step(w); TechSystem.Step(w); PolitySystem.Step(w); WarSystem.Step(w);
+                TradeSystem.Step(w); RouteSystem.Step(w); // M11: merchants, markets, accords; then roads, bandits, caravans
+            }
             WarSystem.Campaign(w); // every season of war (M10)
             Links.Step(w);
             w.Season++;
@@ -275,7 +280,8 @@ namespace CivSim.Core.Simulation
                 foreach (var c in s.Bands[b])
                 {
                     double decay = p.GrievanceDecay * (IsFaction(w, c) ? p.FactionGrievanceDecay : 1.0) * consolation;
-                    double g0 = gain + p.GrievanceAgeFactor[b] * (ReligionSystem.Persecution(w, s, c) + s.PolityBurden + s.WarBurden);
+                    double g0 = gain + p.GrievanceAgeFactor[b] * (ReligionSystem.Persecution(w, s, c) + s.PolityBurden + s.WarBurden
+                        + (c.Key.Occupation != Economy.Merchant ? p.InequalityGrievance * s.Inequality : 0)); // M11: envy of the merchants
                     c.Grievance = Clamp01(c.Grievance + g0 * (1 - c.Grievance) - decay * c.Grievance);
                 }
             }
@@ -367,9 +373,9 @@ namespace CivSim.Core.Simulation
             if (s.Houses.Count > 0 && uHeir < p.HeirChance)
             {
                 double tot = 0;
-                foreach (var hh in s.Houses) tot += hh.PeakStanding + 1e-9;
+                foreach (var hh in s.Houses) if (!hh.Merchant) tot += hh.PeakStanding + 1e-9;
                 double pickH = uHouse * tot, accH = 0;
-                foreach (var hh in s.Houses) { accH += hh.PeakStanding + 1e-9; house = hh; if (pickH < accH) break; }
+                if (tot > 0) foreach (var hh in s.Houses) { if (hh.Merchant) continue; accH += hh.PeakStanding + 1e-9; house = hh; if (pickH < accH) break; }
             }
             var req = new PromotionRequest
             {
@@ -468,6 +474,7 @@ namespace CivSim.Core.Simulation
                 if (ch.Role == CharacterRole.Priest) drive = 0;
                 else if (ch.Role == CharacterRole.General) drive = PolitySystem.Of(w, s) is Polity gp && gp.AtWar > 0 ? p.GeneralWarDrive : 0; // generals fade in peace
                 else if (ch.Role == CharacterRole.Prophet) drive = ch.FoundedIdea > 0 ? Math.Min(1, 2 * IdeaSystem.Share(s, ch.FoundedIdea)) : 0;
+                else if (ch.Role == CharacterRole.Merchant) drive = TradeSystem.MerchantDrive(w, s); // M11: a fortune rises and falls with trade
                 ch.Standing = ch.Standing * (1 - p.StandingDecay) + p.StandingGain * drive * (1 - ch.Standing);
                 ch.PeakStanding = Math.Max(ch.PeakStanding, ch.Standing);
                 ch.QuietSeasons = ch.Standing < p.DemoteStanding ? ch.QuietSeasons + 1 : 0;
@@ -558,11 +565,11 @@ namespace CivSim.Core.Simulation
                 faction.LeaderId = -1; // the movement is leaderless; a later leader may take it over
                 foreach (var bid in faction.Branches) if (w.Groups[bid].LeaderId == ch.Id) w.Groups[bid].LeaderId = -1;
             }
-            if (ch.Role != CharacterRole.Rebel) { s.Houses.RemoveAll(x => w.Season - x.Season > 4 * p.HouseMemoryYears); return; } // houses are rebel dynasties
+            if (ch.Role != CharacterRole.Rebel && ch.Role != CharacterRole.Merchant) { s.Houses.RemoveAll(x => w.Season - x.Season > 4 * p.HouseMemoryYears); return; } // houses are rebel dynasties and merchant houses (M11)
             int id = ch.HouseId >= 0 ? ch.HouseId : ch.Id;
             ch.HouseId = id;
             var house = s.Houses.Find(x => x.Id == id);
-            if (house == null) { house = new House { Id = id }; s.Houses.Add(house); }
+            if (house == null) { house = new House { Id = id, Merchant = ch.Role == CharacterRole.Merchant }; s.Houses.Add(house); }
             else { s.Houses.Remove(house); s.Houses.Add(house); }
             house.LastMember = ch.Id;
             house.Season = w.Season;
@@ -691,6 +698,15 @@ namespace CivSim.Core.Simulation
             p.AxisWeights[DefaultDefs.Aggression] = 0.6; p.AxisWeights[DefaultDefs.Ambition] = 0.4;
             p.SkillWeights[DefaultDefs.Combat] = 1.0; p.SkillWeights[DefaultDefs.Leadership] = 0.6;
             p.TraitTilts[DefaultDefs.Brave] = 3.0; p.TraitTilts[DefaultDefs.Craven] = 0.2;
+            return p;
+        }
+
+        /// <summary>Merchant (M11): ambitious, patient, curious; a leader's way with people.</summary>
+        public static PromotionProfile Merchant(WorldDefs d)
+        {
+            var p = PromotionProfile.Zeros(d);
+            p.AxisWeights[DefaultDefs.Ambition] = 0.8; p.AxisWeights[DefaultDefs.Patience] = 0.4; p.AxisWeights[DefaultDefs.Curiosity] = 0.4;
+            p.SkillWeights[DefaultDefs.Leadership] = 0.6;
             return p;
         }
 

@@ -108,6 +108,16 @@ namespace CivSim.Core.Story
                 case WorldEventType.Peace: return e.Detail == "white peace" || e.Detail == "no front" ? 0.6 : 1.2;
                 case WorldEventType.Battle: return 0.3 + Math.Min(1.0, e.Deaths / 500.0);
                 case WorldEventType.General: return 0.3;
+                case WorldEventType.MarketTown: return 1.8;
+                case WorldEventType.MarketLost: return 0.8;
+                case WorldEventType.Merchant: return e.Detail == "heir to a merchant house" ? 0.8 : 0.6;
+                case WorldEventType.Route: return 1.0;
+                case WorldEventType.RouteLost: return 0.6;
+                case WorldEventType.Caravan: return 0.7;
+                case WorldEventType.Banditry: return 0.4;
+                case WorldEventType.TradePact: return e.Detail == null || e.Detail == "urged by a merchant" ? 1.6 : 0.7;
+                case WorldEventType.Embargo: return e.Detail == null ? 1.6 : 0.5;
+                case WorldEventType.Shortage: return 0.2 + 0.3 * e.Severity;
                 case WorldEventType.Rivalry: return 1.2;
                 case WorldEventType.Prophet: return 1.4;
                 case WorldEventType.HighPriest: return 0.2;
@@ -233,6 +243,11 @@ namespace CivSim.Core.Story
             (WorldEventType.WarDeclared, "war", "wars", false),
             (WorldEventType.Battle, "battle", "battles", true),
             (WorldEventType.Conquest, "conquest", "conquests", false),
+            (WorldEventType.MarketTown, "new market town", "new market towns", false),
+            (WorldEventType.Route, "new trade route", "new trade routes", false),
+            (WorldEventType.TradePact, "trade pact event", "trade pact events", false),
+            (WorldEventType.Embargo, "embargo event", "embargo events", false),
+            (WorldEventType.Shortage, "shortage", "shortages", false),
         };
 
         private static string Summary(Dictionary<(int, WorldEventType), (int n, long dead)> counts, int sec)

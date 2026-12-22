@@ -59,7 +59,7 @@ namespace CivSim.Core.Simulation
 
         private static void AddEnmity(World w, int from, int to, double v) { w.Enmity[Key(from, to)] = Enmity(w, from, to) + v; }
 
-        private static bool Truce(World w, int a, int b)
+        internal static bool Truce(World w, int a, int b)
         {
             int lo = Math.Min(a, b), hi = Math.Max(a, b);
             return w.Truces.TryGetValue(Key(lo, hi), out var until) && w.Season < until;
@@ -123,12 +123,15 @@ namespace CivSim.Core.Simulation
                     if (sa <= 0) continue;
                     double opp = Math.Pow(2 * sa / (sa + sb + 1e-9), p.WarOpportunity);
                     double scarcity = Scarcity(w, a), faith = FaithFeud(w, a, b), enmity = Math.Min(p.EnmityCap, Enmity(w, a.Id, b.Id));
-                    double rate = p.WarRate * Temperament(w, a) * opp * (1 + p.WarScarcity * scarcity + p.WarFaith * faith + p.WarEnmity * enmity);
+                    double trade = TradeSystem.TradeLure(w, a, b); // M11: markets and deposits it lacks, an embargo against it
+                    double rate = p.WarRate * Temperament(w, a) * opp * (1 + p.WarScarcity * scarcity + p.WarFaith * faith + p.WarEnmity * enmity + p.WarTrade * trade)
+                        * TradeSystem.PeaceFactor(w, a, b); // M11: pacts and merchants hold back
                     string cause = "ambition";
                     double best = 0.3; // a cause is named when its term passes this
                     if (p.WarScarcity * scarcity > best) { best = p.WarScarcity * scarcity; cause = "hunger"; }
                     if (p.WarFaith * faith > best) { best = p.WarFaith * faith; cause = "faith"; }
-                    if (p.WarEnmity * enmity > best) { cause = "revenge"; }
+                    if (p.WarEnmity * enmity > best) { best = p.WarEnmity * enmity; cause = "revenge"; }
+                    if (p.WarTrade * trade > best) { cause = "trade"; }
                     cands.Add((b, rate, cause)); total += rate;
                 }
                 if (cands.Count == 0 || u >= Math.Min(1, total)) continue;
@@ -152,6 +155,7 @@ namespace CivSim.Core.Simulation
             if (cause == "hunger") why = LatestOf(w, a, WorldEventType.Famine);
             else if (cause == "faith") { why = LatestOf(w, a, WorldEventType.Rivalry); if (why == 0) why = LatestOf(w, b, WorldEventType.Rivalry); }
             else if (cause == "revenge") why = LastWarBetween(w, a.Id, b.Id);
+            else if (cause == "trade") why = TradeSystem.TradeWarCause(w, a, b);
             if (why != 0) ev.Causes.Add(why);
             war.StartEvent = ev.Id; war.LastEvent = ev.Id;
         }
@@ -457,7 +461,7 @@ namespace CivSim.Core.Simulation
 
         // ---------- declaration terms ----------
 
-        private static List<Polity> Neighbours(World w, Polity a)
+        internal static List<Polity> Neighbours(World w, Polity a)
         {
             var seen = new HashSet<int>();
             var list = new List<Polity>();
@@ -489,7 +493,7 @@ namespace CivSim.Core.Simulation
             return Math.Max(0, Math.Min(1, (p.WarProsperity - pros) / 0.3)) + famine;
         }
 
-        private static double FaithFeud(World w, Polity a, Polity b)
+        internal static double FaithFeud(World w, Polity a, Polity b)
         {
             int fa = PolitySystem.FaithOf(w, a), fb = PolitySystem.FaithOf(w, b);
             double feud = fa != 0 && fb != 0 && fa != fb && w.IdeaById(fa).Temples > 0 && w.IdeaById(fb).Temples > 0 ? 1 : 0;
@@ -498,7 +502,7 @@ namespace CivSim.Core.Simulation
             return feud + (n > 0 ? rivalry / n : 0);
         }
 
-        private static ulong LatestOf(World w, Polity pol, WorldEventType type)
+        internal static ulong LatestOf(World w, Polity pol, WorldEventType type)
         {
             WorldEvent best = null;
             foreach (var id in pol.Members)
@@ -507,7 +511,7 @@ namespace CivSim.Core.Simulation
             return best != null ? best.Id : 0;
         }
 
-        private static ulong LastWarBetween(World w, int x, int y)
+        internal static ulong LastWarBetween(World w, int x, int y)
         {
             for (int i = w.Wars.Count - 1; i >= 0; i--)
             {

@@ -21,8 +21,16 @@ namespace CivSim.Viewer
     /// thick line in the polity's colour over every link between two live members of the same polity ("Realms", one
     /// per link); rivalry lines are hidden in this mode so the realms read cleanly. Selecting a polity
     /// (HighlightPolity) rings its members ("PolityRings", one per site) in any mode.
+    /// Wars (M10): the Wars mode mutes the polity colours and shows at full colour the settlements of polities at war,
+    /// ringed by side ("WarRings": attackers red, defenders blue); each active war's front gets a red cross ("Fronts")
+    /// and a red line from the nearest attacking member ("FrontLines", both one per site, since a settlement is the
+    /// front of at most one war); settlements conquered in the last RecentConquestYears get a dark red triangle
+    /// ("Conquests"); and each tribute owed is a dashed gold line from the payer's capital to the receiver's
+    /// ("Tributes", one per site: the payer's capital). Capitals show as in Polity mode; rivalry lines are hidden.
+    /// Selecting a war (HighlightWar) rings only its two sides and shows its front, in any mode.
+    /// Trade (M11): the Trade and Resources modes, with their layers in MapViewTrade.cs.
     /// </summary>
-    public sealed class MapView : MonoBehaviour
+    public sealed partial class MapView : MonoBehaviour
     {
         [Tooltip("Orthographic camera that shows the map.")]
         public Camera MapCamera;
@@ -41,7 +49,7 @@ namespace CivSim.Viewer
         public static readonly Color RivalryColor = new Color(0.95f, 0.22f, 0.2f, 0.85f);
         static readonly Color MarkerOutline = new Color(0.06f, 0.07f, 0.09f, 0.95f);
 
-        public enum MapMode { State, Faith, Technology, Soil, Polity }
+        public enum MapMode { State, Faith, Technology, Soil, Polity, Wars, Trade, Resources }
         /// <summary>What the disc colours show: settlement state (default), majority belief, known techniques, soil quality or polity.</summary>
         public MapMode Mode = MapMode.State;
 
@@ -52,6 +60,23 @@ namespace CivSim.Viewer
         public static readonly Color PolityRingColor = new Color(1f, 1f, 1f, 0.9f);
         /// <summary>Realm lines (links inside a polity) in map units, and the capital marker's size.</summary>
         public const float RealmWidth = 0.075f, CapitalSize = 0.17f;
+
+        /// <summary>The war whose two sides are ringed and whose front is marked in any mode (war id), or 0 for none.</summary>
+        public int HighlightWar;
+        public static readonly Color AttackerColor = new Color(0.97f, 0.36f, 0.25f);
+        public static readonly Color DefenderColor = new Color(0.38f, 0.62f, 1f);
+        public static readonly Color FrontColor = new Color(0.95f, 0.12f, 0.12f);
+        public static readonly Color FrontLineColor = new Color(0.95f, 0.15f, 0.15f, 0.9f);
+        public static readonly Color ConquestColor = new Color(0.62f, 0.05f, 0.1f);
+        public static readonly Color TributeColor = new Color(1f, 0.82f, 0.32f, 0.95f);
+        /// <summary>Wars mode: what peaceful discs are blended toward (they read as muted).</summary>
+        public static readonly Color MuteColor = new Color(0.2f, 0.22f, 0.26f);
+        public const float MuteAmount = 0.62f;
+        /// <summary>A conquest this recent (years) is marked in Wars mode.</summary>
+        public const int RecentConquestYears = 25;
+        /// <summary>Front lines, tribute lines (map units), dashes per tribute line, and the front and conquest marker sizes.</summary>
+        public const float FrontLineWidth = 0.06f, TributeWidth = 0.05f, FrontSize = 0.3f, ConquestSize = 0.16f;
+        public const int TributeDashes = 9;
 
         /// <summary>The technique whose knowers are ringed (Techs.All index), or -1 for none.</summary>
         public int HighlightTech = -1;
@@ -67,7 +92,14 @@ namespace CivSim.Viewer
         /// <summary>Rivalry line width in map units: at least the minimum, plus the scale times the strength.</summary>
         public const float RivalryMinWidth = 0.035f, RivalryWidthScale = 0.12f;
 
-        Transform sitesRoot, edgesRoot, templesRoot, holyRoot, rivalryRoot, techRoot, realmRoot, capitalRoot, polityRingRoot;
+        Transform sitesRoot, edgesRoot, templesRoot, holyRoot, rivalryRoot, techRoot, realmRoot, capitalRoot, polityRingRoot,
+            warRingRoot, frontRoot, frontLineRoot, conquestRoot, tributeRoot;
+        SpriteRenderer[] warRings = Array.Empty<SpriteRenderer>();
+        Transform[] frontMarks = Array.Empty<Transform>();
+        SpriteRenderer[] frontLines = Array.Empty<SpriteRenderer>();
+        Transform[] conquestMarks = Array.Empty<Transform>();
+        Transform[] tributeLines = Array.Empty<Transform>();
+        int[] frontFrom = Array.Empty<int>(), tributeTo = Array.Empty<int>(), warRingWar = Array.Empty<int>();
         SpriteRenderer[] realmLines = Array.Empty<SpriteRenderer>();
         SpriteRenderer[] capitalMarks = Array.Empty<SpriteRenderer>();
         Transform[] capitalOutlines = Array.Empty<Transform>();
@@ -80,7 +112,7 @@ namespace CivSim.Viewer
         SpriteRenderer[] rivalryLines = Array.Empty<SpriteRenderer>();
         Transform selection;
         float side = 1f;
-        static Sprite discSprite, squareSprite, ringSprite, starSprite;
+        static Sprite discSprite, squareSprite, ringSprite, starSprite, triangleSprite;
 
         public int SiteObjectCount { get { return sitesRoot != null ? sitesRoot.childCount : 0; } }
         public int EdgeObjectCount { get { return edgesRoot != null ? edgesRoot.childCount : 0; } }
@@ -93,6 +125,27 @@ namespace CivSim.Viewer
         public Transform RealmsRoot { get { return realmRoot; } }
         public Transform CapitalsRoot { get { return capitalRoot; } }
         public Transform PolityRingsRoot { get { return polityRingRoot; } }
+        public Transform WarRingsRoot { get { return warRingRoot; } }
+        public Transform FrontsRoot { get { return frontRoot; } }
+        public Transform FrontLinesRoot { get { return frontLineRoot; } }
+        public Transform ConquestsRoot { get { return conquestRoot; } }
+        public Transform TributesRoot { get { return tributeRoot; } }
+
+        /// <summary>Site indices (0-based) with a visible war ring (its colour, and the war it is drawn for), front cross,
+        /// front line (and the settlement it is drawn from), conquest triangle, or tribute line (and the polity paid).</summary>
+        public bool WarRingShown(int site) { return site >= 0 && site < warRings.Length && warRings[site].gameObject.activeSelf; }
+        public Color WarRingColor(int site) { return warRings[site].color; }
+        public int WarRingWar(int site) { return warRingWar[site]; }
+        public bool FrontMarkerShown(int site) { return site >= 0 && site < frontMarks.Length && frontMarks[site].gameObject.activeSelf; }
+        public bool FrontLineShown(int site) { return site >= 0 && site < frontLines.Length && frontLines[site].gameObject.activeSelf; }
+        public int FrontLineFrom(int site) { return frontFrom[site]; }
+        public float FrontLineLength(int site) { return frontLines[site].transform.localScale.x; }
+        public Vector2 FrontLineCentre(int site) { return frontLines[site].transform.localPosition; }
+        public bool ConquestMarkerShown(int site) { return site >= 0 && site < conquestMarks.Length && conquestMarks[site].gameObject.activeSelf; }
+        public bool TributeLineShown(int site) { return site >= 0 && site < tributeLines.Length && tributeLines[site].gameObject.activeSelf; }
+        public int TributeLineTo(int site) { return tributeTo[site]; }
+        public float TributeLineLength(int site) { return tributeLines[site].localScale.x; }
+        public int TributeDashCount(int site) { return tributeLines[site].childCount; }
 
         /// <summary>Edge indices with a visible realm line, its colour and width; site indices with a capital marker or a
         /// polity ring.</summary>
@@ -123,10 +176,13 @@ namespace CivSim.Viewer
             DestroyChild(sitesRoot); DestroyChild(edgesRoot); DestroyChild(selection);
             DestroyChild(templesRoot); DestroyChild(holyRoot); DestroyChild(rivalryRoot); DestroyChild(techRoot);
             DestroyChild(realmRoot); DestroyChild(capitalRoot); DestroyChild(polityRingRoot);
+            DestroyChild(warRingRoot); DestroyChild(frontRoot); DestroyChild(frontLineRoot); DestroyChild(conquestRoot); DestroyChild(tributeRoot);
+            DestroyTradeLayers();
             EnsureSprites();
 
             HighlightTech = -1;
             HighlightPolity = 0;
+            HighlightWar = 0;
             side = 1f;
             foreach (var s in w.Sites) side = Mathf.Max(side, (float)s.X, (float)s.Y);
 
@@ -241,6 +297,9 @@ namespace CivSim.Viewer
                 polityRings[i] = ring;
             }
 
+            BuildWarLayers(w);
+            BuildTradeLayers(w);
+
             var sel = NewSprite("Selection", transform, ringSprite, 3);
             sel.color = SelectionColor;
             selection = sel.transform;
@@ -271,6 +330,8 @@ namespace CivSim.Viewer
             RefreshReligion(w);
             RefreshTechRings(w);
             RefreshPolities(w);
+            RefreshWars(w);
+            RefreshTrade(w);
 
             var sel = selectedSettlement > 0 && selectedSettlement <= w.Settlements.Count ? w.Settlements[selectedSettlement - 1] : null;
             selection.gameObject.SetActive(sel != null);
@@ -318,7 +379,7 @@ namespace CivSim.Viewer
             {
                 double k = RivalryStrength(w, w.Edges[i]);
                 var line = rivalryLines[i];
-                bool on = k >= 0 && Mode != MapMode.Polity;
+                bool on = k >= 0 && Mode != MapMode.Polity && Mode != MapMode.Wars && Mode != MapMode.Trade && Mode != MapMode.Resources;
                 line.gameObject.SetActive(on);
                 if (on) line.transform.localScale = new Vector3(line.transform.localScale.x, RivalryWidth(k), 1);
             }
@@ -349,6 +410,7 @@ namespace CivSim.Viewer
         {
             if (realmLines.Length != w.Edges.Count || capitalOutlines.Length != w.Sites.Count) return;
             bool mode = Mode == MapMode.Polity;
+            bool capitals = mode || Mode == MapMode.Wars;
             for (int i = 0; i < realmLines.Length; i++)
             {
                 int pol = mode ? RealmOf(w, w.Edges[i]) : 0;
@@ -360,7 +422,7 @@ namespace CivSim.Viewer
             {
                 var s = SettlementAt(w, w.Sites[i]);
                 var pol = s != null ? PolitySystem.Of(w, s) : null;
-                bool capital = mode && pol != null && !pol.Ended && pol.Capital == s.Id;
+                bool capital = capitals && pol != null && !pol.Ended && pol.Capital == s.Id;
                 capitalOutlines[i].gameObject.SetActive(capital);
                 if (capital) capitalMarks[i].color = PolityColor(pol.Id);
                 bool ringed = hl != null && s != null && s.PolityId == hl.Id;
@@ -371,6 +433,203 @@ namespace CivSim.Viewer
                     polityRings[i].transform.localScale = new Vector3(r, r, 1);
                 }
             }
+        }
+
+        // ---------- wars ----------
+
+        void BuildWarLayers(World w)
+        {
+            int n = w.Sites.Count;
+            warRingRoot = NewChild("WarRings", transform).transform;
+            frontLineRoot = NewChild("FrontLines", transform).transform;
+            frontRoot = NewChild("Fronts", transform).transform;
+            conquestRoot = NewChild("Conquests", transform).transform;
+            tributeRoot = NewChild("Tributes", transform).transform;
+            warRings = new SpriteRenderer[n]; frontMarks = new Transform[n]; frontLines = new SpriteRenderer[n];
+            conquestMarks = new Transform[n]; tributeLines = new Transform[n];
+            frontFrom = new int[n]; tributeTo = new int[n]; warRingWar = new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                var s = w.Sites[i];
+                var pos = new Vector2((float)s.X, (float)s.Y);
+                var ring = NewSprite("War ring " + s.Id, warRingRoot, ringSprite, 3);
+                ring.transform.localPosition = pos;
+                ring.gameObject.SetActive(false);
+                warRings[i] = ring;
+
+                var line = NewSprite("Front line " + s.Id, frontLineRoot, squareSprite, 1);
+                line.color = FrontLineColor;
+                line.gameObject.SetActive(false);
+                frontLines[i] = line;
+
+                // Crossed swords: two red bars at +-45 degrees over slightly larger dark ones.
+                var front = NewChild("Front " + s.Id, frontRoot).transform;
+                front.localPosition = pos;
+                front.localScale = new Vector3(FrontSize, FrontSize, 1);
+                foreach (float angle in new[] { 45f, -45f })
+                {
+                    var dark = NewSprite("Outline", front, squareSprite, 9);
+                    dark.color = MarkerOutline;
+                    dark.transform.localRotation = Quaternion.Euler(0, 0, angle);
+                    dark.transform.localScale = new Vector3(1f, 0.28f, 1);
+                }
+                foreach (float angle in new[] { 45f, -45f })
+                {
+                    var bar = NewSprite("Bar", front, squareSprite, 10);
+                    bar.color = FrontColor;
+                    bar.transform.localRotation = Quaternion.Euler(0, 0, angle);
+                    bar.transform.localScale = new Vector3(0.9f, 0.15f, 1);
+                }
+                front.gameObject.SetActive(false);
+                frontMarks[i] = front;
+
+                var conquest = NewSprite("Conquest " + s.Id, conquestRoot, triangleSprite, 6);
+                conquest.color = ConquestColor;
+                conquest.transform.localScale = new Vector3(ConquestSize, ConquestSize, 1);
+                conquest.gameObject.SetActive(false);
+                conquestMarks[i] = conquest.transform;
+
+                // A dashed line: TributeDashes dashes along the parent's local x (-0.5..0.5); the parent is scaled to
+                // the line's length and width.
+                var tribute = NewChild("Tribute " + s.Id, tributeRoot).transform;
+                for (int k = 0; k < TributeDashes; k++)
+                {
+                    var dash = NewSprite("Dash", tribute, squareSprite, 2);
+                    dash.color = TributeColor;
+                    float step = 1f / TributeDashes;
+                    dash.transform.localPosition = new Vector3(-0.5f + step * (k + 0.5f), 0, 0);
+                    dash.transform.localScale = new Vector3(step * 0.55f, 1, 1);
+                }
+                tribute.gameObject.SetActive(false);
+                tributeLines[i] = tribute;
+            }
+        }
+
+        /// <summary>War layers: rings by side, fronts and their lines, recent conquests and tribute lines.</summary>
+        void RefreshWars(World w)
+        {
+            if (warRings.Length != w.Sites.Count) return;
+            bool mode = Mode == MapMode.Wars;
+            var hw = HighlightWar > 0 && HighlightWar <= w.Wars.Count ? w.Wars[HighlightWar - 1] : null;
+            var recent = mode ? RecentlyConquered(w) : null;
+            for (int i = 0; i < warRings.Length; i++)
+            {
+                var s = SettlementAt(w, w.Sites[i]);
+                float d = Mathf.Max(discs[i].transform.localScale.x, MinDiameter);
+                Vector2 c = discs[i].transform.localPosition;
+
+                // Rings: the highlighted war's sides (any mode), else in Wars mode every member of a polity at war.
+                int pid = s != null ? HistoryRecorder.PolityOfLive(w, s) : 0;
+                War war = null;
+                if (hw != null) { if (pid > 0 && (pid == hw.Attacker || pid == hw.Defender)) war = hw; }
+                else if (mode && pid > 0) war = WarSystem.Of(w, w.Polities[pid - 1]);
+                warRings[i].gameObject.SetActive(war != null);
+                warRingWar[i] = war != null ? war.Id : 0;
+                if (war != null)
+                {
+                    warRings[i].color = pid == war.Attacker ? AttackerColor : DefenderColor;
+                    float r = d + 0.2f;
+                    warRings[i].transform.localScale = new Vector3(r, r, 1);
+                }
+
+                // Front: shown for active wars (all in Wars mode, the highlighted one in any mode).
+                var fw = s != null ? FrontWarOf(w, s) : null;
+                bool front = fw != null && (mode || fw == hw);
+                frontMarks[i].gameObject.SetActive(front);
+                int from = front ? FrontSource(w, fw) : 0;
+                frontFrom[i] = from;
+                frontLines[i].gameObject.SetActive(from > 0);
+                if (from > 0)
+                {
+                    var a = w.Sites[w.Settlements[from - 1].SiteId - 1];
+                    PlaceLine(frontLines[i].transform, new Vector2((float)a.X, (float)a.Y), c, FrontLineWidth);
+                }
+
+                bool conquered = mode && s != null && recent.Contains(s.Id);
+                conquestMarks[i].gameObject.SetActive(conquered);
+                if (conquered) conquestMarks[i].localPosition = c + new Vector2(0, -d * 0.5f - ConquestSize * 0.35f);
+
+                // Tribute: from a standing polity's capital to the capital of the polity it pays.
+                var pol = s != null && pid > 0 ? w.Polities[pid - 1] : null;
+                int to = mode && pol != null && pol.Capital == s.Id && TributeActive(w, pol) ? pol.TributeTo : 0;
+                tributeTo[i] = to;
+                tributeLines[i].gameObject.SetActive(to > 0);
+                if (to > 0)
+                {
+                    var b = w.Sites[w.Settlements[w.Polities[to - 1].Capital - 1].SiteId - 1];
+                    PlaceLine(tributeLines[i], c, new Vector2((float)b.X, (float)b.Y), TributeWidth);
+                }
+            }
+        }
+
+        static void PlaceLine(Transform t, Vector2 a, Vector2 b, float width)
+        {
+            var d = b - a;
+            t.localPosition = (a + b) * 0.5f;
+            t.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+            t.localScale = new Vector3(d.magnitude, width, 1);
+        }
+
+        /// <summary>Wars mode: a settlement of a polity at war in its polity's full colour; others muted.</summary>
+        public static Color WarsColor(World w, Settlement s)
+        {
+            int pid = HistoryRecorder.PolityOfLive(w, s);
+            var c = PolityColor(pid);
+            return pid > 0 && w.Polities[pid - 1].AtWar > 0 ? c : Muted(c);
+        }
+
+        public static Color Muted(Color c) { return Color.Lerp(c, MuteColor, MuteAmount); }
+
+        /// <summary>The active war whose front is this live settlement (War.Front), or null.</summary>
+        public static War FrontWarOf(World w, Settlement s)
+        {
+            if (s == null || !s.Alive) return null;
+            foreach (var war in w.Wars) if (!war.Ended && war.Front == s.Id) return war;
+            return null;
+        }
+
+        /// <summary>
+        /// Where a front line starts: the live attacking member (not the front itself) linked to the front and nearest
+        /// it, else the nearest live attacking member anywhere (ties: lower id); 0 when the war has no front or the
+        /// attacker no other member.
+        /// </summary>
+        public static int FrontSource(World w, War war)
+        {
+            if (war == null || war.Front <= 0 || war.Front > w.Settlements.Count) return 0;
+            var front = w.Settlements[war.Front - 1];
+            var fs = w.Sites[front.SiteId - 1];
+            int best = 0; bool bestLinked = false; double bestD = double.MaxValue;
+            var linked = new HashSet<int>();
+            foreach (var (o, _) in Links.Neighbours(w, front)) linked.Add(o.Id);
+            foreach (var s in w.Settlements)
+            {
+                if (!s.Alive || s.Id == front.Id || s.PolityId != war.Attacker) continue;
+                var site = w.Sites[s.SiteId - 1];
+                double dx = site.X - fs.X, dy = site.Y - fs.Y, d = dx * dx + dy * dy;
+                bool isLinked = linked.Contains(s.Id);
+                if (best == 0 || (isLinked && !bestLinked) || (isLinked == bestLinked && d < bestD)) { best = s.Id; bestLinked = isLinked; bestD = d; }
+            }
+            return best;
+        }
+
+        /// <summary>A polity pays tribute now: standing, owing a standing polity, before TributeUntil.</summary>
+        public static bool TributeActive(World w, Polity pol)
+        {
+            return pol != null && !pol.Ended && pol.TributeTo > 0 && pol.TributeTo <= w.Polities.Count && w.Season < pol.TributeUntil && !w.Polities[pol.TributeTo - 1].Ended;
+        }
+
+        /// <summary>Live settlements conquered (a Conquest event) within RecentConquestYears, from the end of the chronicle back.</summary>
+        public static HashSet<int> RecentlyConquered(World w)
+        {
+            var set = new HashSet<int>();
+            int since = w.Season - 4 * RecentConquestYears;
+            for (int i = w.Chronicle.Count - 1; i >= 0; i--)
+            {
+                var e = w.Chronicle[i];
+                if (e.Season < since) break;
+                if (e.Type == WorldEventType.Conquest && e.Settlement > 0 && w.Settlements[e.Settlement - 1].Alive) set.Add(e.Settlement);
+            }
+            return set;
         }
 
         /// <summary>The polity both live ends of a link belong to, or 0 (a realm line is drawn over it in Polity mode).</summary>
@@ -481,6 +740,9 @@ namespace CivSim.Viewer
                 case MapMode.Technology: return TechColor(TechSystem.KnownCount(s));
                 case MapMode.Soil: return SoilColor(s.SoilQuality);
                 case MapMode.Polity: return PolityColor(s.PolityId > 0 && !w.Polities[s.PolityId - 1].Ended ? s.PolityId : 0);
+                case MapMode.Wars: return WarsColor(w, s);
+                case MapMode.Trade: return TradeColor(s.MerchantShare / Math.Max(1e-9, w.Params.MerchantShareMax));
+                case MapMode.Resources: return ResourceColor(Shortfall(s));
                 default: return StateColor(w, s);
             }
         }
@@ -494,7 +756,7 @@ namespace CivSim.Viewer
         /// <summary>Soil mode: worn (SoilScaleMin or below, brown) through ochre to full quality (1, green).</summary>
         public static Color SoilColor(double quality) { return Ramp(SoilStops, Mathf.Clamp01((float)((quality - SoilScaleMin) / (1 - SoilScaleMin)))); }
 
-        static Color Ramp(Color[] stops, float t)
+        internal static Color Ramp(Color[] stops, float t)
         {
             float x = t * (stops.Length - 1);
             int i = Mathf.Min(stops.Length - 2, (int)x);
@@ -585,6 +847,7 @@ namespace CivSim.Viewer
             if (discSprite == null) discSprite = MakeCircle("CivSim disc", 64, 0f);
             if (ringSprite == null) ringSprite = MakeCircle("CivSim ring", 64, 0.78f);
             if (starSprite == null) starSprite = MakeStar("CivSim star", 64);
+            if (triangleSprite == null) triangleSprite = MakeTriangle("CivSim triangle", 64);
             if (squareSprite == null)
             {
                 var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false) { name = "CivSim square", filterMode = FilterMode.Bilinear };
@@ -619,6 +882,29 @@ namespace CivSim.Viewer
                     float sd = inside ? d : -d;
                     float a = Mathf.Clamp01(sd + 0.5f);
                     float rim = Mathf.Clamp01(sd - 3.5f + 0.5f); // 1 well inside, 0 on the rim
+                    byte v = (byte)(40 + 215 * rim);
+                    px[y * size + x] = new Color32(v, v, v, (byte)(a * 255));
+                }
+            tex.SetPixels32(px); tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+        }
+
+        /// <summary>A white downward triangle one map unit across, with a dark rim, anti-aliased.</summary>
+        static Sprite MakeTriangle(string name, int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = name, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[size * size];
+            float c = (size - 1) * 0.5f, r = size * 0.5f - 1f;
+            var verts = new[] { new Vector2(-r, r * 0.8f), new Vector2(r, r * 0.8f), new Vector2(0, -r) };
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    var p = new Vector2(x - c, y - c);
+                    float d = float.MaxValue;
+                    for (int k = 0; k < 3; k++) d = Mathf.Min(d, SegmentDistance(p, verts[k], verts[(k + 1) % 3]));
+                    float sd = Inside(p, verts) ? d : -d;
+                    float a = Mathf.Clamp01(sd + 0.5f);
+                    float rim = Mathf.Clamp01(sd - 4f + 0.5f);
                     byte v = (byte)(40 + 215 * rim);
                     px[y * size + x] = new Color32(v, v, v, (byte)(a * 255));
                 }

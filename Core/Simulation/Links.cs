@@ -79,12 +79,22 @@ namespace CivSim.Core.Simulation
                 pop[i] = s.Population;
                 if (s.Alive && pop[i] > 0) need[i] = Simulator.AnnualConsumption(s, p);
             }
-            foreach (var e in w.Edges)
+            for (int ei = 0; ei < w.Edges.Count; ei++)
             {
+                var e = w.Edges[ei];
                 var a = At(w, e.A); var b = At(w, e.B);
                 if (a == null || b == null || !a.Alive || !b.Alive || pop[a.Id - 1] <= 0 || pop[b.Id - 1] <= 0) continue;
                 long popA = pop[a.Id - 1], popB = pop[b.Id - 1];
-                double access = Map.Access(e.Distance, p), arrive = Math.Max(0, 1 - p.TradeLoss * e.Distance);
+                double access = Map.Access(e.Distance, p), arrive = Math.Max(0, 1 - p.TradeLoss * (p.TradeEnabled ? RouteSystem.Distance(w, ei) : e.Distance)), lost = 0; // roads (M11) shorten the way
+                if (p.TradeEnabled)
+                {
+                    // M11: closed by war or embargo; merchants, roads and the season scale the flows; bandits take a share.
+                    if (!TradeSystem.Open(w, a, b)) continue;
+                    access = RouteSystem.Access(w, ei) * TradeSystem.Capacity(w, a, b) * RouteSystem.SeasonFactor(w, a, b);
+                    lost = RouteSystem.Loss(w, ei);
+                    TradeSystem.Exchange(w, a, b, access, arrive, lost, popA, popB, ei);
+                    arrive *= 1 - lost;
+                }
 
                 // Food: toward the settlement with fewer years of stores.
                 double na = need[a.Id - 1], nb = need[b.Id - 1];
@@ -101,6 +111,7 @@ namespace CivSim.Core.Simulation
                     giver.FoodStores -= food; taker.FoodStores += food * arrive;
                     taker.Goods -= paid; giver.Goods += paid * arrive;
                     giver.FoodTradedYear += food; taker.FoodTradedYear += food; giver.TradeVolume += food; taker.TradeVolume += food;
+                    if (p.TradeEnabled) { TradeSystem.PayMerchants(w, giver, taker, paid * p.MerchantCut * arrive); giver.Goods -= paid * p.MerchantCut * arrive; RouteSystem.Record(w, ei, food); }
                 }
 
                 // Goods: from where they are cheap to where they are dear, paid in food.
@@ -115,6 +126,7 @@ namespace CivSim.Core.Simulation
                 seller.Goods -= q; buyer.Goods += q * arrive;
                 buyer.FoodStores -= q * mid; seller.FoodStores += q * mid * arrive;
                 seller.GoodsTradedYear += q; buyer.GoodsTradedYear += q; seller.TradeVolume += q * mid; buyer.TradeVolume += q * mid;
+                if (p.TradeEnabled) { double cut = q * p.MerchantCut; seller.Goods -= cut; TradeSystem.PayMerchants(w, seller, buyer, cut); RouteSystem.Record(w, ei, q * mid); }
             }
         }
 
@@ -175,7 +187,8 @@ namespace CivSim.Core.Simulation
             var p = w.Params;
             long pop = s.Population;
             double room = pop > 0 ? Math.Max(-1, Math.Min(1, Math.Log(s.Land / (pop * p.LandPerPerson)))) : 1;
-            return p.MigFood * Math.Min(s.Prosperity, 1.6) + p.MigSafety * s.Safety - p.MigGrievance * Simulator.AdultGrievance(w, s) + p.MigRoom * room;
+            return p.MigFood * Math.Min(s.Prosperity, 1.6) + p.MigSafety * s.Safety - p.MigGrievance * Simulator.AdultGrievance(w, s) + p.MigRoom * room
+                + (s.Market ? p.MarketAttraction : 0); // M11: market towns draw people in
         }
 
         public static void Migrate(World w, Pcg32 rng)

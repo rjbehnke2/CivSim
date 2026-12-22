@@ -12,8 +12,12 @@ namespace CivSim.Viewer
     /// need) and majority belief. Technology (M8): the mean techniques known per live settlement, the median soil
     /// quality of live settlements, the inventions and losses that year, and each settlement's techniques known and
     /// soil quality. Polities (M9): polities standing, the share of live settlements in a standing polity, the mean
-    /// legitimacy of standing polities, and each settlement's polity (0: independent). Read-only over the world: no
-    /// RNG, no state changes.
+    /// legitimacy of standing polities, and each settlement's polity (0: independent). Wars (M10): wars going on, the
+    /// battles, conquests and battle deaths (Battle events' Deaths) of each year, and per settlement the war its
+    /// polity is in (0: peace) and how many times it was conquered that year. Trade (M11): the value moved along all
+    /// links in the year (TradeRoute.ValueYear, read after the year's last season), roads, market towns, the mean
+    /// supply of salt and of metals where wanted, banditry events that year, and per settlement whether it is a market
+    /// town. Read-only over the world: no RNG, no state changes.
     ///
     /// Memory is bounded: when Capacity samples are held, neighbouring pairs merge (levels keep the later value, counts
     /// add up) and each later sample covers twice as many years (Stride). So below Capacity years there is exactly one
@@ -45,6 +49,19 @@ namespace CivSim.Viewer
         public readonly List<float> PolitiesStanding = new List<float>();
         public readonly List<float> InPolityShare = new List<float>();
         public readonly List<float> MeanLegitimacy = new List<float>();
+        /// <summary>Wars going on at the sample; battles, conquests and battle deaths in the years it covers.</summary>
+        public readonly List<float> WarsActive = new List<float>();
+        public readonly List<float> Battles = new List<float>();
+        public readonly List<float> Conquests = new List<float>();
+        public readonly List<float> BattleDeaths = new List<float>();
+        /// <summary>Trade (M11): value moved along all links in the sample's last year (in food), roads, live market towns,
+        /// mean salt and metal supply where wanted (0..1; NaN when none wanted), and Banditry events in the years covered.</summary>
+        public readonly List<float> TradeValue = new List<float>();
+        public readonly List<float> Roads = new List<float>();
+        public readonly List<float> MarketTowns = new List<float>();
+        public readonly List<float> SaltSupply = new List<float>();
+        public readonly List<float> MetalSupply = new List<float>();
+        public readonly List<float> Banditry = new List<float>();
         /// <summary>Holders per tracked idea id, aligned with Years.</summary>
         public readonly Dictionary<int, List<float>> IdeaHolders = new Dictionary<int, List<float>>();
         /// <summary>Per settlement id, aligned with Years.</summary>
@@ -55,6 +72,12 @@ namespace CivSim.Viewer
         public readonly Dictionary<int, List<float>> SettlementSoil = new Dictionary<int, List<float>>();
         /// <summary>Per settlement id: its polity id (0 independent or abandoned).</summary>
         public readonly Dictionary<int, List<float>> SettlementPolity = new Dictionary<int, List<float>>();
+        /// <summary>Per settlement id: the war its standing polity is in at the sample (0: at peace or none), and the
+        /// conquests of it (Conquest events there) in the years the sample covers.</summary>
+        public readonly Dictionary<int, List<float>> SettlementWar = new Dictionary<int, List<float>>();
+        public readonly Dictionary<int, List<float>> SettlementConquests = new Dictionary<int, List<float>>();
+        /// <summary>Per settlement id: 1 while a live market town, else 0.</summary>
+        public readonly Dictionary<int, List<float>> SettlementMarket = new Dictionary<int, List<float>>();
 
         public int Count { get { return Years.Count; } }
         /// <summary>Years per new sample (1 until the first merge).</summary>
@@ -68,8 +91,12 @@ namespace CivSim.Viewer
 
         World world;
         int lastYear, chronicleSeen;
-        float pendingFamines, pendingRiots, pendingRaids, pendingInventions, pendingLosses;
-        const int EventKinds = 5;
+        float pendingFamines, pendingRiots, pendingRaids, pendingInventions, pendingLosses, pendingBattles, pendingConquests, pendingBattleDeaths, pendingBanditry;
+        // Famine, riot, raid, invention, loss, battle, conquest counts, then battle deaths, then banditry.
+        const int EventKinds = 9;
+        // Conquests per settlement by the year they happened, for years not yet sampled, and those pending a sample.
+        readonly Dictionary<int, Dictionary<int, int>> conquestsByYear = new Dictionary<int, Dictionary<int, int>>();
+        readonly Dictionary<int, int> pendingSettlementConquests = new Dictionary<int, int>();
         // Event counts by the year they began, for years not yet sampled.
         readonly Dictionary<int, float[]> eventsByYear = new Dictionary<int, float[]>();
 
@@ -80,12 +107,15 @@ namespace CivSim.Viewer
             Years.Clear(); Spans.Clear(); Population.Clear(); Settlements.Clear(); Temples.Clear();
             Famines.Clear(); Riots.Clear(); Raids.Clear(); Inventions.Clear(); Losses.Clear(); MeanTechs.Clear(); MedianSoil.Clear();
             PolitiesStanding.Clear(); InPolityShare.Clear(); MeanLegitimacy.Clear(); SettlementPolity.Clear();
+            WarsActive.Clear(); Battles.Clear(); Conquests.Clear(); BattleDeaths.Clear(); SettlementWar.Clear(); SettlementConquests.Clear();
+            conquestsByYear.Clear(); pendingSettlementConquests.Clear();
+            TradeValue.Clear(); Roads.Clear(); MarketTowns.Clear(); SaltSupply.Clear(); MetalSupply.Clear(); Banditry.Clear(); SettlementMarket.Clear();
             IdeaHolders.Clear(); SettlementPopulation.Clear(); SettlementFood.Clear(); SettlementFaith.Clear();
             SettlementTechs.Clear(); SettlementSoil.Clear();
             eventsByYear.Clear();
             Stride = 1;
             PendingYears = 0;
-            pendingFamines = pendingRiots = pendingRaids = pendingInventions = pendingLosses = 0;
+            pendingFamines = pendingRiots = pendingRaids = pendingInventions = pendingLosses = pendingBattles = pendingConquests = pendingBattleDeaths = pendingBanditry = 0;
             StartYear = lastYear = w != null ? w.Year : 0;
             chronicleSeen = w != null ? w.Chronicle.Count : 0;
             Version++;
@@ -100,11 +130,19 @@ namespace CivSim.Viewer
             {
                 var e = w.Chronicle[i];
                 int k = e.Type == WorldEventType.Famine ? 0 : e.Type == WorldEventType.Riot ? 1 : e.Type == WorldEventType.Raid ? 2
-                    : e.Type == WorldEventType.TechInvented ? 3 : e.Type == WorldEventType.TechLost ? 4 : -1;
+                    : e.Type == WorldEventType.TechInvented ? 3 : e.Type == WorldEventType.TechLost ? 4
+                    : e.Type == WorldEventType.Battle ? 5 : e.Type == WorldEventType.Conquest ? 6 : e.Type == WorldEventType.Banditry ? 8 : -1;
                 if (k < 0) continue;
                 int y = World.YearOf(e.Season);
                 if (!eventsByYear.TryGetValue(y, out var c)) eventsByYear[y] = c = new float[EventKinds];
                 c[k]++;
+                if (k == 5) c[7] += e.Deaths;
+                if (k == 6 && e.Settlement > 0)
+                {
+                    if (!conquestsByYear.TryGetValue(y, out var at)) conquestsByYear[y] = at = new Dictionary<int, int>();
+                    at.TryGetValue(e.Settlement, out int n);
+                    at[e.Settlement] = n + 1;
+                }
             }
             chronicleSeen = w.Chronicle.Count;
             while (w.Year > lastYear)
@@ -112,7 +150,13 @@ namespace CivSim.Viewer
                 if (eventsByYear.TryGetValue(lastYear, out var c))
                 {
                     pendingFamines += c[0]; pendingRiots += c[1]; pendingRaids += c[2]; pendingInventions += c[3]; pendingLosses += c[4];
+                    pendingBattles += c[5]; pendingConquests += c[6]; pendingBattleDeaths += c[7]; pendingBanditry += c[8];
                     eventsByYear.Remove(lastYear);
+                }
+                if (conquestsByYear.TryGetValue(lastYear, out var at))
+                {
+                    foreach (var kv in at) { pendingSettlementConquests.TryGetValue(kv.Key, out int n); pendingSettlementConquests[kv.Key] = n + kv.Value; }
+                    conquestsByYear.Remove(lastYear);
                 }
                 lastYear++;
                 PendingYears++;
@@ -132,7 +176,15 @@ namespace CivSim.Viewer
             Temples.Add(StandingTemples(w));
             Famines.Add(pendingFamines); Riots.Add(pendingRiots); Raids.Add(pendingRaids);
             Inventions.Add(pendingInventions); Losses.Add(pendingLosses);
-            pendingFamines = pendingRiots = pendingRaids = pendingInventions = pendingLosses = 0;
+            Battles.Add(pendingBattles); Conquests.Add(pendingConquests); BattleDeaths.Add(pendingBattleDeaths);
+            Banditry.Add(pendingBanditry);
+            TradeValue.Add((float)TotalTradeValue(w));
+            Roads.Add(RoadCount(w));
+            MarketTowns.Add(MarketTownCount(w));
+            SaltSupply.Add((float)MeanSupply(w, SaltOnly));
+            MetalSupply.Add((float)MeanSupply(w, Metals));
+            pendingFamines = pendingRiots = pendingRaids = pendingInventions = pendingLosses = pendingBattles = pendingConquests = pendingBattleDeaths = pendingBanditry = 0;
+            WarsActive.Add(ActiveWars(w));
             MeanTechs.Add((float)MeanTechsKnown(w));
             MedianSoil.Add((float)MedianSoilQuality(w));
             PolitiesStanding.Add(StandingPolities(w));
@@ -159,6 +211,9 @@ namespace CivSim.Viewer
                     SettlementTechs[s.Id] = Padded(n);
                     SettlementSoil[s.Id] = Padded(n);
                     SettlementPolity[s.Id] = Padded(n);
+                    SettlementWar[s.Id] = Padded(n);
+                    SettlementConquests[s.Id] = Padded(n);
+                    SettlementMarket[s.Id] = Padded(n);
                 }
                 double need = s.Alive ? Simulator.AnnualConsumption(s, p) : 0;
                 pop.Add(s.Alive ? s.Population : 0);
@@ -167,7 +222,12 @@ namespace CivSim.Viewer
                 SettlementTechs[s.Id].Add(s.Alive ? TechSystem.KnownCount(s) : 0);
                 SettlementSoil[s.Id].Add(s.Alive ? (float)s.SoilQuality : float.NaN);
                 SettlementPolity[s.Id].Add(PolityOfLive(w, s));
+                SettlementWar[s.Id].Add(WarOfLive(w, s));
+                pendingSettlementConquests.TryGetValue(s.Id, out int taken);
+                SettlementConquests[s.Id].Add(taken);
+                SettlementMarket[s.Id].Add(s.Alive && s.Market ? 1f : 0f);
             }
+            pendingSettlementConquests.Clear();
             Version++;
             if (Count >= Capacity) Compact();
         }
@@ -198,6 +258,16 @@ namespace CivSim.Viewer
                 PolitiesStanding[i] = PolitiesStanding[b];
                 InPolityShare[i] = InPolityShare[b];
                 MeanLegitimacy[i] = MeanLegitimacy[b];
+                WarsActive[i] = WarsActive[b];
+                Battles[i] = Battles[a] + Battles[b];
+                Conquests[i] = Conquests[a] + Conquests[b];
+                BattleDeaths[i] = BattleDeaths[a] + BattleDeaths[b];
+                Banditry[i] = Banditry[a] + Banditry[b];
+                TradeValue[i] = TradeValue[b];
+                Roads[i] = Roads[b];
+                MarketTowns[i] = MarketTowns[b];
+                SaltSupply[i] = SaltSupply[b];
+                MetalSupply[i] = MetalSupply[b];
                 Population[i] = Population[b];
                 Settlements[i] = Settlements[b];
                 Temples[i] = Temples[b];
@@ -206,8 +276,20 @@ namespace CivSim.Viewer
             Trim(Population, half); Trim(Settlements, half); Trim(Temples, half);
             Trim(Inventions, half); Trim(Losses, half); Trim(MeanTechs, half); Trim(MedianSoil, half);
             Trim(PolitiesStanding, half); Trim(InPolityShare, half); Trim(MeanLegitimacy, half);
-            foreach (var d in new[] { IdeaHolders, SettlementPopulation, SettlementFood, SettlementFaith, SettlementTechs, SettlementSoil, SettlementPolity })
+            Trim(WarsActive, half); Trim(Battles, half); Trim(Conquests, half); Trim(BattleDeaths, half);
+            Trim(Banditry, half); Trim(TradeValue, half); Trim(Roads, half); Trim(MarketTowns, half); Trim(SaltSupply, half); Trim(MetalSupply, half);
+            foreach (var d in new[] { IdeaHolders, SettlementPopulation, SettlementFood, SettlementFaith, SettlementTechs, SettlementSoil, SettlementPolity, SettlementWar, SettlementMarket })
                 foreach (var l in d.Values) { for (int i = 0; i < half; i++) l[i] = l[2 * i + 1]; Trim(l, half); }
+            // Conquest counts add up (a settlement founded in the later half of a pair has NaN in the earlier one).
+            foreach (var l in SettlementConquests.Values)
+            {
+                for (int i = 0; i < half; i++)
+                {
+                    float x = l[2 * i], y = l[2 * i + 1];
+                    l[i] = float.IsNaN(x) ? y : float.IsNaN(y) ? x : x + y;
+                }
+                Trim(l, half);
+            }
             Stride *= 2;
             Version++;
         }
@@ -229,6 +311,61 @@ namespace CivSim.Viewer
             int n = 0;
             foreach (var p in w.Polities) if (!p.Ended) n++;
             return n;
+        }
+
+        public static readonly int[] SaltOnly = { (int)Commodity.Salt };
+        public static readonly int[] Metals = { (int)Commodity.Copper, (int)Commodity.Tin, (int)Commodity.Iron };
+
+        /// <summary>Value moved along all links this year so far (the sum of TradeRoute.ValueYear).</summary>
+        public static double TotalTradeValue(World w)
+        {
+            double v = 0;
+            foreach (var r in w.Routes) v += r.ValueYear;
+            return v;
+        }
+
+        /// <summary>Links that are named routes (TradeRoute.Road).</summary>
+        public static int RoadCount(World w)
+        {
+            int n = 0;
+            foreach (var r in w.Routes) if (r.Road) n++;
+            return n;
+        }
+
+        /// <summary>Live market towns (Settlement.Market).</summary>
+        public static int MarketTownCount(World w)
+        {
+            int n = 0;
+            foreach (var s in w.Settlements) if (s.Alive && s.Market) n++;
+            return n;
+        }
+
+        /// <summary>The mean Supply (0..1) of the given commodities over live settlements and those commodities they want
+        /// (Wanted above 0); NaN when none is wanted anywhere.</summary>
+        public static double MeanSupply(World w, int[] commodities)
+        {
+            int n = 0; double sum = 0;
+            foreach (var s in w.Settlements)
+            {
+                if (!s.Alive || s.Supply == null || s.Wanted == null) continue;
+                foreach (int k in commodities) if (s.Wanted[k] > 0) { n++; sum += s.Supply[k]; }
+            }
+            return n > 0 ? sum / n : double.NaN;
+        }
+
+        /// <summary>Wars not ended.</summary>
+        public static int ActiveWars(World w)
+        {
+            int n = 0;
+            foreach (var war in w.Wars) if (!war.Ended) n++;
+            return n;
+        }
+
+        /// <summary>The war a live settlement's standing polity is in (Polity.AtWar), or 0.</summary>
+        public static int WarOfLive(World w, Settlement s)
+        {
+            int pid = PolityOfLive(w, s);
+            return pid > 0 ? w.Polities[pid - 1].AtWar : 0;
         }
 
         /// <summary>A live settlement's standing polity id, or 0 (independent, or abandoned).</summary>
