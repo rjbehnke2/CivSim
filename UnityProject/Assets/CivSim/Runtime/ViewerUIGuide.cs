@@ -399,6 +399,7 @@ namespace CivSim.Viewer
                     l.Add("Some marks show in every view. A white ring is the town you selected. A small coloured square at a dot's lower left means one of your levers touches it. Yellow rings show where the plan you are making would reach (grey if it can't be done now). Teal rings mark a scenario's region. A dark red line with a bar across it is a closed pass.");
                     l.Add("Hover over a dot for a short summary. Click it to select it: the left panel shows that town (people, food, faith, realm, war, trade, technology) and, below, its notables. Click a notable to read about them.");
                     l.Add("The right panel has tabs: Chronicle (everything that happens, newest first; click an event to ask Why?), Timeline, Faiths, Tech, Polities, Wars, Trade, People, Player (your influence, levers and scenario) and History (charts).");
+                    l.Add("To find someone, open the People tab and pick a town, a role, or type part of a name. Choose \"Town selected on the map\" and the list follows the town you click.");
                     break;
                 case "time":
                     l.Add("The world moves in seasons: spring, summer, autumn and winter. Four seasons make a year. The date at the top shows the year and the season.");

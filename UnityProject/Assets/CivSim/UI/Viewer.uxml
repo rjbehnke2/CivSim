@@ -187,6 +187,14 @@
         </ui:VisualElement>
         <ui:VisualElement name="peopleTab" class="tab-content hidden">
           <ui:Label name="peopleHeader" text="" class="panel-hint" />
+          <ui:VisualElement name="peopleFilterBar" class="people-filters">
+            <ui:DropdownField name="peopleTownFilter" label="Town" class="people-filter" />
+            <ui:DropdownField name="peopleRoleFilter" label="Role" class="people-filter" />
+            <ui:VisualElement class="people-name-row">
+              <ui:TextField name="peopleNameFilter" label="Name" class="people-filter people-name" />
+              <ui:Button name="peopleClearFilters" text="Clear" class="small-button" />
+            </ui:VisualElement>
+          </ui:VisualElement>
           <ui:VisualElement name="peopleSortBar" class="sort-bar">
             <ui:Label text="Sort by" class="panel-hint sort-label" />
             <ui:Button name="peopleSortStanding" text="Standing" class="mode-button" />

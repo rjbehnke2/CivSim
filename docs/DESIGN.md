@@ -1030,6 +1030,12 @@ Reported as "every once in a while the game seems to freeze". Measured in the bu
 - **Known gap:** going on from an early manual save of a game replaces that game's later autosave at the next one.
 - **Tests:** 3,987 console checks, 184 NUnit, 436 viewer checks. `-kleioMenuCapture` also captures the Save and Load pages.
 
+### 6.33 After M19: finding people
+
+- **People tab filters:** town (each standing town with how many notables live there, or "Town selected on the map", which follows clicks), role, and part of a full name (ignoring case; names carry the birthplace, so "velmor" also finds people born there who moved). They combine; Clear drops them, and so does another world. While any is set the tab lists only the matches (at most 100; 40 unfiltered) and leaves out the world's ambitions and recent events.
+- "Selected settlement only" is hidden on the People tab, where it never did anything. Dropdowns are dark like the other fields (their text was light on light, on the Player tab too).
+- **Tests:** 452 viewer checks (8 new, each run on two worlds). `-civsimCapture` also makes `-people-town.png`.
+
 ### 6.19 M8: Technology (complete, first pass)
 
 - **What exists:**
@@ -1213,4 +1219,5 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-22 | M19 (6.30): the game is named Kleio; a Mac app with a self-test, a start screen with scenario cards, a pause menu, a win/lose banner, autosave and a "How to play" guide generated from Core's tables (D113-D115; three agents in parallel); 414 viewer checks, Core unchanged |
 | 2026-12-22 | Saving no longer stalls play (6.31, D116): compiled snapshot writers, autosaves written on a worker; the ruler's-fall forecast fixed for towns in no realm; 3,982 checks, 417 viewer checks |
 | 2026-12-23 | Save slots (6.32, D117): several manual saves, an autosave for each of the last 5 games, replace and delete; the instant-loss banner; 3,987 checks, 184 NUnit, 436 viewer checks |
+| 2026-12-23 | People tab filters: town, role, name (6.33); readable dropdowns; 452 viewer checks |
 | 2026-12-22 | Unity viewer, twelfth pass (6.27): fast Load and "Load with history", snapshots while playing for rewinds, added commodities' colours and deposit levers; 322 viewer checks |

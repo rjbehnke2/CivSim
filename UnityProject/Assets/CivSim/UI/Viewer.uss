@@ -787,6 +787,42 @@
   margin-bottom: 4px;
 }
 
+/* Dropdowns: the theme's are light, and the text here is light too. */
+.viewer-root .unity-base-popup-field__input {
+  color: rgb(230, 232, 236);
+  background-color: rgb(20, 22, 26);
+  border-color: rgb(84, 90, 100);
+}
+
+.viewer-root .unity-base-popup-field__arrow {
+  -unity-background-image-tint-color: rgb(190, 196, 206);
+}
+
+/* The People tab's filters: town, role and name. */
+.people-filters {
+  flex-shrink: 0;
+  margin-bottom: 4px;
+}
+
+.people-filter {
+  margin: 1px 0;
+}
+
+.people-filter > .unity-label {
+  min-width: 44px;
+}
+
+.people-name-row {
+  flex-direction: row;
+  align-items: center;
+}
+
+.people-name {
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+}
+
 .sort-label {
   margin: 0 4px 0 0;
 }

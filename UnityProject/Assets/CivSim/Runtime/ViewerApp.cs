@@ -1087,6 +1087,14 @@ namespace CivSim.Viewer
                     + "', screenshot " + thirteenth);
                 for (int i = 0; i < 10; i++) yield return null;
 
+                // The same tab filtered to the town they live in.
+                UI.PeopleTownFilter = who != null ? who.Settlement : ViewerUI.SelectedTown;
+                for (int i = 0; i < 10; i++) yield return null;
+                ScreenCapture.CaptureScreenshot(System.IO.Path.ChangeExtension(path, null) + "-people-town.png");
+                Debug.Log("[CivSim viewer] capture: people filtered, '" + UI.PeopleGroupText + "'");
+                for (int i = 0; i < 10; i++) yield return null;
+                UI.ClickClearPeopleFilters();
+
                 UI.ShowCharacter(-1);
                 UI.SelectTab(ViewerUI.Tab.History);
                 for (int i = 0; i < 20; i++) yield return null;

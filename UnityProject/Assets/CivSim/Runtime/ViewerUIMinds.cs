@@ -23,7 +23,7 @@ namespace CivSim.Viewer
     public sealed partial class ViewerUI
     {
         /// <summary>Decisions listed in the character panel; ties listed there; notables and recent events in the People tab.</summary>
-        public const int CharacterDecisionsShown = 5, CharacterTiesShown = 20, PeopleShown = 40, RecentMindEventsShown = 25;
+        public const int CharacterDecisionsShown = 5, CharacterTiesShown = 20, PeopleShown = 40, PeopleShownFiltered = 100, RecentMindEventsShown = 25;
         const string PeopleLegend = "notables around their town: colour = role, ring = mood; lines = ties";
 
         public enum PeopleSort { Standing, Mood, Wealth, Decisions }
@@ -36,6 +36,18 @@ namespace CivSim.Viewer
         string peopleKey, mindKey;
         bool mindLazy;
         PeopleSort peopleSort = PeopleSort.Standing;
+
+        /// <summary>The People tab's town filter: every town, the town selected on the map, or a settlement id.</summary>
+        public const int AnyTown = 0, SelectedTown = -1;
+        public const string AnyTownText = "All towns", SelectedTownText = "Town selected on the map", AnyRoleText = "All roles";
+        DropdownField peopleTownFilter, peopleRoleFilter;
+        TextField peopleNameFilter;
+        Button peopleClearFilters;
+        int peopleTown = AnyTown;
+        CharacterRole? peopleRole;
+        string peopleName = "";
+        /// <summary>The town filter's entries, in the order shown.</summary>
+        readonly List<(string text, int town)> townChoices = new List<(string, int)>();
         readonly List<string> needTexts = new List<string>();
         readonly List<float> needFills = new List<float>();
         Label ambitionRow;
@@ -80,6 +92,19 @@ namespace CivSim.Viewer
         public IReadOnlyList<ulong> MindEventIds { get { return mindEventIds; } }
         public IEnumerable<string> MindEventTexts { get { foreach (var l in mindEventRows) yield return l.text; } }
         public PeopleSort PeopleSortOrder { get { return peopleSort; } set { peopleSort = value; RefreshSortButtons(); RefreshPeopleTab(true); } }
+        /// <summary>The People tab's filters: AnyTown, SelectedTown or a settlement id; a role or null; part of a name.</summary>
+        public int PeopleTownFilter { get { return peopleTown; } set { peopleTown = value; ApplyPeopleFilters(); } }
+        public CharacterRole? PeopleRoleFilter { get { return peopleRole; } set { peopleRole = value; ApplyPeopleFilters(); } }
+        public string PeopleNameFilter { get { return peopleName; } set { peopleName = value ?? ""; ApplyPeopleFilters(); } }
+        public bool PeopleFiltered { get { return peopleTown != AnyTown || peopleRole != null || peopleName.Trim().Length > 0; } }
+        public IReadOnlyList<string> PeopleTownChoices { get { return peopleTownFilter.choices; } }
+        public string PeopleTownText { get { return peopleTownFilter.value; } }
+        public string PeopleGroupText { get { return peopleGroup; } }
+        public string PeopleEmptyText { get { return peopleEmpty; } }
+        string peopleGroup = "", peopleEmpty = "";
+        /// <summary>Choose in the filters as a player does.</summary>
+        public void ChoosePeopleTown(string text) { PickPeopleTown(text); }
+        public void ClickClearPeopleFilters() { ResetPeopleFilters(); ApplyPeopleFilters(); }
         public LineChart DecisionsChart { get { return decisionsChart; } }
         public LineChart MoodChart { get { return moodChart; } }
         public LineChart MindEventsChart { get { return mindEventsChart; } }
@@ -105,6 +130,66 @@ namespace CivSim.Viewer
             peopleSortWealth.clicked += () => PeopleSortOrder = PeopleSort.Wealth;
             peopleSortDecisions.clicked += () => PeopleSortOrder = PeopleSort.Decisions;
             RefreshSortButtons();
+            peopleTownFilter = Q<DropdownField>("peopleTownFilter");
+            peopleRoleFilter = Q<DropdownField>("peopleRoleFilter");
+            peopleNameFilter = Q<TextField>("peopleNameFilter");
+            peopleClearFilters = Q<Button>("peopleClearFilters");
+            var roles = (CharacterRole[])Enum.GetValues(typeof(CharacterRole));
+            peopleRoleFilter.choices = new[] { AnyRoleText }.Concat(roles.Select(RoleGroup)).ToList();
+            peopleTownFilter.RegisterValueChangedCallback(e => PickPeopleTown(e.newValue));
+            peopleRoleFilter.RegisterValueChangedCallback(e =>
+            {
+                int i = peopleRoleFilter.choices.IndexOf(e.newValue);
+                PeopleRoleFilter = i > 0 ? roles[i - 1] : (CharacterRole?)null;
+            });
+            peopleNameFilter.RegisterValueChangedCallback(e => { e.StopPropagation(); PeopleNameFilter = e.newValue; });
+            peopleClearFilters.clicked += ClickClearPeopleFilters;
+            ShowPeopleFilters();
+        }
+
+        void PickPeopleTown(string text)
+        {
+            // The counts may have changed while the list was open: then the name before them decides.
+            int i = townChoices.FindIndex(c => c.text == text);
+            if (i < 0 && text != null) i = townChoices.FindIndex(c => c.town > 0 && c.text.Split('(')[0] == text.Split('(')[0]);
+            if (i >= 0) PeopleTownFilter = townChoices[i].town;
+        }
+
+        /// <summary>No filters (also when another world is shown: its towns are other towns).</summary>
+        void ResetPeopleFilters()
+        {
+            peopleTown = AnyTown;
+            peopleRole = null;
+            peopleName = "";
+        }
+
+        void ApplyPeopleFilters()
+        {
+            RefreshPeopleTab(true);
+            peopleScroll.scrollOffset = Vector2.zero;
+        }
+
+        /// <summary>The filter controls follow the filters; the towns listed are those standing, by name, with how many
+        /// notables live there (and the chosen one, if it has been abandoned since).</summary>
+        void ShowPeopleFilters()
+        {
+            var w = app.World;
+            townChoices.Clear();
+            townChoices.Add((AnyTownText, AnyTown));
+            townChoices.Add((SelectedTownText, SelectedTown));
+            if (w != null)
+            {
+                var living = w.Characters.Where(c => c.Alive).GroupBy(c => c.Settlement).ToDictionary(g => g.Key, g => g.Count());
+                townChoices.AddRange(w.Settlements.Where(s => s.Alive || s.Id == peopleTown)
+                    .Select(s => (text: Names.Settlement(w, s.Id) + (s.Alive ? " (" + (living.TryGetValue(s.Id, out int n) ? n : 0) + ")" : " (abandoned)"), town: s.Id))
+                    .OrderBy(c => c.text, StringComparer.Ordinal).ThenBy(c => c.town));
+            }
+            var texts = townChoices.Select(c => c.text).ToList();
+            if (peopleTownFilter.choices == null || !peopleTownFilter.choices.SequenceEqual(texts)) peopleTownFilter.choices = texts;
+            peopleTownFilter.SetValueWithoutNotify(townChoices.First(c => c.town == peopleTown).text);
+            peopleRoleFilter.SetValueWithoutNotify(peopleRole == null ? AnyRoleText : RoleGroup(peopleRole.Value));
+            if (peopleNameFilter.value != peopleName) peopleNameFilter.SetValueWithoutNotify(peopleName);
+            peopleClearFilters.SetEnabled(PeopleFiltered);
         }
 
         void RefreshSortButtons()
@@ -448,6 +533,14 @@ namespace CivSim.Viewer
             return l;
         }
 
+        /// <summary>Whether a notable passes the People tab's filters: lives in the town (0: any), has the role (null: any)
+        /// and has the text in their full name ("Asha of Velmor", where they were born), ignoring case.</summary>
+        public static bool PersonMatches(World w, Character ch, int town, CharacterRole? role, string name)
+        {
+            return (town <= 0 || ch.Settlement == town) && (role == null || ch.Role == role.Value)
+                && (string.IsNullOrWhiteSpace(name) || Names.Character(w, ch.Id).IndexOf(name.Trim(), StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
         /// <summary>Ties with a bond (spouse, patron, client, friend, rival or kin).</summary>
         public static int BondedTies(World w, Character ch) { return TiesOf(w, ch).Count(t => t.bonds != Bond.None); }
 
@@ -521,26 +614,43 @@ namespace CivSim.Viewer
         {
             var w = app.World;
             if (w == null) return;
-            string key = w.GetHashCode() + ":" + w.Season + ":" + w.Chronicle.Count + ":" + peopleSort;
+            string key = w.GetHashCode() + ":" + w.Season + ":" + w.Chronicle.Count + ":" + peopleSort + ":" + peopleTown + ":" + (peopleTown == SelectedTown ? app.SelectedSettlement : 0) + ":" + peopleRole + ":" + peopleName;
             if (!force && key == peopleKey) return;
             peopleKey = key;
             peopleScroll.Clear();
             peopleRows.Clear(); peopleIds.Clear(); ambitionSummary.Clear(); mindEventRows.Clear(); mindEventIds.Clear();
             peopleHeader.text = PeopleHeader(w);
+            ShowPeopleFilters();
             var x = Story;
 
-            AddPeopleGroup("Ambitions");
-            foreach (var line in AmbitionSummary(w))
+            // Looking for someone: only the matches. The world's ambitions and recent events are for the unfiltered tab.
+            bool filtered = PeopleFiltered;
+            if (!filtered)
             {
-                AddPeopleNote(line);
-                ambitionSummary.Add(line);
+                AddPeopleGroup("Ambitions");
+                foreach (var line in AmbitionSummary(w))
+                {
+                    AddPeopleNote(line);
+                    ambitionSummary.Add(line);
+                }
             }
 
+            int town = peopleTown == SelectedTown ? app.SelectedSettlement : peopleTown;
+            bool pickTown = peopleTown == SelectedTown && town <= 0;
+            string where = town > 0 ? " in " + Names.Settlement(w, town) : "";
             var people = LivingNotables(w, peopleSort);
-            AddPeopleGroup("Living notables (" + people.Count + (people.Count > PeopleShown ? ", " + PeopleShown + " shown" : "") + "), by "
-                + (peopleSort == PeopleSort.Mood ? "mood (lowest first)" : peopleSort == PeopleSort.Wealth ? "wealth" : peopleSort == PeopleSort.Decisions ? "decisions" : "standing"));
-            if (people.Count == 0) AddPeopleNote("No living notables.");
-            for (int i = 0; i < people.Count && i < PeopleShown; i++)
+            if (pickTown) people.Clear();
+            else if (filtered) people = people.Where(c => PersonMatches(w, c, town, peopleRole, peopleName)).ToList();
+            int most = filtered ? PeopleShownFiltered : PeopleShown;
+            peopleGroup = (peopleRole != null ? "Living " + RoleGroup(peopleRole.Value).ToLowerInvariant() : "Living notables") + where
+                + " (" + people.Count + (people.Count > most ? ", " + most + " shown" : "") + "), by "
+                + (peopleSort == PeopleSort.Mood ? "mood (lowest first)" : peopleSort == PeopleSort.Wealth ? "wealth" : peopleSort == PeopleSort.Decisions ? "decisions" : "standing");
+            AddPeopleGroup(peopleGroup);
+            peopleEmpty = people.Count > 0 ? "" : pickTown ? "Click a town on the map to see its notables."
+                : peopleRole != null || peopleName.Trim().Length > 0 ? "No one matches these filters."
+                : town > 0 ? "No notables live in " + Names.Settlement(w, town) + " now." : "No living notables.";
+            if (people.Count == 0) AddPeopleNote(peopleEmpty);
+            for (int i = 0; i < people.Count && i < most; i++)
             {
                 var ch = people[i];
                 int id = ch.Id;
@@ -555,6 +665,7 @@ namespace CivSim.Viewer
                 peopleRows.Add(b); peopleIds.Add(id);
             }
 
+            if (filtered) return;
             var recent = RecentMindEvents(w, RecentMindEventsShown, out int total);
             AddPeopleGroup("Recent decisions, ambitions, bonds and assassinations (" + total + (total > recent.Count ? ", newest " + recent.Count + " shown" : "") + ")");
             if (recent.Count == 0) AddPeopleNote("None yet.");

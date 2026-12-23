@@ -484,7 +484,59 @@ namespace CivSim.Editor
                 ui.CloseWhy();
             }
             else Check(true, "no decisions, ambitions, bonds or assassinations yet (nothing to click)");
+            CheckPeopleFilters(app, ui, living);
             ui.SelectTab(ViewerUI.Tab.Chronicle);
+        }
+
+        static void CheckPeopleFilters(ViewerApp app, ViewerUI ui, List<Character> living)
+        {
+            var w = app.World;
+            int selected = app.SelectedSettlement;
+            Func<Func<Character, bool>, bool> lists = match => ui.PeopleIds.SequenceEqual(living.Where(match)
+                .OrderByDescending(c => c.Standing).ThenBy(c => c.Id).Take(ViewerUI.PeopleShownFiltered).Select(c => c.Id));
+
+            var towns = w.Settlements.Where(s => s.Alive).ToList();
+            var names = towns.Select(s => Names.Settlement(w, s.Id) + " (" + living.Count(c => c.Settlement == s.Id) + ")").OrderBy(n => n, StringComparer.Ordinal).ToList();
+            Check(names.Distinct().Count() == names.Count && ui.PeopleTownChoices.SequenceEqual(new[] { ViewerUI.AnyTownText, ViewerUI.SelectedTownText }.Concat(names)),
+                "People tab: the town filter lists all " + names.Count + " towns by name, with how many notables live there");
+            var wrong = new List<string>();
+            foreach (var s in towns)
+            {
+                ui.ChoosePeopleTown(Names.Settlement(w, s.Id) + (s.Id % 2 == 0 ? " (" + living.Count(c => c.Settlement == s.Id) + ")" : " (999)")); // also a count since changed
+                bool none = !living.Any(c => c.Settlement == s.Id);
+                if (ui.PeopleTownFilter != s.Id || !lists(c => c.Settlement == s.Id) || !ui.PeopleGroupText.Contains(" in " + Names.Settlement(w, s.Id) + " (")
+                    || none != (ui.PeopleEmptyText.Length > 0) || ui.MindEventIds.Count > 0) wrong.Add(Names.Settlement(w, s.Id));
+            }
+            Check(wrong.Count == 0, "People tab: each town's filter lists exactly the notables living there" + (wrong.Count > 0 ? ", WRONG " + string.Join(", ", wrong) : ""));
+
+            app.Select(0);
+            ui.ChoosePeopleTown(ViewerUI.SelectedTownText);
+            bool asks = ui.PeopleIds.Count == 0 && ui.PeopleEmptyText.StartsWith("Click a town");
+            bool follows = true;
+            foreach (int id in living.Select(c => c.Settlement).Distinct().Take(3).ToList()) { app.Select(id); follows &= lists(c => c.Settlement == id); }
+            Check(asks && follows, "People tab: the filter follows the town selected on the map, and asks for one when none is");
+
+            ui.ClickClearPeopleFilters();
+            bool roles = true;
+            foreach (CharacterRole r in Enum.GetValues(typeof(CharacterRole))) { ui.PeopleRoleFilter = r; roles &= lists(c => c.Role == r); }
+            Check(roles, "People tab: the role filter lists exactly that role");
+            ui.ClickClearPeopleFilters();
+            if (living.Count > 0)
+            {
+                var who = living[living.Count - 1];
+                string full = Names.Character(w, who.Id);
+                ui.PeopleNameFilter = " " + full.ToUpperInvariant() + " ";
+                Check(ui.PeopleIds.Contains(who.Id) && lists(c => Names.Character(w, c.Id) == full), "People tab: typing '" + full + "' in capitals finds them");
+                ui.PeopleTownFilter = who.Settlement;
+                ui.PeopleRoleFilter = who.Role;
+                Check(ui.PeopleIds.Contains(who.Id) && lists(c => Names.Character(w, c.Id) == full && c.Settlement == who.Settlement && c.Role == who.Role), "People tab: town, role and name filter together");
+            }
+            ui.PeopleNameFilter = "zzzz";
+            Check(ui.PeopleIds.Count == 0 && ui.PeopleEmptyText == "No one matches these filters.", "People tab: no match says so");
+            ui.ClickClearPeopleFilters();
+            Check(!ui.PeopleFiltered && ui.PeopleTownText == ViewerUI.AnyTownText && ui.PeopleIds.Count == Math.Min(living.Count, ViewerUI.PeopleShown) && ui.AmbitionSummaryTexts.Count > 0,
+                "People tab: Clear shows everyone again");
+            app.Select(selected);
         }
 
         static void CheckMindHistory(ViewerApp app, ViewerUI ui)

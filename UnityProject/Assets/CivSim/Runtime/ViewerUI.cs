@@ -528,6 +528,7 @@ namespace CivSim.Viewer
             chronicleSeen = -1;
             notablesKey = timelineKey = faithsKey = historyKey = techKey = settlementTechKey = polityKey = warKey = tradeKey = peopleKey = null;
             if (app.Map != null) { app.Map.HighlightTech = -1; app.Map.HighlightPolity = 0; app.Map.HighlightWar = 0; }
+            ResetPeopleFilters();
             selectedPolity = 0;
             selectedWar = 0;
             polityDetail.AddToClassList("hidden");
@@ -1965,6 +1966,7 @@ namespace CivSim.Viewer
             tradeTabButton.EnableInClassList("selected", t == Tab.Trade);
             peopleTab.EnableInClassList("hidden", t != Tab.People);
             peopleTabButton.EnableInClassList("selected", t == Tab.People);
+            chronicleFilterToggle.EnableInClassList("hidden", t == Tab.People); // it has a town filter of its own
             playerTab.EnableInClassList("hidden", t != Tab.Player);
             playerTabButton.EnableInClassList("selected", t == Tab.Player);
             warTabButton.EnableInClassList("selected", t == Tab.Wars);
