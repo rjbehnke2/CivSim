@@ -207,6 +207,9 @@ namespace CivSim.Editor
             Check(app.History.Count == 1 && ui.WorldPopulationChart.SampleCount == 1, "one year later the history has 1 sample (" + app.History.Count + ") and the chart shows it");
             ui.SelectTab(ViewerUI.Tab.Chronicle);
             Check(!ui.WhyVisible && ui.WhyHistoryDepth == 0, "new world closes the Why? panel");
+            CheckMenu(app, ui); // M19: the start screen, new game, pause, banner and autosave (ViewerCheckMenu.cs)
+
+            CheckGuide(app, ui); // M19: the How to play guide (ViewerCheckGuide.cs)
 
             Debug.Log("[CivSim] Viewer check " + (ok ? "PASSED" : "FAILED"));
             return ok;

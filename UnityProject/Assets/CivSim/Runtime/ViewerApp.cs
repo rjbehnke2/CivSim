@@ -35,13 +35,21 @@ namespace CivSim.Viewer
     /// captures follow; then (M13) the storyteller on Drama, a drought, a plague and a vision aimed through the plan
     /// editor, two years on, the Player tab as &lt;file&gt;-player.png, its interventions as
     /// &lt;file&gt;-player-interventions.png and the player history as &lt;file&gt;-player-history.png, and quits.
+    /// M19: a normal launch opens the start screen (ShowMenuOnStart) over a backdrop world of a random seed; the game
+    /// loop (NewGameAsync, StartGame, LoadGame, Continue, autosave) is below. -kleioMenuCapture &lt;file.png&gt; captures
+    /// the start screen, the cards, the pause menu and a win banner (MenuCaptureAndQuit).
     /// </summary>
     public sealed class ViewerApp : MonoBehaviour
     {
         public UIDocument Document;
         public MapView Map;
-        [Tooltip("Seed of the first world.")]
+        [Tooltip("Seed of the first world (when the start screen is off; with it on, the backdrop world's seed is random).")]
         public long StartSeed = 1;
+        /// <summary>M19: show the start screen (ViewerUI.ShowMenu) when the scene starts, over a backdrop world that runs
+        /// slowly. False in capture mode (-civsimCapture), the build track's self-test and the editor check (which never
+        /// runs Start).</summary>
+        [Tooltip("Show the start screen at launch (off for captures and self-tests).")]
+        public bool ShowMenuOnStart = true;
 
         public World World { get; private set; }
         public ulong Seed { get; private set; }
@@ -73,9 +81,19 @@ namespace CivSim.Viewer
         void Start()
         {
             if (Document != null && Document.rootVisualElement != null) BindUI(Document.rootVisualElement);
-            ulong seed = ulong.TryParse(Arg("-civsimSeed"), out ulong argSeed) ? argSeed : (ulong)Math.Max(0, StartSeed);
-            NewWorldAsync(seed);
+            if (PlayerSelfTest.TryStart(this)) return;
             string capture = Arg("-civsimCapture");
+            string menuCapture = Arg("-kleioMenuCapture");
+            if (capture != null || menuCapture != null) ShowMenuOnStart = false;
+            bool argGiven = ulong.TryParse(Arg("-civsimSeed"), out ulong argSeed);
+            ulong seed = argGiven ? argSeed : ShowMenuOnStart ? ClockSeed() : (ulong)Math.Max(0, StartSeed);
+            NewWorldAsync(seed);
+            if (ShowMenuOnStart && UI != null) UI.ShowMenu();
+            if (menuCapture != null)
+            {
+                Application.runInBackground = true;
+                StartCoroutine(MenuCaptureAndQuit(menuCapture));
+            }
             if (capture != null)
             {
                 Application.runInBackground = true;
@@ -95,8 +113,12 @@ namespace CivSim.Viewer
             if (backfill != null && backfill.IsCompleted) FinishBackfill();
             int stepped = Clock.Advance(World, Time.unscaledDeltaTime);
             if (stepped > 0) Map.Refresh(World, SelectedSettlement);
+            if (stepped > 0) MaybeAutosave();
             if (UI != null) UI.Tick(Time.unscaledDeltaTime, stepped > 0);
+            if (UI != null) UI.TickMenu();
         }
+
+        void OnApplicationQuit() { if (InGame) Autosave(); } // M19: the game in progress is kept
 
         /// <summary>Bind the panels to a tree cloned from Viewer.uxml (the UIDocument's, or the editor check's).</summary>
         public ViewerUI BindUI(VisualElement root)
@@ -123,8 +145,16 @@ namespace CivSim.Viewer
             var task = pending;
             try { task.Wait(); } catch (AggregateException) { }
             pending = null;
-            if (task.IsFaulted) { Debug.LogException(task.Exception); if (UI != null) UI.OnNewWorld(); return false; }
+            bool game = pendingGame; pendingGame = false;
+            if (task.IsFaulted) { Debug.LogException(task.Exception); if (UI != null) { UI.OnNewWorld(); if (game) UI.OnGameFailed("Something went wrong while shaping the world."); } return false; }
+            if (task.Result == null) // M19: a new game for which no world in NewGameTries had a place
+            {
+                Debug.Log("[CivSim viewer] new game: " + pendingFail);
+                if (UI != null) UI.OnGameFailed(pendingFail);
+                return false;
+            }
             Install(task.Result, pendingSeed, pendingWatch.Elapsed.TotalMilliseconds);
+            if (game) StartGame(pendingScenario);
             return true;
         }
 
@@ -286,8 +316,14 @@ namespace CivSim.Viewer
 
         // ---------- saves (M14) ----------
 
-        /// <summary>Where the Player tab saves and loads.</summary>
-        public static string SavePath { get { return Path.Combine(Application.persistentDataPath, "civsim-save.json"); } }
+        /// <summary>Where the Player tab and the pause menu save and load (the one manual save).</summary>
+        public static string SavePath { get { return Path.Combine(SaveFolder, "kleio-save.json"); } }
+        /// <summary>M19: the autosave, written every AutosaveYears in a game and on quitting; Continue loads the newer of the two.</summary>
+        public static string AutosavePath { get { return Path.Combine(SaveFolder, "kleio-autosave.json"); } }
+        /// <summary>The folder of both saves: the persistent data folder, unless the editor check points it elsewhere.</summary>
+        public static string SaveFolder { get { return SaveFolderOverride ?? Application.persistentDataPath; } }
+        /// <summary>Set by the editor check and the menu capture so they never touch the player's own saves.</summary>
+        public static string SaveFolderOverride;
 
         /// <summary>Years between the snapshots kept while playing (M16).</summary>
         public const int SnapshotYears = 20;
@@ -306,12 +342,21 @@ namespace CivSim.Viewer
         public bool SaveTo(string path)
         {
             if (World == null || Generating || Clock.Stepping) return false;
-            File.WriteAllText(path, Save().Write());
+            try { Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllText(path, Save().Write()); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Debug.LogWarning("[CivSim viewer] can't save " + path + ": " + e.Message); return false; }
             Debug.Log("[CivSim viewer] saved " + path + " (year " + World.Year + ", " + World.Player.Log.Count + " choices)");
             return true;
         }
 
-        public bool LoadFrom(string path, bool full = false) { return File.Exists(path) && Load(SaveGame.Parse(File.ReadAllText(path)), full); }
+        public bool LoadFrom(string path, bool full = false)
+        {
+            if (!File.Exists(path)) return false;
+            SaveGame g;
+            try { g = SaveGame.Parse(File.ReadAllText(path)); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is ArgumentException || e is InvalidOperationException)
+            { Debug.LogWarning("[CivSim viewer] can't read the save " + path + ": " + e.Message); return false; }
+            return Load(g, full);
+        }
 
         /// <summary>
         /// Load a save: its latest snapshot at or before its season restored (M16), else a new world from its seed and
@@ -351,6 +396,184 @@ namespace CivSim.Viewer
             Map.Refresh(World, SelectedSettlement);
             if (UI != null) UI.RefreshAll();
             return true;
+        }
+
+        // ---------- the game loop (M19) ----------
+
+        /// <summary>Years a new game's world runs before its scenario starts: the playtester's warm-up (civsim play
+        /// --warmup, default 60), so the start-screen difficulty words (measured there) hold, and realms, faiths and
+        /// houses exist to aim a scenario at.</summary>
+        public const int WarmupYears = 60;
+        /// <summary>Seeds a new game tries (the one asked for, then the next ones) before telling the player none has a
+        /// place for the scenario (Scenarios.Available).</summary>
+        public const int NewGameTries = 12;
+        /// <summary>Years between autosaves while a game is played.</summary>
+        public const int AutosaveYears = 25;
+        /// <summary>Seasons a second while playing (one year a second) and behind the start screen.</summary>
+        public const int PlaySpeed = 4, BackdropSpeed = 2;
+
+        /// <summary>True while a game is being played (started from the start screen, continued or loaded); false for the
+        /// start screen's backdrop world. Only a game autosaves and shows the win/lose banner.</summary>
+        public bool InGame { get; private set; }
+        /// <summary>The year of the last autosave (or of the game's start or load).</summary>
+        public int LastAutosaveYear { get; private set; }
+        /// <summary>Seeds the last new game tried (1 if the first world fitted).</summary>
+        public int LastGameTries { get; private set; }
+
+        bool pendingGame;
+        string pendingScenario, pendingFail;
+
+        /// <summary>A seed from the clock (the start screen's backdrop, a new game with no seed given).</summary>
+        public static ulong ClockSeed() { return (ulong)(DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond % 1000000000L); }
+
+        /// <summary>
+        /// A new game (the start screen's cards): on a worker, build the world for `seed`, run it WarmupYears, and if the
+        /// scenario has no place there (Scenarios.Available) try seed+1, seed+2... up to NewGameTries; then, back on the
+        /// main thread (FinishGenerating), put it in place and start the scenario (StartGame). A null scenario is free
+        /// play. The UI hears UI.OnGameStarted, or UI.OnGameFailed if no world fits. False if a world is being built.
+        /// </summary>
+        public bool NewGameAsync(string scenarioId, ulong seed)
+        {
+            if (Generating || Clock.Stepping) return false;
+            if (scenarioId != null && Scenarios.Def(scenarioId) == null) return false;
+            var defs = PackDefs(); var p = PackParams(); // read here, on the main thread, under the pack in force
+            pendingGame = true; pendingScenario = scenarioId; pendingFail = null;
+            Clock.Playing = false;
+            pendingSeed = seed;
+            pendingWatch = Stopwatch.StartNew();
+            pending = Task.Run(() => BuildGame(defs, p, seed, scenarioId));
+            if (UI != null) UI.OnGenerating(seed);
+            return true;
+        }
+
+        World BuildGame(WorldDefs defs, SimParams p, ulong seed, string scenarioId)
+        {
+            string why = null;
+            for (int i = 0; i < NewGameTries; i++)
+            {
+                ulong s = seed + (ulong)i;
+                var w = World.Create(defs, p, s);
+                while (w.Season < 4 * WarmupYears) Simulator.Step(w);
+                if (scenarioId == null || Scenarios.Available(w, scenarioId, out why))
+                {
+                    pendingSeed = s; LastGameTries = i + 1; // read on the main thread after the task ends
+                    return w;
+                }
+            }
+            LastGameTries = NewGameTries;
+            pendingFail = "None of " + NewGameTries + " worlds (seeds " + seed + " to " + (seed + (ulong)NewGameTries - 1) + ") had a place for "
+                + Scenarios.Def(scenarioId).Name + (why != null ? " (" + why + ")" : "") + ". Try another seed or another goal.";
+            return null;
+        }
+
+        /// <summary>The world just put in place becomes a game: its warm-up years replayed on a worker for the history
+        /// charts, the scenario started (none for free play), the clock running at PlaySpeed. Returns whether the
+        /// scenario started (true for free play).</summary>
+        public bool StartGame(string scenarioId)
+        {
+            if (World == null || Generating) return false;
+            if (World.Season > 0) StartBackfill(SaveGame.Of(World, null, null, false), World.Season); // years 0 to the warm-up's end, for the charts
+            if (UI != null) UI.MenuAdoptOutcome(); // a scenario lost at once still shows its banner
+            bool started = scenarioId == null || StartScenario(scenarioId);
+            BeginPlaying();
+            if (UI != null) UI.OnGameStarted(scenarioId, started);
+            return started;
+        }
+
+        void BeginPlaying()
+        {
+            InGame = true;
+            LastAutosaveYear = World.Year;
+            Clock.FastForward = false;
+            Clock.SeasonsPerSecond = PlaySpeed;
+            Clock.Playing = true;
+        }
+
+        /// <summary>Load a save as the game being played (Continue, Load): the clock runs at PlaySpeed afterwards. False if
+        /// there is no such save or it does not load (nothing changes then).</summary>
+        public bool LoadGame(string path)
+        {
+            if (!LoadFrom(path)) return false;
+            BeginPlaying();
+            if (UI != null) UI.OnGameLoaded(path);
+            return true;
+        }
+
+        /// <summary>The newer of the manual save and the autosave (by when each was written), or null if neither exists.</summary>
+        public static string NewestSave()
+        {
+            string best = null; DateTime when = DateTime.MinValue;
+            foreach (var p in new[] { SavePath, AutosavePath })
+            {
+                if (!File.Exists(p)) continue;
+                var t = File.GetLastWriteTimeUtc(p);
+                if (best == null || t > when) { best = p; when = t; }
+            }
+            return best;
+        }
+
+        /// <summary>Continue: load the newest save (NewestSave). False if there is none or it does not load.</summary>
+        public bool Continue() { string p = NewestSave(); return p != null && LoadGame(p); }
+
+        /// <summary>Write the autosave now (a game only).</summary>
+        public bool Autosave()
+        {
+            if (!InGame || World == null) return false;
+            bool ok = SaveTo(AutosavePath);
+            if (ok) LastAutosaveYear = World.Year;
+            return ok;
+        }
+
+        /// <summary>Autosave if AutosaveYears have passed since the last one (Update calls it after the clock steps).</summary>
+        public bool MaybeAutosave()
+        {
+            if (!InGame || World == null || Generating || Clock.Stepping) return false;
+            return World.Year >= LastAutosaveYear + AutosaveYears && Autosave();
+        }
+
+        /// <summary>Back to the start screen: the game is autosaved and its world runs on as the backdrop.</summary>
+        public void LeaveGame()
+        {
+            if (InGame) Autosave();
+            InGame = false;
+        }
+
+        /// <summary>Quit the app, autosaving the game first.</summary>
+        public void QuitGame()
+        {
+            LeaveGame();
+            Application.Quit();
+        }
+
+        /// <summary>The settlement to select for a scenario: its town, its region's centre, a realm's capital, a town where
+        /// the faith is held by most, a capital of the house's realm; 0 when there is none (a dynasty waiting).</summary>
+        public static int ScenarioFocus(World w, ScenarioState st)
+        {
+            if (w == null || st == null) return 0;
+            var d = Scenarios.Def(st.Id);
+            if (d == null) return 0;
+            bool Live(int id) { return id > 0 && id <= w.Settlements.Count && w.Settlements[id - 1].Alive; }
+            switch (d.Target)
+            {
+                case ScenarioTarget.Settlement:
+                case ScenarioTarget.Region:
+                    return Live(st.Target) ? st.Target : st.Region.Count > 0 && Live(st.Region[0]) ? st.Region[0] : 0;
+                case ScenarioTarget.Polity:
+                    return st.Target > 0 && st.Target <= w.Polities.Count && Live(w.Polities[st.Target - 1].Capital) ? w.Polities[st.Target - 1].Capital : 0;
+                case ScenarioTarget.Faith:
+                {
+                    Settlement best = null;
+                    foreach (var s in w.Settlements)
+                        if (s.Alive && s.MajorityBelief == st.Target && (best == null || s.Population > best.Population)) best = s;
+                    return best != null ? best.Id : 0;
+                }
+                case ScenarioTarget.House:
+                    if (st.Target <= 0) return 0;
+                    foreach (var pol in w.Polities)
+                        if (!pol.Ended && pol.Dynasty == st.Target && Live(pol.Capital)) return pol.Capital;
+                    return 0;
+            }
+            return 0;
         }
 
         // ---------- the history before a snapshot (M18) ----------
@@ -781,6 +1004,57 @@ namespace CivSim.Viewer
                     + "', '" + UI.ScenarioChart.ReadoutText + "', screenshot " + seventeenth);
                 for (int i = 0; i < 10; i++) yield return null;
             }
+            Application.Quit();
+        }
+
+        /// <summary>
+        /// M19 verification hook: -kleioMenuCapture &lt;file.png&gt; [-civsimSeed N] shows the start screen over its backdrop
+        /// world and saves &lt;file&gt;-start.png, the new-game cards (The great city picked) as &lt;file&gt;-cards.png, starts
+        /// that game (seed N, default 7), opens the pause menu as &lt;file&gt;-pause.png, then forces the scenario won and
+        /// saves the banner as &lt;file&gt;-banner.png, and quits. Saves go to a folder beside the file, never the player's.
+        /// </summary>
+        IEnumerator MenuCaptureAndQuit(string path)
+        {
+            string stem = Path.ChangeExtension(path, null);
+            SaveFolderOverride = stem + "-saves";
+            if (UI == null) { Application.Quit(); yield break; }
+            UI.ShowMenu();
+            while (World == null || Generating) yield return null;
+            UI.ShowMenu(); // the backdrop's clock, now there is a world
+            for (int i = 0; i < 120; i++) yield return null; // the backdrop runs
+            ScreenCapture.CaptureScreenshot(stem + "-start.png");
+            Debug.Log("[CivSim viewer] menu capture: start screen, menu shown " + UI.MenuShown + ", backdrop year " + World.Year + ", clock playing " + Clock.Playing);
+            for (int i = 0; i < 10; i++) yield return null;
+
+            UI.ShowNewGame();
+            int city = -1;
+            for (int i = 0; i < UI.GameCardIds.Count; i++) if (UI.GameCardIds[i] == Scenarios.City) city = i;
+            UI.SelectGameCard(Math.Max(0, city));
+            for (int i = 0; i < 30; i++) yield return null;
+            ScreenCapture.CaptureScreenshot(stem + "-cards.png");
+            Debug.Log("[CivSim viewer] menu capture: cards [" + string.Join(" | ", UI.GameCardTexts).Replace("\n", " / ") + "]");
+            for (int i = 0; i < 10; i++) yield return null;
+
+            ulong seed = ulong.TryParse(Arg("-civsimSeed"), out ulong s) ? s : 7;
+            UI.StartNewGame(seed.ToString());
+            for (int i = 0; i < 5; i++) yield return null;
+            Debug.Log("[CivSim viewer] menu capture: while building, '" + UI.NewGameStatusText + "'");
+            while (Generating) yield return null;
+            for (int i = 0; i < 90; i++) yield return null; // time runs
+            UI.OnEscape();
+            for (int i = 0; i < 30; i++) yield return null;
+            ScreenCapture.CaptureScreenshot(stem + "-pause.png");
+            Debug.Log("[CivSim viewer] menu capture: pause shown " + UI.PauseShown + ", clock playing " + Clock.Playing + ", '" + UI.PauseInfoText + "'");
+            for (int i = 0; i < 10; i++) yield return null;
+            UI.OnEscape();
+
+            var st = World.Player.Scenario;
+            if (st != null && st.Outcome == 0) { st.Outcome = 1; st.OutcomeSeason = World.Season; st.Status = "it became a great city"; } // forced, for the picture
+            for (int i = 0; i < 60; i++) yield return null;
+            ScreenCapture.CaptureScreenshot(stem + "-banner.png");
+            Debug.Log("[CivSim viewer] menu capture: banner shown " + UI.BannerShown + ": '" + UI.BannerTitleText + "' '" + UI.BannerText + "', year " + World.Year + ", clock playing " + Clock.Playing);
+            for (int i = 0; i < 10; i++) yield return null;
+            InGame = false; // no autosave on the way out
             Application.Quit();
         }
 

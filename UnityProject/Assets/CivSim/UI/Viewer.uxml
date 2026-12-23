@@ -9,10 +9,53 @@
       <ui:Toggle name="fastForwardToggle" label="Fast-forward" class="bar-toggle" />
       <ui:Label name="dateLabel" text="Year 0, Spring" class="date-label" />
       <ui:VisualElement class="bar-spacer" picking-mode="Ignore" />
-      <ui:TextField name="seedField" label="Seed" value="1" class="seed-field" />
-      <ui:Button name="newWorldButton" text="New world" class="bar-button" />
+      <ui:Button name="menuButton" text="Menu (Esc)" class="bar-button" />
+    </ui:VisualElement>
+    <ui:VisualElement name="outcomeBanner" class="outcome-banner hidden">
+      <ui:VisualElement class="outcome-words">
+        <ui:Label name="outcomeTitle" text="" class="outcome-title" />
+        <ui:Label name="outcomeText" text="" class="outcome-text" />
+      </ui:VisualElement>
+      <ui:Button name="outcomeNewGameButton" text="New game" class="bar-button" />
+      <ui:Button name="outcomeDismissButton" text="Dismiss" class="bar-button" />
     </ui:VisualElement>
     <ui:VisualElement name="body" class="body" picking-mode="Ignore">
+      <ui:VisualElement name="menuPanel" class="menu-panel hidden">
+        <ui:VisualElement name="menuMain" class="menu-page">
+          <ui:Label text="Kleio" class="menu-title" />
+          <ui:Label text="You are an unseen hand in a history that runs itself." class="menu-tagline" />
+          <ui:Button name="menuContinueButton" text="Continue" class="menu-button primary" />
+          <ui:Label name="menuContinueNote" text="" class="menu-note continue-note" />
+          <ui:Button name="menuNewGameButton" text="New game" class="menu-button" />
+          <ui:Button name="menuLoadButton" text="Load" class="menu-button" />
+          <ui:Button name="menuGuideButton" text="How to play" class="menu-button" />
+          <ui:Button name="menuQuitButton" text="Quit" class="menu-button" />
+          <ui:Label name="menuStatus" text="" class="menu-status" />
+          <ui:VisualElement class="menu-spacer" picking-mode="Ignore" />
+          <ui:Label name="menuBackdropNote" text="" class="menu-foot" />
+        </ui:VisualElement>
+        <ui:VisualElement name="menuNewGame" class="menu-page hidden">
+          <ui:Label text="New game" class="menu-heading" />
+          <ui:Label text="Pick a goal. Every game is a new world, shaped from a seed." class="menu-tagline" />
+          <ui:ScrollView name="gameCards" mode="Vertical" horizontal-scroller-visibility="Hidden" class="game-cards" />
+          <ui:Label name="gameCardDetail" text="" class="menu-note" />
+          <ui:VisualElement class="menu-row">
+            <ui:TextField name="newGameSeedField" label="Seed" value="" class="menu-seed" />
+            <ui:Label text="blank: a random world" class="menu-hint" />
+          </ui:VisualElement>
+          <ui:VisualElement class="menu-row">
+            <ui:Button name="newGameStartButton" text="Start" class="menu-button primary" />
+            <ui:Button name="newGameBackButton" text="Back" class="menu-button" />
+          </ui:VisualElement>
+          <ui:Label name="newGameStatus" text="" class="menu-status" />
+        </ui:VisualElement>
+        <ui:VisualElement name="menuLoad" class="menu-page hidden">
+          <ui:Label text="Load" class="menu-heading" />
+          <ui:VisualElement name="menuLoadList" class="load-list" />
+          <ui:Button name="menuLoadBackButton" text="Back" class="menu-button" />
+          <ui:Label name="menuLoadStatus" text="" class="menu-status" />
+        </ui:VisualElement>
+      </ui:VisualElement>
       <ui:VisualElement name="leftPanel" class="side-panel">
         <ui:ScrollView name="settlementScroll" class="settlement-scroll">
           <ui:Label name="settlementTitle" text="No settlement selected" class="panel-title" />
@@ -77,6 +120,10 @@
           <ui:VisualElement name="faithLegend" class="faith-legend hidden" picking-mode="Ignore" />
         </ui:VisualElement>
         <ui:Label name="hoverLabel" text="" class="hover-label hidden" picking-mode="Ignore" />
+        <ui:VisualElement name="hintBar" class="hint-bar hidden">
+          <ui:Label name="hintText" text="" class="hint-text" />
+          <ui:Button name="hintCloseButton" text="Got it" class="small-button" />
+        </ui:VisualElement>
         <ui:Label name="worldStats" text="" class="world-stats" picking-mode="Ignore" />
       </ui:VisualElement>
       <ui:VisualElement name="rightPanel" class="side-panel chronicle-panel">
@@ -164,6 +211,32 @@
             <ui:Button name="whyCloseButton" text="Close" class="small-button" />
           </ui:VisualElement>
           <ui:ScrollView name="whyScroll" class="tab-scroll" />
+        </ui:VisualElement>
+      </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="pauseLayer" class="pause-layer hidden">
+      <ui:VisualElement class="pause-box">
+        <ui:Label text="Paused" class="menu-heading" />
+        <ui:Label name="pauseInfo" text="" class="menu-note" />
+        <ui:VisualElement name="pauseMain" class="pause-page">
+          <ui:Button name="pauseResumeButton" text="Resume" class="menu-button primary" />
+          <ui:Button name="pauseSaveButton" text="Save" class="menu-button" />
+          <ui:Button name="pauseLoadButton" text="Load" class="menu-button" />
+          <ui:Button name="pauseGuideButton" text="How to play" class="menu-button" />
+          <ui:Button name="pauseNewGameButton" text="New game" class="menu-button" />
+          <ui:Button name="pauseMainMenuButton" text="Main menu" class="menu-button" />
+          <ui:Button name="pauseQuitButton" text="Quit" class="menu-button" />
+          <ui:Label name="pauseStatus" text="" class="menu-status" />
+          <ui:Label text="This world" class="section-title" />
+          <ui:Label text="Its seed (share it to share the world), or a fresh world from a seed, with no goal:" class="menu-hint" />
+          <ui:VisualElement class="menu-row">
+            <ui:TextField name="seedField" label="Seed" value="1" class="seed-field" />
+            <ui:Button name="newWorldButton" text="New world" class="bar-button" />
+          </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="pauseLoad" class="pause-page hidden">
+          <ui:VisualElement name="pauseLoadList" class="load-list" />
+          <ui:Button name="pauseLoadBackButton" text="Back" class="menu-button" />
         </ui:VisualElement>
       </ui:VisualElement>
     </ui:VisualElement>

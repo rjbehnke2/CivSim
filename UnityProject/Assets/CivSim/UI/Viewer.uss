@@ -942,3 +942,463 @@
   flex-direction: row;
   flex-wrap: wrap;
 }
+
+/* ---- M19 menu ---- */
+/* The start screen sits in the body beside the map (the side panels, the top bar and the map's own bars are hidden
+   while it is open), so the backdrop world fills the rest of the window. */
+.viewer-root.menu-open .top-bar,
+.viewer-root.menu-open .side-panel,
+.viewer-root.menu-open .map-top,
+.viewer-root.menu-open .world-stats,
+.viewer-root.menu-open .outcome-banner,
+.viewer-root.menu-open .hint-bar {
+  display: none;
+}
+
+.menu-panel {
+  width: 420px;
+  flex-shrink: 0;
+  padding: 36px 32px 20px 32px;
+  background-color: rgba(22, 24, 29, 0.97);
+  border-right-width: 1px;
+  border-right-color: rgb(60, 64, 72);
+}
+
+.menu-panel.wide {
+  width: 900px;
+}
+
+.menu-page {
+  flex-grow: 1;
+}
+
+.menu-title {
+  font-size: 64px;
+  -unity-font-style: bold;
+  color: rgb(240, 226, 196);
+  margin-bottom: 2px;
+  letter-spacing: 4px;
+}
+
+.menu-heading {
+  font-size: 26px;
+  -unity-font-style: bold;
+  color: rgb(240, 226, 196);
+  margin-bottom: 4px;
+}
+
+.menu-tagline {
+  font-size: 15px;
+  white-space: normal;
+  -unity-font-style: italic;
+  color: rgb(190, 196, 206);
+  margin-bottom: 22px;
+}
+
+.viewer-root .menu-button {
+  height: 38px;
+  margin: 4px 0;
+  font-size: 16px;
+  -unity-text-align: middle-left;
+  padding-left: 16px;
+}
+
+.viewer-root .menu-button.primary {
+  background-color: rgb(70, 110, 170);
+  border-color: rgb(110, 150, 210);
+}
+
+.viewer-root .menu-button.primary:hover {
+  background-color: rgb(84, 126, 188);
+}
+
+.menu-row {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.menu-row .menu-button {
+  min-width: 140px;
+  margin-right: 8px;
+}
+
+.menu-note {
+  white-space: normal;
+  color: rgb(200, 205, 214);
+  margin: 2px 0 6px 0;
+}
+
+.continue-note {
+  margin-top: -2px;
+  padding-left: 16px;
+  font-size: 12px;
+  color: rgb(165, 172, 184);
+}
+
+.menu-hint {
+  white-space: normal;
+  font-size: 12px;
+  color: rgb(150, 156, 166);
+  margin-left: 8px;
+}
+
+.menu-status {
+  white-space: normal;
+  margin-top: 8px;
+  color: rgb(240, 210, 130);
+}
+
+.menu-spacer {
+  flex-grow: 1;
+}
+
+.menu-foot {
+  white-space: normal;
+  font-size: 12px;
+  color: rgb(140, 146, 156);
+}
+
+.menu-seed {
+  width: 220px;
+  margin: 6px 0;
+}
+
+.menu-seed > .unity-label {
+  min-width: 40px;
+}
+
+.game-cards {
+  flex-grow: 1;
+  flex-basis: 0;
+  margin: 4px 0 8px 0;
+}
+
+
+.viewer-root .game-card {
+  width: 190px;
+  height: 172px;
+  margin: 0 10px 10px 0;
+  padding: 10px 10px 8px 10px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  border-width: 1px;
+  border-radius: 4px;
+  background-color: rgb(40, 44, 52);
+  border-color: rgb(84, 90, 100);
+  white-space: normal;
+}
+
+.viewer-root .game-card:hover {
+  background-color: rgb(52, 57, 67);
+}
+
+.viewer-root .game-card.selected {
+  background-color: rgb(46, 64, 94);
+  border-color: rgb(140, 175, 230);
+  border-width: 2px;
+}
+
+.game-card-name {
+  font-size: 15px;
+  -unity-font-style: bold;
+  color: rgb(240, 226, 196);
+  white-space: normal;
+  margin-bottom: 4px;
+}
+
+.game-card-goal {
+  white-space: normal;
+  font-size: 12px;
+  color: rgb(210, 214, 222);
+  flex-grow: 1;
+}
+
+.game-card-difficulty {
+  -unity-font-style: bold;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.game-card-difficulty.gentle {
+  color: rgb(140, 210, 140);
+}
+
+.game-card-difficulty.fair {
+  color: rgb(235, 200, 110);
+}
+
+.game-card-difficulty.hard {
+  color: rgb(235, 130, 110);
+}
+
+.game-card-difficulty.free {
+  color: rgb(150, 180, 230);
+}
+
+.load-list {
+  margin: 8px 0;
+}
+
+.viewer-root .load-row {
+  height: auto;
+  min-height: 44px;
+  white-space: normal;
+  -unity-text-align: middle-left;
+  padding: 6px 12px;
+  margin: 4px 0;
+}
+
+/* The pause menu: over everything, the world dimmed behind it. */
+.pause-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(8, 9, 12, 0.6);
+}
+
+.pause-box {
+  width: 420px;
+  padding: 20px 24px;
+  border-width: 1px;
+  border-radius: 6px;
+  border-color: rgb(84, 90, 100);
+  background-color: rgb(28, 31, 36);
+}
+
+.pause-box .seed-field {
+  width: 200px;
+}
+
+/* The win/lose banner, across the top under the bar; time keeps running. */
+.outcome-banner {
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: center;
+  padding: 6px 12px;
+  border-bottom-width: 1px;
+}
+
+.outcome-banner.won {
+  background-color: rgb(38, 74, 48);
+  border-bottom-color: rgb(110, 190, 120);
+}
+
+.outcome-banner.lost {
+  background-color: rgb(84, 38, 36);
+  border-bottom-color: rgb(200, 110, 100);
+}
+
+.outcome-words {
+  flex-grow: 1;
+  flex-shrink: 1;
+}
+
+.outcome-title {
+  font-size: 18px;
+  -unity-font-style: bold;
+  color: rgb(250, 244, 230);
+}
+
+.outcome-text {
+  white-space: normal;
+  color: rgb(230, 232, 236);
+}
+
+/* The first hint and notes (an ended scenario in a loaded save), at the foot of the map. */
+.hint-bar {
+  position: absolute;
+  bottom: 30px;
+  left: 20%;
+  right: 20%;
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 10px;
+  border-width: 1px;
+  border-radius: 4px;
+  border-color: rgb(110, 150, 210);
+  background-color: rgba(24, 30, 42, 0.94);
+}
+
+.hint-text {
+  flex-grow: 1;
+  flex-shrink: 1;
+  white-space: normal;
+  font-size: 14px;
+  color: rgb(235, 238, 242);
+}
+
+/* ---- M19 guide ---- */
+.guide-overlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(10, 12, 16, 0.72);
+}
+
+.guide-panel {
+  width: 80%;
+  max-width: 1040px;
+  height: 84%;
+  padding: 10px 12px;
+  background-color: rgb(34, 37, 43);
+  border-width: 1px;
+  border-color: rgb(84, 90, 100);
+  border-radius: 6px;
+}
+
+.guide-header {
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+  border-bottom-width: 1px;
+  border-bottom-color: rgb(60, 64, 72);
+}
+
+.guide-title {
+  flex-grow: 1;
+  font-size: 18px;
+  -unity-font-style: bold;
+}
+
+.guide-header-hint {
+  margin: 0 10px 0 0;
+}
+
+.guide-body {
+  flex-direction: row;
+  flex-grow: 1;
+  flex-basis: 0;
+}
+
+.guide-nav {
+  width: 190px;
+  flex-shrink: 0;
+  padding-right: 8px;
+  border-right-width: 1px;
+  border-right-color: rgb(60, 64, 72);
+}
+
+.viewer-root .guide-nav-button {
+  height: 30px;
+  margin: 1px 0;
+  font-size: 14px;
+  -unity-text-align: middle-left;
+}
+
+.viewer-root .guide-nav-button.selected {
+  background-color: rgb(70, 110, 170);
+  border-color: rgb(110, 150, 210);
+}
+
+.guide-scroll {
+  flex-grow: 1;
+  flex-shrink: 1;
+  padding-left: 14px;
+}
+
+.guide-page-title {
+  font-size: 17px;
+  -unity-font-style: bold;
+  margin-bottom: 8px;
+}
+
+.guide-p {
+  white-space: normal;
+  font-size: 14px;
+  margin-bottom: 9px;
+}
+
+.guide-item {
+  white-space: normal;
+  font-size: 14px;
+  margin: 0 0 5px 12px;
+}
+
+.guide-group {
+  -unity-font-style: bold;
+  font-size: 15px;
+  margin-top: 10px;
+  margin-bottom: 5px;
+}
+
+.guide-lever {
+  padding: 5px 8px;
+  margin-bottom: 6px;
+  border-left-width: 4px;
+  border-radius: 3px;
+  background-color: rgb(40, 44, 51);
+}
+
+.guide-lever.guide-focus {
+  background-color: rgb(52, 64, 86);
+  border-top-width: 1px;
+  border-right-width: 1px;
+  border-bottom-width: 1px;
+  border-top-color: rgb(110, 150, 210);
+  border-right-color: rgb(110, 150, 210);
+  border-bottom-color: rgb(110, 150, 210);
+}
+
+.guide-lever-name {
+  font-size: 14px;
+  -unity-font-style: bold;
+  margin-bottom: 2px;
+}
+
+.guide-lever-text {
+  white-space: normal;
+}
+
+.guide-plan-row {
+  flex-direction: row;
+  align-items: center;
+}
+
+.guide-plan-row > .plan-title {
+  flex-grow: 1;
+  flex-shrink: 1;
+}
+
+.viewer-root .guide-help-button {
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0;
+  margin: 0 0 0 6px;
+  border-radius: 11px;
+  -unity-font-style: bold;
+}
+
+.guide-tip {
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 4px 6px;
+  margin-bottom: 4px;
+  border-left-width: 3px;
+  border-left-color: rgb(230, 190, 110);
+  border-radius: 4px;
+  background-color: rgb(52, 62, 82);
+}
+
+.guide-tip-text {
+  flex-grow: 1;
+  flex-shrink: 1;
+  white-space: normal;
+}
+
+.viewer-root .guide-tip-button {
+  margin-left: 4px;
+}

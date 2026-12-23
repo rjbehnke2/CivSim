@@ -296,6 +296,7 @@ namespace CivSim.Viewer
             interventionList = new VisualElement();
             playerScroll.Add(interventionList);
             ShowPlanFields();
+            InitMenu(); // M19: the start screen, pause menu, banner and hints (ViewerUIMenu.cs)
         }
 
         void Section(string title)
@@ -335,6 +336,7 @@ namespace CivSim.Viewer
             for (int i = 0; i < leverRows.Count; i++) leverRows[i].text = LeverLine(PlayerSystem.Def(leverKinds[i]));
             RefreshThenChoices();
             ShowPlanFields();
+            MenuOnNewWorld(); // M19: no banner or hint carried over; the outcome is adopted afresh
         }
 
         // ---------- shared text (the check uses these too) ----------
@@ -909,6 +911,9 @@ namespace CivSim.Viewer
                 scenarioDropdown.choices = names;
                 scenarioDropdown.SetValueWithoutNotify(names.Count == 0 ? "" : names[Mathf.Clamp(keep, 0, names.Count - 1)]);
             }
+            // M19: while a scenario is in play the picker shows it (a new game starts one before the choices are filled).
+            var playing = w.Player.Scenario != null ? cat.FirstOrDefault(d => d.Id == w.Player.Scenario.Id) : null;
+            if (playing != null && scenarioDropdown.value != playing.Name) scenarioDropdown.SetValueWithoutNotify(playing.Name);
             bool any = cat.Count > 0;
             scenarioDropdown.EnableInClassList("hidden", !any);
             scenarioStartButton.EnableInClassList("hidden", !any);

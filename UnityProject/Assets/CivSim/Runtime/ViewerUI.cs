@@ -440,6 +440,7 @@ namespace CivSim.Viewer
             InitTrade();
             InitMinds();
             InitPlayer();
+            InitGuide(); // M19: the How to play guide (ViewerUIGuide.cs)
             BuildHistoryCharts();
             whyBackButton.clicked += WhyBack;
             whyCloseButton.clicked += CloseWhy;
