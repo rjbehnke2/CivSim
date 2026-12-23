@@ -48,6 +48,11 @@ namespace CivSim.Core.Save
             public string Name;
             public string Schema; // for classes and structs: "name:type;..." in field order
             public MethodInfo Add, Remove, Contains;
+            /// <summary>Writes the contents of an object of this type (after its tag, type and number), compiled on
+            /// first use (GraphCompiler); null until then.</summary>
+            public Action<GraphWriter, object> Body;
+            public FieldInfo SlotEntries, SlotCount, SlotFree; // dictionaries and sets: found on first use (Holes)
+            public bool SlotsLooked;
         }
 
         private static readonly Dictionary<Type, Shape> _shapes = new Dictionary<Type, Shape>();
@@ -210,9 +215,15 @@ namespace CivSim.Core.Save
         public static int[] Holes(object coll, out int slots)
         {
             var t = coll.GetType();
-            var entriesF = Field(t, "_entries", "entries", "_slots", "m_slots");
-            var countF = Field(t, "_lastIndex", "m_lastIndex", "_count", "count");
-            var freeF = Field(t, "_freeList", "freeList", "m_freeList");
+            var shape = ShapeOf(t);
+            if (!shape.SlotsLooked)
+            {
+                shape.SlotEntries = Field(t, "_entries", "entries", "_slots", "m_slots");
+                shape.SlotCount = Field(t, "_lastIndex", "m_lastIndex", "_count", "count");
+                shape.SlotFree = Field(t, "_freeList", "freeList", "m_freeList");
+                shape.SlotsLooked = true;
+            }
+            var entriesF = shape.SlotEntries; var countF = shape.SlotCount; var freeF = shape.SlotFree;
             if (entriesF == null || countF == null || freeF == null) throw new SnapshotException("this runtime's " + TypeName(t) + " has a layout snapshots don't know");
             var entries = (Array)entriesF.GetValue(coll);
             slots = entries == null ? 0 : (int)countF.GetValue(coll);
@@ -313,17 +324,20 @@ namespace CivSim.Core.Save
         // Tags for references.
         internal const byte Null = 0, Back = 1, External = 2, New = 3, Str = 4, Boxed = 5, Empty = 6;
 
-        private readonly MemoryStream _body = new MemoryStream();
-        private readonly BinaryWriter _w;
+        private byte[] _buf = new byte[1 << 16];
+        private int _n;
         private readonly Dictionary<object, int> _ids = new Dictionary<object, int>(RefEq.Instance);
         private readonly Dictionary<object, int> _ext;
         private readonly Dictionary<Type, int> _typeIds = new Dictionary<Type, int>();
         private readonly List<GraphCodec.Shape> _types = new List<GraphCodec.Shape>();
+        private readonly bool _compiled;
 
-        public GraphWriter(Dictionary<object, int> externals = null)
+        /// <summary>Compiled: write each type with code compiled for it (GraphCompiler), several times faster than
+        /// reflection and byte for byte the same; false keeps to reflection (the reference, for tests).</summary>
+        public GraphWriter(Dictionary<object, int> externals = null, bool compiled = true)
         {
-            _w = new BinaryWriter(_body, Encoding.UTF8);
             _ext = externals;
+            _compiled = compiled;
         }
 
         /// <summary>Every object written, by the number it was given (in the order first met).</summary>
@@ -333,7 +347,6 @@ namespace CivSim.Core.Save
         /// <summary>The type table followed by the body.</summary>
         public byte[] Finish()
         {
-            _w.Flush();
             var ms = new MemoryStream();
             var o = new BinaryWriter(ms, Encoding.UTF8);
             Var(o, (ulong)_types.Count);
@@ -343,8 +356,7 @@ namespace CivSim.Core.Save
                 o.Write(s.Schema ?? "");
             }
             o.Flush();
-            _body.Position = 0;
-            _body.CopyTo(ms);
+            ms.Write(_buf, 0, _n);
             return ms.ToArray();
         }
 
@@ -361,8 +373,39 @@ namespace CivSim.Core.Save
             while (v >= 0x80) { w.Write((byte)(v | 0x80)); v >>= 7; }
             w.Write((byte)v);
         }
-        private void Var(ulong v) { Var(_w, v); }
-        private void Zig(long v) { Var((ulong)((v << 1) ^ (v >> 63))); }
+
+        // The primitives (GraphCompiler calls these by name).
+        private void Room(int n)
+        {
+            if (_n + n > _buf.Length) Array.Resize(ref _buf, Math.Max(_buf.Length * 2, _n + n));
+        }
+        internal void Raw(byte v) { if (_n == _buf.Length) Room(1); _buf[_n++] = v; }
+        internal void Flag(bool v) { Raw(v ? (byte)1 : (byte)0); }
+        internal void Var(ulong v)
+        {
+            if (_n + 10 > _buf.Length) Room(10);
+            while (v >= 0x80) { _buf[_n++] = (byte)(v | 0x80); v >>= 7; }
+            _buf[_n++] = (byte)v;
+        }
+        internal void Zig(long v) { Var((ulong)((v << 1) ^ (v >> 63))); }
+        internal void F64(double v)
+        {
+            if (_n + 8 > _buf.Length) Room(8);
+            long x = BitConverter.DoubleToInt64Bits(v);
+            for (int i = 0; i < 8; i++) { _buf[_n++] = (byte)x; x >>= 8; }
+        }
+        internal void F32(float v)
+        {
+            if (_n + 4 > _buf.Length) Room(4);
+            int x = BitConverter.SingleToInt32Bits(v);
+            for (int i = 0; i < 4; i++) { _buf[_n++] = (byte)x; x >>= 8; }
+        }
+        private void Text(string v) // as BinaryWriter writes one: its length in bytes, then UTF-8
+        {
+            int len = Encoding.UTF8.GetByteCount(v);
+            Var((ulong)len); Room(len);
+            _n += Encoding.UTF8.GetBytes(v, 0, v.Length, _buf, _n);
+        }
 
         public void Value(Type declared, object v)
         {
@@ -372,8 +415,8 @@ namespace CivSim.Core.Save
             {
                 case GraphCodec.Kind.Struct: Fields(s, v); return;
                 case GraphCodec.Kind.Nullable:
-                    if (v == null) { _w.Write((byte)0); return; }
-                    _w.Write((byte)1); Value(s.Elem, v); return;
+                    if (v == null) { Raw(0); return; }
+                    Raw(1); Value(s.Elem, v); return;
                 case GraphCodec.Kind.Enum: Prim(s.Under, v, true); return;
                 default: Prim(s.Kind, v, false); return;
             }
@@ -383,9 +426,9 @@ namespace CivSim.Core.Save
         {
             switch (k)
             {
-                case GraphCodec.Kind.Bool: _w.Write((bool)v); return;
-                case GraphCodec.Kind.Byte: _w.Write(isEnum ? Convert.ToByte(v) : (byte)v); return;
-                case GraphCodec.Kind.SByte: _w.Write(isEnum ? Convert.ToSByte(v) : (sbyte)v); return;
+                case GraphCodec.Kind.Bool: Flag((bool)v); return;
+                case GraphCodec.Kind.Byte: Raw(isEnum ? Convert.ToByte(v) : (byte)v); return;
+                case GraphCodec.Kind.SByte: Raw((byte)(isEnum ? Convert.ToSByte(v) : (sbyte)v)); return;
                 case GraphCodec.Kind.Char: Var((char)v); return;
                 case GraphCodec.Kind.Int16: Zig(isEnum ? Convert.ToInt16(v) : (short)v); return;
                 case GraphCodec.Kind.UInt16: Var(isEnum ? Convert.ToUInt16(v) : (ushort)v); return;
@@ -393,8 +436,8 @@ namespace CivSim.Core.Save
                 case GraphCodec.Kind.UInt32: Var(isEnum ? Convert.ToUInt32(v) : (uint)v); return;
                 case GraphCodec.Kind.Int64: Zig(isEnum ? Convert.ToInt64(v) : (long)v); return;
                 case GraphCodec.Kind.UInt64: Var(isEnum ? Convert.ToUInt64(v) : (ulong)v); return;
-                case GraphCodec.Kind.Single: _w.Write((float)v); return;
-                case GraphCodec.Kind.Double: _w.Write((double)v); return;
+                case GraphCodec.Kind.Single: F32((float)v); return;
+                case GraphCodec.Kind.Double: F64((double)v); return;
             }
             throw new SnapshotException("not a primitive: " + k);
         }
@@ -407,18 +450,30 @@ namespace CivSim.Core.Save
 
         public void Ref(object v)
         {
-            if (v == null) { _w.Write(Null); return; }
-            if (v is string str) { _w.Write(Str); _w.Write(str); return; }
-            if (_ext != null && _ext.TryGetValue(v, out int x)) { _w.Write(External); Var((ulong)x); return; }
-            if (_ids.TryGetValue(v, out int id)) { _w.Write(Back); Var((ulong)id); return; }
+            if (v == null) { Raw(Null); return; }
+            if (v is string str) { Raw(Str); Text(str); return; }
+            if (_ext != null && _ext.TryGetValue(v, out int x)) { Raw(External); Var((ulong)x); return; }
+            if (_ids.TryGetValue(v, out int id)) { Raw(Back); Var((ulong)id); return; }
             var t = v.GetType();
             // An empty array has no identity worth keeping (List.ToArray shares Array.Empty on .NET, not on Mono):
             // it is written as its type, and read as Array.Empty, so worlds compare alike whichever made them.
-            if (v is Array ea && ea.Rank == 1 && ea.Length == 0) { _w.Write(Empty); Var((ulong)TypeId(t)); return; }
-            if (t.IsValueType) { _w.Write(Boxed); Var((ulong)TypeId(t)); Value(t, v); return; }
+            if (v is Array ea && ea.Rank == 1 && ea.Length == 0) { Raw(Empty); Var((ulong)TypeId(t)); return; }
+            if (t.IsValueType) { Raw(Boxed); Var((ulong)TypeId(t)); Value(t, v); return; }
             var s = GraphCodec.ShapeOf(t);
-            _w.Write(New); Var((ulong)TypeId(t));
-            _ids[v] = _ids.Count;
+            Raw(New); Var((ulong)TypeId(t));
+            _ids.Add(v, _ids.Count);
+            if (_compiled)
+            {
+                if (s.Body == null) s.Body = GraphCompiler.Body(s);
+                s.Body(this, v);
+                return;
+            }
+            Contents(s, v);
+        }
+
+        /// <summary>An object's contents by reflection.</summary>
+        internal void Contents(GraphCodec.Shape s, object v)
+        {
             switch (s.Kind)
             {
                 case GraphCodec.Kind.Array1: Array1(s, (Array)v); break;
@@ -444,14 +499,24 @@ namespace CivSim.Core.Save
 
         private void Array1(GraphCodec.Shape s, Array a)
         {
+            if (Plain(a)) return;
             int n = a.Length; Var((ulong)n);
-            if (a is double[] d) { for (int i = 0; i < n; i++) _w.Write(d[i]); return; }
-            if (a is int[] ia) { for (int i = 0; i < n; i++) Zig(ia[i]); return; }
-            if (a is long[] la) { for (int i = 0; i < n; i++) Zig(la[i]); return; }
-            if (a is ulong[] ua) { for (int i = 0; i < n; i++) Var(ua[i]); return; }
-            if (a is bool[] ba) { for (int i = 0; i < n; i++) _w.Write(ba[i]); return; }
-            if (a is byte[] bytes) { _w.Write(bytes); return; }
             for (int i = 0; i < n; i++) Value(s.Elem, a.GetValue(i));
+        }
+
+        /// <summary>Writes an array of a common primitive (its length and items); false, and nothing written, for others.</summary>
+        internal bool Plain(Array a)
+        {
+            int n = a.Length;
+            if (!(a is double[] || a is int[] || a is long[] || a is ulong[] || a is bool[] || a is byte[])) return false;
+            Var((ulong)n);
+            if (a is double[] d) { for (int i = 0; i < n; i++) F64(d[i]); return true; }
+            if (a is int[] ia) { for (int i = 0; i < n; i++) Zig(ia[i]); return true; }
+            if (a is long[] la) { for (int i = 0; i < n; i++) Zig(la[i]); return true; }
+            if (a is ulong[] ua) { for (int i = 0; i < n; i++) Var(ua[i]); return true; }
+            if (a is bool[] ba) { for (int i = 0; i < n; i++) Flag(ba[i]); return true; }
+            if (a is byte[] bytes) { Room(n); Buffer.BlockCopy(bytes, 0, _buf, _n, n); _n += n; return true; }
+            return false;
         }
 
         private void Slots(GraphCodec.Shape s, object coll, bool dict)
@@ -463,9 +528,9 @@ namespace CivSim.Core.Save
             int seen = 0;
             for (int i = 0; i < slots; i++)
             {
-                if (fill[i] >= 0) { _w.Write((byte)0); Var((ulong)fill[i]); continue; }
+                if (fill[i] >= 0) { Raw((byte)0); Var((ulong)fill[i]); continue; }
                 if (!e.MoveNext()) throw new SnapshotException("a " + s.Name + " holds fewer entries than its slots show");
-                _w.Write((byte)1); seen++;
+                Raw((byte)1); seen++;
                 if (dict) { var kv = (DictionaryEntry)((IDictionaryEnumerator)e).Entry; Value(s.Key, kv.Key); Value(s.Value, kv.Value); }
                 else Value(s.Elem, e.Current);
             }

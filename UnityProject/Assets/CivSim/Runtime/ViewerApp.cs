@@ -76,7 +76,7 @@ namespace CivSim.Viewer
         }
 
         void Awake() { Clock.AfterStep = History.AfterStep; }
-        void OnDestroy() { CancelBackfill(); }
+        void OnDestroy() { CancelBackfill(); FinishAutosave(); }
 
         void Start()
         {
@@ -111,6 +111,7 @@ namespace CivSim.Viewer
                 if (!FinishGenerating()) return;
             }
             if (backfill != null && backfill.IsCompleted) FinishBackfill();
+            if (autosaving != null && autosaving.IsCompleted) FinishAutosave();
             int stepped = Clock.Advance(World, Time.unscaledDeltaTime);
             if (stepped > 0) Map.Refresh(World, SelectedSettlement);
             if (stepped > 0) MaybeAutosave();
@@ -303,7 +304,11 @@ namespace CivSim.Viewer
             LastCreateMs = ms;
             Clock.AfterStep = History.AfterStep;
             Keeper = new SnapshotKeeper(SnapshotYears); // M16: snapshots while playing, for fast saves, loads and rewinds
-            Clock.BeforeStep = stepping => Keeper.Step(stepping);
+            Clock.BeforeStep = stepping =>
+            {
+                var taken = Keeper.Step(stepping);
+                if (taken != null) Task.Run(() => taken.Data); // deflated on a worker, not in this frame
+            };
             History.Reset(w);
             SelectedSettlement = 0;
             Map.Build(World);
@@ -342,14 +347,31 @@ namespace CivSim.Viewer
         public bool SaveTo(string path)
         {
             if (World == null || Generating || Clock.Stepping) return false;
-            try { Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllText(path, Save().Write()); }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Debug.LogWarning("[CivSim viewer] can't save " + path + ": " + e.Message); return false; }
+            FinishAutosave();
+            string error = WriteSave(Save(), path);
+            if (error != null) { Debug.LogWarning("[CivSim viewer] can't save " + path + ": " + error); return false; }
             Debug.Log("[CivSim viewer] saved " + path + " (year " + World.Year + ", " + World.Player.Log.Count + " choices)");
             return true;
         }
 
+        /// <summary>Write a save's file (on any thread: a SaveGame shares nothing the world changes). It is written beside
+        /// the old one and then takes its place, so a crash half way leaves the old save whole. Returns what went wrong, or null.</summary>
+        static string WriteSave(SaveGame g, string path)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                string part = path + ".part";
+                File.WriteAllText(part, g.Write());
+                if (File.Exists(path)) File.Replace(part, path, null); else File.Move(part, path);
+                return null;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return e.Message; }
+        }
+
         public bool LoadFrom(string path, bool full = false)
         {
+            FinishAutosave(); // it may be the file asked for
             if (!File.Exists(path)) return false;
             SaveGame g;
             try { g = SaveGame.Parse(File.ReadAllText(path)); }
@@ -409,6 +431,8 @@ namespace CivSim.Viewer
         public const int NewGameTries = 12;
         /// <summary>Years between autosaves while a game is played.</summary>
         public const int AutosaveYears = 25;
+        /// <summary>How many years early or late an autosave may come to share a rewind snapshot (MaybeAutosave).</summary>
+        public const int AutosaveSlack = 2;
         /// <summary>Seasons a second while playing (one year a second) and behind the start screen.</summary>
         public const int PlaySpeed = 4, BackdropSpeed = 2;
 
@@ -502,6 +526,7 @@ namespace CivSim.Viewer
         /// <summary>The newer of the manual save and the autosave (by when each was written), or null if neither exists.</summary>
         public static string NewestSave()
         {
+            WaitForAutosave();
             string best = null; DateTime when = DateTime.MinValue;
             foreach (var p in new[] { SavePath, AutosavePath })
             {
@@ -515,7 +540,7 @@ namespace CivSim.Viewer
         /// <summary>Continue: load the newest save (NewestSave). False if there is none or it does not load.</summary>
         public bool Continue() { string p = NewestSave(); return p != null && LoadGame(p); }
 
-        /// <summary>Write the autosave now (a game only).</summary>
+        /// <summary>Write the autosave now and wait for it (a game only): on leaving and quitting.</summary>
         public bool Autosave()
         {
             if (!InGame || World == null) return false;
@@ -524,11 +549,49 @@ namespace CivSim.Viewer
             return ok;
         }
 
-        /// <summary>Autosave if AutosaveYears have passed since the last one (Update calls it after the clock steps).</summary>
+        // The autosave being written on a worker while the game runs on (one at a time). Static, as the save files are:
+        // NewestSave and the load lists wait for it, so none sees the save before.
+        static Task<string> autosaving;
+        int autosavingYear, autosavingChoices;
+        World autosavingFor;
+
+        /// <summary>True while an autosave is being written on a worker.</summary>
+        public bool Autosaving { get { return autosaving != null; } }
+
+        /// <summary>Wait for an autosave being written, if any (it takes a fraction of a second).</summary>
+        public static void WaitForAutosave() { if (autosaving != null) try { autosaving.Wait(); } catch (AggregateException) { } }
+
+        /// <summary>Wait for the autosave being written, if any, and report it (Update calls this once it is done). One that
+        /// failed is tried again after a year. False if there was none or it failed.</summary>
+        public bool FinishAutosave()
+        {
+            if (autosaving == null) return false;
+            WaitForAutosave();
+            var task = autosaving; autosaving = null;
+            var of = autosavingFor; autosavingFor = null;
+            string error = task.IsFaulted ? task.Exception.InnerException.Message : task.Result;
+            if (error == null) { Debug.Log("[CivSim viewer] autosaved " + AutosavePath + " (year " + autosavingYear + ", " + autosavingChoices + " choices)"); return true; }
+            Debug.LogWarning("[CivSim viewer] can't autosave " + AutosavePath + ": " + error);
+            if (of == World) LastAutosaveYear = World.Year - AutosaveYears + 1;
+            return false;
+        }
+
+        /// <summary>Autosave if AutosaveYears have passed since the last one (Update calls it after the clock steps). Only
+        /// the copy of the world is made in this frame; packing and writing it are a worker's. When a snapshot for rewinding falls
+        /// due around then, the autosave comes with it (up to AutosaveSlack years early or late) and the two share one copy.</summary>
         public bool MaybeAutosave()
         {
-            if (!InGame || World == null || Generating || Clock.Stepping) return false;
-            return World.Year >= LastAutosaveYear + AutosaveYears && Autosave();
+            if (!InGame || World == null || Generating || Clock.Stepping || autosaving != null) return false;
+            int since = World.Year - LastAutosaveYear;
+            bool snapshotNow = Keeper.Due(World);
+            if (since < AutosaveYears - AutosaveSlack || (since < AutosaveYears && !snapshotNow)) return false;
+            int next = SnapshotYears - World.Year % SnapshotYears; // years to the next snapshot
+            if (!snapshotNow && Keeper.EveryYears > 0 && World.Year >= 0 && since + next <= AutosaveYears + AutosaveSlack) return false;
+            Keeper.Step(World); // taken now if due; Save finds it among the keeper's
+            var g = Save(); string path = AutosavePath;
+            LastAutosaveYear = autosavingYear = World.Year; autosavingChoices = World.Player.Log.Count; autosavingFor = World;
+            autosaving = Task.Run(() => WriteSave(g, path));
+            return true;
         }
 
         /// <summary>Back to the start screen: the game is autosaved and its world runs on as the backdrop.</summary>
@@ -599,6 +662,7 @@ namespace CivSim.Viewer
             {
                 var rec = new HistoryRecorder();
                 var w = World.Create(defs, p, g.Seed);
+                try { Snapshot.Take(w); } catch (SnapshotException) { } // compiles the snapshot writers here, not in the game's first snapshot
                 rec.Reset(w);
                 Replay.To(g, season, w, s =>
                 {

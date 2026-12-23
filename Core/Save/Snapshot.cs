@@ -43,15 +43,34 @@ namespace CivSim.Core.Save
         public int LogCount;
         /// <summary>The snapshot's size before deflating, in bytes.</summary>
         public int RawBytes;
-        /// <summary>The deflated bytes.</summary>
-        public byte[] Data;
+        /// <summary>The deflated bytes. A snapshot just taken holds the raw ones and deflates them when first asked
+        /// (once, for all its copies; from any thread), so a viewer can take it between frames and have a worker ask.</summary>
+        public byte[] Data { get { return _bytes?.Packed(); } set { _bytes = new Bytes { Deflated = value }; } }
+
+        private sealed class Bytes
+        {
+            public byte[] Raw, Deflated;
+            public byte[] Packed()
+            {
+                lock (this)
+                {
+                    if (Raw != null) { Deflated = Deflate(Raw); Raw = null; }
+                    return Deflated;
+                }
+            }
+        }
+        private Bytes _bytes;
+
+        /// <summary>Taken by this process, not read from a file: known to restore in this build.</summary>
+        internal bool TakenHere;
 
         /// <summary>A snapshot of the world as it stands. The world is not changed. The data pack the world was made
-        /// with must be the one installed (as it is while it runs).</summary>
-        public static Snapshot Take(World w)
+        /// with must be the one installed (as it is while it runs). Compiled: false writes it by reflection alone, much
+        /// slower and the same bytes (the reference the tests compare with).</summary>
+        public static Snapshot Take(World w, bool compiled = true)
         {
             var ext = Externals(w.Defs, out ulong fingerprint);
-            var g = new GraphWriter(ext);
+            var g = new GraphWriter(ext, compiled);
             g.Ref(w);
             var graph = g.Finish();
             var ms = new MemoryStream();
@@ -62,7 +81,7 @@ namespace CivSim.Core.Save
             o.Write(graph);
             o.Flush();
             var raw = ms.ToArray();
-            var s = new Snapshot { Season = w.Season, Hash = hash, LogCount = w.Player.Log.Count, RawBytes = raw.Length, Data = Deflate(raw) };
+            var s = new Snapshot { Season = w.Season, Hash = hash, LogCount = w.Player.Log.Count, RawBytes = raw.Length, _bytes = new Bytes { Raw = raw }, TakenHere = true };
             return s;
         }
 

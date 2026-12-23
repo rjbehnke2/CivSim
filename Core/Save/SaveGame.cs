@@ -56,6 +56,10 @@ namespace CivSim.Core.Save
             if (earlier != null)
                 foreach (var s in earlier)
                     if (s.Season < w.Season || (!snapshot && s.Season == w.Season && s.Hash == g.Hash)) g.AddSnapshot(s.Copy());
+            // One of `earlier` taken of this very world and season serves as the snapshot of now.
+            if (snapshot && earlier != null)
+                foreach (var s in earlier)
+                    if (s.TakenHere && s.Season == w.Season && s.Hash == g.Hash && s.LogCount == w.Player.Log.Count) { g.AddSnapshot(s.Copy()); snapshot = false; break; }
             if (snapshot)
             {
                 try { g.AddSnapshot(Snapshot.Take(w)); }

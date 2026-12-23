@@ -547,7 +547,7 @@ namespace CivSim.Core.Player
                         // successions over-counted: a realm's founding and every council's new leader write one.)
                         if ((e.Type == WorldEventType.Coup || e.Type == WorldEventType.PolityEnded) && e.Polity == pol) falls.Add(e.Season);
                         else if (e.Type == WorldEventType.Death && e.CharacterId > 0 && e.CharacterId <= w.Characters.Count && w.CharacterById(e.CharacterId).Role == CharacterRole.Ruler
-                                 && w.Polities[pol - 1].Members.Contains(e.Settlement)) falls.Add(e.Season);
+                                 && pol > 0 && w.Polities[pol - 1].Members.Contains(e.Settlement)) falls.Add(e.Season);
                         break;
                 }
             }

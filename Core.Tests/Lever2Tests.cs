@@ -497,6 +497,17 @@ public static partial class Program
         Check(inRange, "chances, deaths and unrest are in range");
         Check(noted, "every forecast has notes");
         if (pol != null) Check(PlayerSystem.Preview(w, plans[0]).Notes.Any(n => n.Contains("succession dispute") || n.Contains("heir")), "a ruler's death foretells the succession");
+        // Every condition can be previewed everywhere: a town of no realm has no wars or rulers to count, and no error.
+        int free = 0, threw = 0;
+        foreach (var t in w.Settlements.Where(t => t.Alive))
+        {
+            if (t.PolityId == 0) free++;
+            foreach (FateCondition c in Enum.GetValues(typeof(FateCondition)))
+                foreach (var kind in new[] { LeverKind.Prophecy, LeverKind.Contingency })
+                    try { PlayerSystem.Preview(w, new InterventionPlan { Kind = kind, Settlement = t.Id, Condition = (int)c, Years = 10 }); }
+                    catch (Exception e) { if (threw++ == 0) Console.WriteLine("  " + kind + " (" + c + "): " + e.Message); }
+        }
+        Check(free > 0 && threw == 0, "every condition forecasts at every town, " + free + " of them in no realm (" + threw + " errors)");
         var con = PlayerSystem.Preview(w, plans.Last());
         var thenF = PlayerSystem.Preview(w, plans.Last().Then);
         Near(con.Deaths, con.Chance * thenF.Deaths, 1e-9, "a standing order forecasts its Then's deaths, scaled by the chance");

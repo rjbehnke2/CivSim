@@ -21,6 +21,8 @@ public static partial class Program
         Run("Snapshot: a world under a data pack restores, and not under another pack", Test_SnapDataPack);
         Run("Snapshot: saves load and rewind from the nearest snapshot; version 1 still loads", Test_SnapSaves);
         Run("Snapshot: refusals fall back to replaying the log", Test_SnapRefusals);
+        Run("Snapshot: the compiled writers write the reflection path's bytes", Test_SnapCompiled);
+        Run("Snapshot: a save reuses a snapshot taken of the same world and season", Test_SnapReuse);
         Run("Snapshot: loading from a snapshot is much faster than replaying (read this one)", Test_SnapTiming);
     }
 
@@ -89,6 +91,45 @@ public static partial class Program
         bool threw = false;
         try { WorldSnapshot.CopyGraph(new object[] { new Func<int>(() => 1) }); } catch (SnapshotException) { threw = true; }
         Check(threw, "what the codec can't write (a delegate) is refused");
+    }
+
+    static void Test_SnapCompiled()
+    {
+        int differ = 0, n = 0;
+        foreach (ulong seed in new ulong[] { 1, 7, 2026 })
+        {
+            var w = World.Create(CivSim.Core.Definitions.DefaultDefs.Create(), new SimParams(), seed);
+            for (int years = 0; years < 3; years++)
+            {
+                var fast = WorldSnapshot.Take(w); var slow = WorldSnapshot.Take(w, compiled: false); n++;
+                if (fast.RawBytes != slow.RawBytes || !fast.Data.SequenceEqual(slow.Data)) differ++;
+                var target = w.Settlements.First(t => t.Alive);
+                PlayerSystem.Apply(w, new InterventionPlan { Kind = LeverKind.Drought, Settlement = target.Id, Strength = 0.5, Years = 2 });
+                for (int i = 0; i < 4 * 40; i++) Simulator.Step(w);
+            }
+        }
+        Check(differ == 0, "compiled and reflected snapshots are the same bytes (" + (n - differ) + " of " + n + ")");
+    }
+
+    static void Test_SnapReuse()
+    {
+        var w = World.Create(CivSim.Core.Definitions.DefaultDefs.Create(), new SimParams(), 1602);
+        for (int i = 0; i < 40; i++) Simulator.Step(w);
+        var taken = WorldSnapshot.Take(w);
+        var g = SaveGame.Of(w, null, null, true, new[] { taken });
+        Check(g.Snapshots.Count == 1 && ReferenceEquals(g.Snapshots[0].Data, taken.Data), "the snapshot of now is reused, not taken again");
+        var read = WorldSnapshot.FromJson(taken.ToJson());
+        Check(!ReferenceEquals(SaveGame.Of(w, null, null, true, new[] { read }).Snapshots[0].Data, read.Data), "one read from a file is not trusted to be this build's");
+        // A choice made in the same season makes the earlier snapshot stale.
+        var s = w.Settlements.First(t => t.Alive);
+        Check(PlayerSystem.Apply(w, new InterventionPlan { Kind = LeverKind.Bounty, Settlement = s.Id, Strength = 0.3, Years = 1 }) != null, "a lever acts");
+        var after = SaveGame.Of(w, null, null, true, new[] { taken });
+        Check(after.Snapshots.Count == 1 && after.Snapshots[0].LogCount == 1 && Replay.Load(SaveGame.Parse(after.Write())).StateHash() == w.StateHash(), "after a choice a new one is taken, and the save loads");
+        // Deflated on workers while the world goes on: the bytes are those of the moment it was taken.
+        var expect = WorldSnapshot.Take(w).Data; var held = WorldSnapshot.Take(w);
+        var a = System.Threading.Tasks.Task.Run(() => held.Data); var b = System.Threading.Tasks.Task.Run(() => held.Copy().Data);
+        for (int i = 0; i < 8; i++) Simulator.Step(w);
+        Check(a.Result.SequenceEqual(expect) && b.Result.SequenceEqual(expect), "a snapshot packed on a worker while the world steps holds the world as it was");
     }
 
     static void Test_SnapSeeds()

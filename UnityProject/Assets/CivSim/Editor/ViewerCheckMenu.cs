@@ -183,11 +183,21 @@ namespace CivSim.Editor
             app.StepSeasons(4 * (ViewerApp.AutosaveYears - 1));
             bool early = app.MaybeAutosave();
             app.StepSeasons(4);
-            bool due = app.MaybeAutosave();
+            bool due = app.MaybeAutosave(), writing = app.Autosaving, again = app.MaybeAutosave(), wrote = app.FinishAutosave();
             int autoSeason = world.Season;
-            Check(!early && due && File.Exists(ViewerApp.AutosavePath) && app.LastAutosaveYear == startYear + ViewerApp.AutosaveYears
+            Check(!early && due && writing && !again && wrote && !app.Autosaving && File.Exists(ViewerApp.AutosavePath) && app.LastAutosaveYear == startYear + ViewerApp.AutosaveYears
                 && CivSim.Core.Save.SaveGame.Parse(File.ReadAllText(ViewerApp.AutosavePath)).Season == autoSeason,
-                "menu: autosave waits " + ViewerApp.AutosaveYears + " years, then writes (year " + app.LastAutosaveYear + ")");
+                "menu: autosave waits " + ViewerApp.AutosaveYears + " years, then writes on a worker (year " + app.LastAutosaveYear + ")");
+            // One due a year past a rewind snapshot comes with it instead, and the two share one copy of the world.
+            while (world.Year % ViewerApp.SnapshotYears != ViewerApp.SnapshotYears - 4 || World.SeasonOfYear(world.Season) != 0) app.StepSeasons(1);
+            Check(app.SaveTo(ViewerApp.SavePath) && app.LoadGame(ViewerApp.SavePath), "menu: a game loaded 4 years before a rewind snapshot");
+            world = app.World;
+            int last = app.LastAutosaveYear, shared = 0;
+            while (shared == 0 && world.Year < last + 2 * ViewerApp.AutosaveYears) { app.StepSeasons(1); if (app.MaybeAutosave()) shared = world.Year; }
+            Check(app.FinishAutosave() && shared == last + ViewerApp.AutosaveYears - 1 && shared % ViewerApp.SnapshotYears == 0 && app.Keeper.Taken[app.Keeper.Taken.Count - 1].Season == world.Season,
+                "menu: the autosave due in year " + (last + ViewerApp.AutosaveYears) + " comes with the rewind snapshot of year " + shared);
+            var kept = CivSim.Core.Save.SaveGame.Parse(File.ReadAllText(ViewerApp.AutosavePath));
+            Check(CivSim.Core.Save.Replay.Load(kept).StateHash() == kept.Hash && !File.Exists(ViewerApp.AutosavePath + ".part"), "menu: an autosave written while the game runs loads to its hash");
             app.StepSeasons(8);
             int manualSeason = world.Season;
             Check(app.SaveTo(ViewerApp.SavePath), "menu: a manual save as well");

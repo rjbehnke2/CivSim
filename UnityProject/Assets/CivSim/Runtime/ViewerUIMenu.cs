@@ -439,6 +439,7 @@ namespace CivSim.Viewer
 
         void FillLoadList(VisualElement list, Label status)
         {
+            ViewerApp.WaitForAutosave(); // list what it wrote, not the save before
             list.Clear();
             int n = 0;
             foreach (var path in new[] { ViewerApp.SavePath, ViewerApp.AutosavePath })
