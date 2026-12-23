@@ -1139,9 +1139,25 @@
 
 .load-list {
   margin: 8px 0;
+  max-height: 420px;
+}
+
+.save-line {
+  flex-direction: row;
+  align-items: center;
+}
+
+.viewer-root .delete-button {
+  width: 64px;
+  height: 28px;
+  flex-shrink: 0;
+  font-size: 12px;
 }
 
 .viewer-root .load-row {
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
   height: auto;
   min-height: 44px;
   white-space: normal;

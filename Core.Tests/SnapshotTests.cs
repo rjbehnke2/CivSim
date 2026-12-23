@@ -23,6 +23,7 @@ public static partial class Program
         Run("Snapshot: refusals fall back to replaying the log", Test_SnapRefusals);
         Run("Snapshot: the compiled writers write the reflection path's bytes", Test_SnapCompiled);
         Run("Snapshot: a save reuses a snapshot taken of the same world and season", Test_SnapReuse);
+        Run("Snapshot: a save's head reads without its snapshots", Test_SaveHead);
         Run("Snapshot: loading from a snapshot is much faster than replaying (read this one)", Test_SnapTiming);
     }
 
@@ -109,6 +110,29 @@ public static partial class Program
             }
         }
         Check(differ == 0, "compiled and reflected snapshots are the same bytes (" + (n - differ) + " of " + n + ")");
+    }
+
+    static void Test_SaveHead()
+    {
+        var w = World.Create(CivSim.Core.Definitions.DefaultDefs.Create(), new SimParams(), 1603);
+        for (int i = 0; i < 20; i++) Simulator.Step(w);
+        Scenarios.Start(w, Scenarios.City);
+        var g = SaveGame.Of(w, null, "a name with \"snapshots\": in it"); g.Game = "20261223-1";
+        foreach (bool indent in new[] { true, false })
+        {
+            string text = g.Write(indent);
+            var reader = new StringReader(text);
+            var head = SaveGame.ReadHead(reader);
+            Check(head.Season == g.Season && head.Seed == g.Seed && head.Hash == g.Hash && head.Name == g.Name && head.Game == g.Game && head.Log.Count == 1
+                && head.Log[0].ScenarioId == Scenarios.City && head.Snapshots.Count == 0 && reader.ReadToEnd().Length > text.Length / 2, "the head has all but the snapshots, and most of the file is not read (indent " + indent + ")");
+        }
+        var back = SaveGame.Parse(g.Write());
+        Check(back.Game == g.Game && back.Cut(4).Game == g.Game, "the game's id is saved, and kept by a cut");
+        var bare = SaveGame.Of(w, null, null, false);
+        Check(SaveGame.ReadHead(new StringReader(bare.Write())).Season == w.Season && !bare.Write().Contains("\"game\""), "a save with no snapshots reads whole; one with no game id says nothing of it");
+        bool refused = false;
+        try { SaveGame.ReadHead(new StringReader("{ \"format\": \"civsim-save\", \"snapshots\": [")); } catch (FormatException) { refused = true; } catch (Exception e) { Console.WriteLine("  " + e.GetType().Name); }
+        Check(refused, "a damaged file is refused as Parse refuses it");
     }
 
     static void Test_SnapReuse()

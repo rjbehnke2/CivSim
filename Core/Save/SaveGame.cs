@@ -38,6 +38,8 @@ namespace CivSim.Core.Save
         public readonly List<PlayerAction> Log = new List<PlayerAction>();
         /// <summary>Free text: a name, a note.</summary>
         public string Name;
+        /// <summary>Which game this is a save of (the viewer's id, so each game keeps an autosave of its own), or null.</summary>
+        public string Game;
         /// <summary>Snapshots of the world (M16), in season order, none after Season; the last is usually at Season.</summary>
         public readonly List<Snapshot> Snapshots = new List<Snapshot>();
 
@@ -105,6 +107,7 @@ namespace CivSim.Core.Save
             o.Set("format", JsonValue.Of("civsim-save"));
             o.Set("version", JsonValue.Of((long)(Snapshots.Count > 0 ? Math.Max(Version, 2) : Version))); // snapshots need version 2
             if (Name != null) o.Set("name", JsonValue.Of(Name));
+            if (Game != null) o.Set("game", JsonValue.Of(Game));
             o.Set("seed", JsonValue.Of(Seed));
             o.Set("season", JsonValue.Of((long)Season));
             o.Set("hash", JsonValue.Of(Hash));
@@ -126,14 +129,36 @@ namespace CivSim.Core.Save
 
         public static SaveGame Parse(string text) { return FromJson(JsonValue.Parse(text)); }
 
+        /// <summary>A save without its snapshots, for listing saves: they are most of the file and written last, so only
+        /// what comes before them is read.</summary>
+        public static SaveGame ReadHead(System.IO.TextReader r)
+        {
+            const string key = "\"snapshots\""; // inside a string its quotes would be escaped, so this is the key
+            var text = new System.Text.StringBuilder();
+            var chunk = new char[1 << 14];
+            int n;
+            while ((n = r.Read(chunk, 0, chunk.Length)) > 0)
+            {
+                int from = Math.Max(0, text.Length - key.Length);
+                text.Append(chunk, 0, n);
+                int at = text.ToString(from, text.Length - from).IndexOf(key, StringComparison.Ordinal);
+                if (at < 0) continue;
+                try { return Parse(text.ToString(0, from + at).TrimEnd().TrimEnd(',') + "}"); }
+                catch (FormatException) { text.Append(r.ReadToEnd()); break; } // not laid out as Write does: read it all
+            }
+            return Parse(text.ToString());
+        }
+
         public static SaveGame FromJson(JsonValue o)
         {
             if (o.Get("format")?.AsString() != "civsim-save") throw new FormatException("not a CivSim save");
+            foreach (var key in new[] { "version", "seed", "season", "hash" })
+                if (o.Get(key)?.Kind != JsonKind.Number) throw new FormatException("a damaged save (no " + key + ")");
             int version = o.Get("version").AsInt();
             if (version > FormatVersion) throw new FormatException("a save from a newer version (" + version + ")");
             var g = new SaveGame
             {
-                Version = version, Name = o.Get("name")?.AsString(), Seed = o.Get("seed").AsULong(), Season = o.Get("season").AsInt(),
+                Version = version, Name = o.Get("name")?.AsString(), Game = o.Get("game")?.AsString(), Seed = o.Get("seed").AsULong(), Season = o.Get("season").AsInt(),
                 Hash = o.Get("hash").AsULong(), Params = o.Get("params") ?? JsonValue.Object(),
             };
             var data = o.Get("data");
@@ -176,7 +201,7 @@ namespace CivSim.Core.Save
         public SaveGame Cut(int season)
         {
             if (season > Season) season = Season;
-            var g = new SaveGame { Version = Version, Seed = Seed, Params = Params, Data = Data, Season = season, Hash = season == Season ? Hash : 0, Name = Name };
+            var g = new SaveGame { Version = Version, Seed = Seed, Params = Params, Data = Data, Season = season, Hash = season == Season ? Hash : 0, Name = Name, Game = Game };
             foreach (var a in Log) if (a.Season <= season) g.Log.Add(Copy(a));
             foreach (var s in Snapshots) if (s.Season <= season) g.AddSnapshot(s.Copy()); // M16: those up to the cut
             return g;
@@ -291,6 +316,7 @@ namespace CivSim.Core.Save
             if (season > g.Season) season = g.Season;
             var w = To(g, season);
             var cut = SaveGame.Of(w, g.Data, g.Name, true, g.Snapshots);
+            cut.Game = g.Game;
             return cut;
         }
 

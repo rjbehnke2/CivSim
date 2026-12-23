@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using CivSim.Core.Characters;
 using CivSim.Core.Data;
@@ -156,6 +157,7 @@ namespace CivSim.Viewer
             }
             Install(task.Result, pendingSeed, pendingWatch.Elapsed.TotalMilliseconds);
             if (game) StartGame(pendingScenario);
+            else if (InGame) { GameId = Stamp(); LastAutosaveYear = World.Year; } // a fresh world played on is another game
             return true;
         }
 
@@ -250,6 +252,7 @@ namespace CivSim.Viewer
                 CancelBackfill(); // its worker must not run under another pack
                 DataPack.Check(pack); // validates; throws before anything is installed
                 p = DataPack.Params(pack, new SimParams());
+                if (InGame) Autosave(); // the game being left, still under its own pack
                 defs = DataPack.Apply(pack);
             }
             catch (DataPackException e) { why = string.Join("; ", e.Errors); return false; }
@@ -270,9 +273,10 @@ namespace CivSim.Viewer
         {
             if (Generating || Clock.Stepping) return false;
             CancelBackfill();
+            if (InGame) Autosave(); // the game being left, still under its own pack
             DataPack.Reset();
             Pack = null; PackFile = "";
-            if (async) NewWorldAsync(seed); else NewWorld(seed);
+            if (async) StartBuild(seed, PackDefs(), PackParams()); else NewWorld(seed);
             return true;
         }
 
@@ -284,6 +288,7 @@ namespace CivSim.Viewer
         public void NewWorldAsync(ulong seed)
         {
             if (pending != null) return;
+            if (InGame) Autosave(); // the game being left
             StartBuild(seed, PackDefs(), PackParams()); // the definitions are read here, on the main thread, under the world's pack
         }
 
@@ -321,11 +326,70 @@ namespace CivSim.Viewer
 
         // ---------- saves (M14) ----------
 
-        /// <summary>Where the Player tab and the pause menu save and load (the one manual save).</summary>
-        public static string SavePath { get { return Path.Combine(SaveFolder, "kleio-save.json"); } }
-        /// <summary>M19: the autosave, written every AutosaveYears in a game and on quitting; Continue loads the newer of the two.</summary>
-        public static string AutosavePath { get { return Path.Combine(SaveFolder, "kleio-autosave.json"); } }
-        /// <summary>The folder of both saves: the persistent data folder, unless the editor check points it elsewhere.</summary>
+        // Each game (from New game to its end, however often it is saved and loaded) has an id, kept in its saves, and one
+        // autosave file named by it; manual saves are files of their own. Files from before there were several:
+        // kleio-save.json, a manual save, and kleio-autosave.json, the autosave of the game with the id "".
+        const string ManualPrefix = "kleio-save", AutoPrefix = "kleio-autosave";
+        /// <summary>Autosaves kept: those of the games played last.</summary>
+        public const int AutosavesKept = 5;
+
+        /// <summary>The id of the game being played (or last played).</summary>
+        public string GameId { get; private set; } = "";
+        /// <summary>This game's autosave, written every AutosaveYears and on leaving and quitting.</summary>
+        public string AutosavePath { get { return Path.Combine(SaveFolder, AutoPrefix + (GameId.Length > 0 ? "-" + GameId : "") + ".json"); } }
+        public static bool IsAutosave(string path) { return Path.GetFileName(path).StartsWith(AutoPrefix, StringComparison.Ordinal); }
+
+        static string lastStamp; static int stamps;
+        /// <summary>The time as a name, different every time it is asked.</summary>
+        static string Stamp()
+        {
+            string t = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+            stamps = t == lastStamp ? stamps + 1 : 1; lastStamp = t;
+            return stamps > 1 ? t + "-" + stamps : t;
+        }
+
+        /// <summary>A file for a new manual save.</summary>
+        public static string NewSavePath()
+        {
+            string p;
+            do p = Path.Combine(SaveFolder, ManualPrefix + "-" + Stamp() + ".json"); while (File.Exists(p));
+            return p;
+        }
+
+        /// <summary>Every save there is, newest first (any autosave being written is waited for).</summary>
+        public static List<string> SaveFiles()
+        {
+            WaitForAutosave();
+            return FilesNewestFirst(SaveFolder, ManualPrefix).Concat(FilesNewestFirst(SaveFolder, AutoPrefix)).OrderByDescending(File.GetLastWriteTimeUtc).ToList();
+        }
+
+        static List<string> FilesNewestFirst(string folder, string prefix)
+        {
+            if (!Directory.Exists(folder)) return new List<string>();
+            return Directory.GetFiles(folder, prefix + "*.json").Where(f => { string n = Path.GetFileName(f); return n == prefix + ".json" || n.StartsWith(prefix + "-", StringComparison.Ordinal); })
+                .OrderByDescending(File.GetLastWriteTimeUtc).ThenByDescending(f => f, StringComparer.Ordinal).ToList();
+        }
+
+        /// <summary>The newest manual save, or null (the Player tab's Load).</summary>
+        public static string NewestManualSave() { return FilesNewestFirst(SaveFolder, ManualPrefix).FirstOrDefault(); }
+
+        /// <summary>Delete a save (the load list). False if it can't be.</summary>
+        public bool DeleteSave(string path)
+        {
+            FinishAutosave();
+            keptWorld = null; // the game's state may have been in that file alone
+            try { File.Delete(path); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Debug.LogWarning("[CivSim viewer] can't delete " + path + ": " + e.Message); return false; }
+            Debug.Log("[CivSim viewer] deleted " + path);
+            return true;
+        }
+
+        // The world as a manual save holds it: leaving a game just saved or loaded, with nothing done since, writes no
+        // autosave, so looking into an old save doesn't replace the later autosave of its game.
+        World keptWorld; int keptSeason, keptChoices;
+        void KeptIn(string path) { if (IsAutosave(path)) return; keptWorld = World; keptSeason = World.Season; keptChoices = World.Player.Log.Count; }
+
+        /// <summary>The folder of the saves: the persistent data folder, unless the editor check points it elsewhere.</summary>
         public static string SaveFolder { get { return SaveFolderOverride ?? Application.persistentDataPath; } }
         /// <summary>Set by the editor check and the menu capture so they never touch the player's own saves.</summary>
         public static string SaveFolderOverride;
@@ -342,7 +406,13 @@ namespace CivSim.Viewer
 
         /// <summary>A save of the world as it stands (SaveGame.Of: seed, parameters, the player's log, a snapshot of now
         /// and the ones kept while playing).</summary>
-        public SaveGame Save() { return World != null ? SaveGame.Of(World, null, null, true, Keeper.Taken) : null; }
+        public SaveGame Save()
+        {
+            if (World == null) return null;
+            var g = SaveGame.Of(World, null, null, true, Keeper.Taken);
+            if (InGame) g.Game = GameId;
+            return g;
+        }
 
         public bool SaveTo(string path)
         {
@@ -350,6 +420,7 @@ namespace CivSim.Viewer
             FinishAutosave();
             string error = WriteSave(Save(), path);
             if (error != null) { Debug.LogWarning("[CivSim viewer] can't save " + path + ": " + error); return false; }
+            KeptIn(path);
             Debug.Log("[CivSim viewer] saved " + path + " (year " + World.Year + ", " + World.Player.Log.Count + " choices)");
             return true;
         }
@@ -369,6 +440,11 @@ namespace CivSim.Viewer
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return e.Message; }
         }
 
+        /// <summary>Whether an id read from a save can name a file.</summary>
+        static bool IsGameId(string id) { return id != null && id.Length <= 40 && id.All(c => c == '-' || (c >= '0' && c <= '9')); }
+
+        /// <summary>Load a save's file (Load). The game it belongs to becomes the one played; if another was being played,
+        /// that is autosaved first.</summary>
         public bool LoadFrom(string path, bool full = false)
         {
             FinishAutosave(); // it may be the file asked for
@@ -377,7 +453,12 @@ namespace CivSim.Viewer
             try { g = SaveGame.Parse(File.ReadAllText(path)); }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is ArgumentException || e is InvalidOperationException)
             { Debug.LogWarning("[CivSim viewer] can't read the save " + path + ": " + e.Message); return false; }
-            return Load(g, full);
+            string game = IsAutosave(path) ? Path.GetFileNameWithoutExtension(path).Substring(AutoPrefix.Length).TrimStart('-') : IsGameId(g.Game) ? g.Game : Stamp();
+            if (InGame && game != GameId) Autosave(); // the game being left keeps its last years
+            if (!Load(g, full)) return false;
+            GameId = game;
+            KeptIn(path);
+            return true;
         }
 
         /// <summary>
@@ -414,6 +495,7 @@ namespace CivSim.Viewer
                 if (keep != null) Install(keep, keepSeed, 0);
                 return false;
             }
+            LastAutosaveYear = World.Year;
             if (used != null && !full) StartBackfill(g, used.Season);
             Map.Refresh(World, SelectedSettlement);
             if (UI != null) UI.RefreshAll();
@@ -497,10 +579,11 @@ namespace CivSim.Viewer
         {
             if (World == null || Generating) return false;
             if (World.Season > 0) StartBackfill(SaveGame.Of(World, null, null, false), World.Season); // years 0 to the warm-up's end, for the charts
-            if (UI != null) UI.MenuAdoptOutcome(); // a scenario lost at once still shows its banner
+            GameId = Stamp();
             bool started = scenarioId == null || StartScenario(scenarioId);
             BeginPlaying();
-            if (UI != null) UI.OnGameStarted(scenarioId, started);
+            // The outcome check starts from the scenario as it begins, before any season runs, so one lost at once shows its banner.
+            if (UI != null) { UI.OnGameStarted(scenarioId, started); UI.CheckOutcome(); }
             return started;
         }
 
@@ -523,19 +606,8 @@ namespace CivSim.Viewer
             return true;
         }
 
-        /// <summary>The newer of the manual save and the autosave (by when each was written), or null if neither exists.</summary>
-        public static string NewestSave()
-        {
-            WaitForAutosave();
-            string best = null; DateTime when = DateTime.MinValue;
-            foreach (var p in new[] { SavePath, AutosavePath })
-            {
-                if (!File.Exists(p)) continue;
-                var t = File.GetLastWriteTimeUtc(p);
-                if (best == null || t > when) { best = p; when = t; }
-            }
-            return best;
-        }
+        /// <summary>The save written last, manual or automatic, or null if there is none.</summary>
+        public static string NewestSave() { return SaveFiles().FirstOrDefault(); }
 
         /// <summary>Continue: load the newest save (NewestSave). False if there is none or it does not load.</summary>
         public bool Continue() { string p = NewestSave(); return p != null && LoadGame(p); }
@@ -544,15 +616,27 @@ namespace CivSim.Viewer
         public bool Autosave()
         {
             if (!InGame || World == null) return false;
+            if (World == keptWorld && World.Season == keptSeason && World.Player.Log.Count == keptChoices) return true; // a manual save has it all
             bool ok = SaveTo(AutosavePath);
-            if (ok) LastAutosaveYear = World.Year;
+            if (ok) { LastAutosaveYear = World.Year; PruneAutosaves(AutosavePath); }
             return ok;
+        }
+
+        /// <summary>Delete the autosaves past the AutosavesKept newest, never `written` (any thread).</summary>
+        static void PruneAutosaves(string written)
+        {
+            try
+            {
+                foreach (var f in FilesNewestFirst(Path.GetDirectoryName(written), AutoPrefix).Where(f => Path.GetFileName(f) != Path.GetFileName(written)).Skip(AutosavesKept - 1)) File.Delete(f);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { } // tried again after the next autosave
         }
 
         // The autosave being written on a worker while the game runs on (one at a time). Static, as the save files are:
         // NewestSave and the load lists wait for it, so none sees the save before.
         static Task<string> autosaving;
         int autosavingYear, autosavingChoices;
+        string autosavingPath;
         World autosavingFor;
 
         /// <summary>True while an autosave is being written on a worker.</summary>
@@ -570,8 +654,8 @@ namespace CivSim.Viewer
             var task = autosaving; autosaving = null;
             var of = autosavingFor; autosavingFor = null;
             string error = task.IsFaulted ? task.Exception.InnerException.Message : task.Result;
-            if (error == null) { Debug.Log("[CivSim viewer] autosaved " + AutosavePath + " (year " + autosavingYear + ", " + autosavingChoices + " choices)"); return true; }
-            Debug.LogWarning("[CivSim viewer] can't autosave " + AutosavePath + ": " + error);
+            if (error == null) { Debug.Log("[CivSim viewer] autosaved " + autosavingPath + " (year " + autosavingYear + ", " + autosavingChoices + " choices)"); return true; }
+            Debug.LogWarning("[CivSim viewer] can't autosave " + autosavingPath + ": " + error);
             if (of == World) LastAutosaveYear = World.Year - AutosaveYears + 1;
             return false;
         }
@@ -588,9 +672,9 @@ namespace CivSim.Viewer
             int next = SnapshotYears - World.Year % SnapshotYears; // years to the next snapshot
             if (!snapshotNow && Keeper.EveryYears > 0 && World.Year >= 0 && since + next <= AutosaveYears + AutosaveSlack) return false;
             Keeper.Step(World); // taken now if due; Save finds it among the keeper's
-            var g = Save(); string path = AutosavePath;
+            var g = Save(); string path = autosavingPath = AutosavePath;
             LastAutosaveYear = autosavingYear = World.Year; autosavingChoices = World.Player.Log.Count; autosavingFor = World;
-            autosaving = Task.Run(() => WriteSave(g, path));
+            autosaving = Task.Run(() => { string error = WriteSave(g, path); if (error == null) PruneAutosaves(path); return error; });
             return true;
         }
 
@@ -1110,6 +1194,18 @@ namespace CivSim.Viewer
             ScreenCapture.CaptureScreenshot(stem + "-pause.png");
             Debug.Log("[CivSim viewer] menu capture: pause shown " + UI.PauseShown + ", clock playing " + Clock.Playing + ", '" + UI.PauseInfoText + "'");
             for (int i = 0; i < 10; i++) yield return null;
+            UI.ShowPauseSave(); UI.ClickNewSave();
+            for (int k = 0; k < 7; k++) { StepSeasons(40); UI.ShowPauseSave(); UI.ClickNewSave(); }
+            StepSeasons(4); Autosave();
+            foreach (var page in new[] { "save", "load" })
+            {
+                if (page == "save") UI.ShowPauseSave(); else UI.ShowPauseLoad();
+                for (int i = 0; i < 30; i++) yield return null;
+                ScreenCapture.CaptureScreenshot(stem + "-" + page + ".png");
+                for (int i = 0; i < 10; i++) yield return null;
+                UI.OnEscape();
+            }
+            Debug.Log("[CivSim viewer] menu capture: saves [" + string.Join(" | ", UI.LoadRowTexts) + "]");
             UI.OnEscape();
 
             var st = World.Player.Scenario;

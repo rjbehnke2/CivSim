@@ -165,6 +165,7 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D114 | **The game loop** (M19): a launch opens a start screen over a backdrop world (Continue, New game, Load, How to play, Quit). New game offers eight cards: the seven scenarios with a plain goal and a difficulty word from the M18 wins with no player (Gentle 50% or more, Fair 25% or more, Hard), and Free play; a random seed, or one typed in. A game's world runs a 60-year warm-up on a worker (as in the playtest, so the difficulty words describe the same game), trying up to 12 seeds for one where the scenario has a place. Esc opens a pause menu that stops the clock; a won or lost scenario shows a banner and time runs on (user's choice); the game autosaves every 25 years and on leaving. |
 | D115 | **A guide inside the game** (M19): "How to play" is an overlay built in code, with eight pages. Its Levers and Scenarios pages are generated from Core's tables (PlayerSystem.Defs, Scenarios.All) and its numbers from SimParams, so it stays right when a pack or a tuning pass changes them; only each lever's "good for" line is written by hand, keyed by LeverKind. A "?" beside the lever choice opens its entry; a first-time tip points to the guide until dismissed. |
 | D116 | **Saving must not stall play**: a snapshot is copied from the world on the main thread, between seasons, by writers compiled per type (the same bytes as the reflection path, which stays as the reference and the fallback); deflating it, and an autosave's JSON and file, are a worker's. An autosave comes up to 2 years early or late to share a rewind snapshot's copy. Manual saves and the save on quitting still wait for the file. |
+| D117 | **Save slots**: every manual save is a file of its own (new, or replacing one picked); each game has an id, kept in its saves, and one autosave; the autosaves of the 5 games played last are kept, manual saves are never cleared. Leaving a game any way (another load, New world, a data pack) autosaves it first; leaving one untouched since a manual save or its load writes nothing. |
 | D77 | **Parallel core work** (the user's choice of "one extra agent" over three): the main session wrote a compiling skeleton (commodity data, event types, settings, route stubs with neutral defaults, empty test files) and gave a core agent sole ownership of `Routes.cs`, `SimParams.Routes.cs` and `RouteTests.cs`; `SimParams` became a partial class for that. A viewer agent built the trade display against the skeleton's API at the same time | No merge conflicts; the agent's requests outside its files (test tweaks, roads in transport loss) were applied at merge |
 
 ---
@@ -1007,10 +1008,9 @@ Three agents in parallel (build, game flow, guide), each in its own worktree; no
 - **Tests:** the viewer check has 414 checks (31 guide, 59 menu), all passing; the Unity smoke test passes; the built app's self-test passes 12 of 12; Core unchanged (3,975 console checks, 181 NUnit).
 - **Known gaps:**
   - Esc has not been tested with a real key press in the built app (the Menu button is the fallback).
-  - One manual save slot. (The autosave's hitch in an old world is fixed: 6.31.)
-  - A scenario lost in the season it starts shows the note, not the banner.
+  - (Fixed since: the autosave's hitch in an old world, 6.31; the one manual save slot and the banner of a scenario lost in its first season, 6.32.)
   - A built app kept inside the repo lists the repo's example packs (`PackFolder` walks up to `data/`); a copy elsewhere lists only the player's own folder.
-  - After the 60-year warm-up many towns can be in famine at once (seen in seed 7 in autumn): the first thing a player sees can be a starving map.
+  - After the 60-year warm-up many towns can be in famine at once (seen in seed 7 in autumn). Measured over 200 seeds: none has a town in famine at the start, 3 have over a quarter of towns in famine in the first autumn, none by winter; left as it is.
 
 ### 6.31 After M19: play no longer stalls while it saves
 
@@ -1020,6 +1020,15 @@ Reported as "every once in a while the game seems to freeze". Measured in the bu
 - **Result:** the same play, year 235 to 288: worst frame 99 ms. Snapshot copy under Unity's Mono 300-360 ms before, 46 ms after.
 - **Also fixed:** forecasting "the ruler falls" at a town in no realm threw ("forecast failed: Index was out of range"); it now forecasts.
 - **Tests:** 3,982 console checks, 417 viewer checks.
+
+### 6.32 After M19: save slots
+
+- **Files** (D117): `kleio-save-<time>.json` and `kleio-autosave-<game id>.json`; the old `kleio-save.json` and `kleio-autosave.json` are still listed, loaded and (the autosave) written on by their game.
+- **Core:** `SaveGame.Game`; `SaveGame.ReadHead` reads a save up to its snapshots, for lists; a save missing its version, seed, season or hash is refused (FormatException) rather than crashing the reader.
+- **Viewer:** the pause menu's Save page (New save, or replace one) and the Load lists (all saves, newest first), with Delete; replacing and deleting take a second click. `ViewerApp.SaveFiles`, `NewSavePath`, `AutosavePath`, `DeleteSave`, `GameId`. The Player tab's Save adds a save and its Load takes the newest manual one. A loaded or rewound game counts its autosaves from the year it is at.
+- **Also fixed:** a scenario lost in the season it starts shows the banner (the outcome check adopts the scenario before any season runs).
+- **Known gap:** going on from an early manual save of a game replaces that game's later autosave at the next one.
+- **Tests:** 3,987 console checks, 184 NUnit, 436 viewer checks. `-kleioMenuCapture` also captures the Save and Load pages.
 
 ### 6.19 M8: Technology (complete, first pass)
 
@@ -1203,4 +1212,5 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-22 | M18 (6.29): ideas die below a floor and customs crowd out (1,000 years 2-3x faster, new hashes), the No dark age and Peace planners rebuilt from probes, the viewer rings scenario regions, backfills history after a fast load, and gets a player packs folder (D110-D112; two agents in parallel); 3,975 checks, 181 NUnit |
 | 2026-12-22 | M19 (6.30): the game is named Kleio; a Mac app with a self-test, a start screen with scenario cards, a pause menu, a win/lose banner, autosave and a "How to play" guide generated from Core's tables (D113-D115; three agents in parallel); 414 viewer checks, Core unchanged |
 | 2026-12-22 | Saving no longer stalls play (6.31, D116): compiled snapshot writers, autosaves written on a worker; the ruler's-fall forecast fixed for towns in no realm; 3,982 checks, 417 viewer checks |
+| 2026-12-23 | Save slots (6.32, D117): several manual saves, an autosave for each of the last 5 games, replace and delete; the instant-loss banner; 3,987 checks, 184 NUnit, 436 viewer checks |
 | 2026-12-22 | Unity viewer, twelfth pass (6.27): fast Load and "Load with history", snapshots while playing for rewinds, added commodities' colours and deposit levers; 322 viewer checks |

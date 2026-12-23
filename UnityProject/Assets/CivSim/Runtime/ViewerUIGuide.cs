@@ -434,7 +434,8 @@ namespace CivSim.Viewer
                     foreach (var d in Scenarios.All) l.Add("- " + d.Name + " (" + Scenarios.Years(p, d.Id) + " years): " + d.Description);
                     break;
                 case "saving":
-                    l.Add("Press Esc to open the menu, where you can save your game and load it again.");
+                    l.Add("Press Esc to open the menu, where you can save your game and load it again. Save adds a new entry, or replaces an earlier one; Load lists them all, newest first.");
+                    l.Add("Each game also saves itself every " + ViewerApp.AutosaveYears + " years or so, and when you leave it. The autosaves of your last " + ViewerApp.AutosavesKept + " games are kept.");
                     l.Add("A save holds the world's seed and every choice you made. Loading replays them, so you get the same world back, exactly as you left it.");
                     l.Add("The Player tab has a Saves section too. Load is quick; Load with history also rebuilds the charts from the very start, which takes longer. Rewind takes you back to an earlier year: what you do from there is a new branch of history.");
                     l.Add("Saves are kept in " + HomeShort(Application.persistentDataPath) + ".");

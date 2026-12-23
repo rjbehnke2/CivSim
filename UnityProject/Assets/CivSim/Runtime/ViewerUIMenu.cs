@@ -39,7 +39,7 @@ namespace CivSim.Viewer
         public const string FirstHint = "Pick a lever on the right, click a town on the map, then Act.";
         public const string ShapingText = "Shaping the world...";
 
-        VisualElement viewerRoot, menuPanel, menuMain, menuNewGame, menuLoad, menuLoadList, pauseLayer, pauseMain, pauseLoad, pauseLoadList, outcomeBanner, hintBar;
+        VisualElement viewerRoot, menuPanel, menuMain, menuNewGame, menuLoad, menuLoadList, pauseLayer, pauseMain, pauseLoad, pauseLoadList, pauseSave, pauseSaveList, outcomeBanner, hintBar;
         ScrollView gameCards;
         Button menuButton, menuContinueButton, menuQuitButton, newGameStartButton, pauseQuitButton;
         Label menuContinueNote, menuStatus, menuBackdropNote, gameCardDetail, newGameStatus, menuLoadStatus, pauseInfo, pauseStatus, outcomeTitle, outcomeText, hintText;
@@ -73,9 +73,11 @@ namespace CivSim.Viewer
         public string GameCardDetailText { get { return gameCardDetail.text; } }
         public string NewGameStatusText { get { return newGameStatus.text; } }
         public bool NewGameStartEnabled { get { return newGameStartButton.enabledSelf; } }
-        public IEnumerable<string> LoadRowTexts { get { foreach (var c in (PauseShown ? pauseLoadList : menuLoadList).Children()) yield return c is Button b ? b.text : ((Label)c).text; } }
+        /// <summary>The rows of the save or load list last opened, or its one note when it has none.</summary>
+        public IEnumerable<string> LoadRowTexts { get { return saveRows.Count > 0 ? saveRows.Select(r => r.Main.text) : new[] { NoSavesText }; } }
         public bool PauseShown { get { return pauseLayer != null && !pauseLayer.ClassListContains("hidden"); } }
         public bool PauseLoadShown { get { return !pauseLoad.ClassListContains("hidden"); } }
+        public bool PauseSaveShown { get { return !pauseSave.ClassListContains("hidden"); } }
         public string PauseInfoText { get { return pauseInfo.text; } }
         public string PauseStatusText { get { return pauseStatus.text; } }
         public bool BannerShown { get { return !outcomeBanner.ClassListContains("hidden"); } }
@@ -101,6 +103,8 @@ namespace CivSim.Viewer
             pauseMain = Q<VisualElement>("pauseMain");
             pauseLoad = Q<VisualElement>("pauseLoad");
             pauseLoadList = Q<VisualElement>("pauseLoadList");
+            pauseSave = Q<VisualElement>("pauseSave");
+            pauseSaveList = Q<VisualElement>("pauseSaveList");
             outcomeBanner = Q<VisualElement>("outcomeBanner");
             hintBar = Q<VisualElement>("hintBar");
             gameCards = Q<ScrollView>("gameCards");
@@ -130,9 +134,11 @@ namespace CivSim.Viewer
             On("menuLoadBackButton", () => ShowMenuPage("main"));
 
             On("pauseResumeButton", () => HidePause());
-            On("pauseSaveButton", ClickPauseSave);
+            On("pauseSaveButton", ShowPauseSave);
+            On("pauseNewSaveButton", ClickNewSave);
+            On("pauseSaveBackButton", ShowPauseMain);
             On("pauseLoadButton", ShowPauseLoad);
-            On("pauseLoadBackButton", () => { pauseLoad.AddToClassList("hidden"); pauseMain.RemoveFromClassList("hidden"); });
+            On("pauseLoadBackButton", ShowPauseMain);
             On("pauseGuideButton", () => ShowGuide());
             On("pauseNewGameButton", () => { HidePause(false); app.LeaveGame(); ShowMenu(); ShowNewGame(); });
             On("pauseMainMenuButton", ClickMainMenu);
@@ -410,7 +416,7 @@ namespace CivSim.Viewer
         }
 
         /// <summary>"Your save" or "Autosave".</summary>
-        public static string SaveKind(string path) { return path == ViewerApp.AutosavePath ? "Autosave" : "Your save"; }
+        public static string SaveKind(string path) { return ViewerApp.IsAutosave(path) ? "Autosave" : "Your save"; }
 
         /// <summary>"Autosave: The great city, year 143 (saved 22 Dec, 14:05)", or the free run; cached by write time.</summary>
         public string SaveSummary(string path)
@@ -421,7 +427,8 @@ namespace CivSim.Viewer
             string what;
             try
             {
-                var g = SaveGame.Parse(File.ReadAllText(path));
+                SaveGame g;
+                using (var r = new StreamReader(path)) g = SaveGame.ReadHead(r); // not the snapshots: megabytes a file
                 string scenario = null;
                 foreach (var a in g.Log)
                 {
@@ -437,31 +444,52 @@ namespace CivSim.Viewer
             return text;
         }
 
-        void FillLoadList(VisualElement list, Label status)
+        /// <summary>A save in a list: its line (click to load or replace it) and its Delete button. Replacing and deleting take
+        /// a second click on the same button.</summary>
+        sealed class SaveRow { public Button Main, Delete; public Action OnMain, OnDelete; }
+        readonly List<SaveRow> saveRows = new List<SaveRow>();
+        static string NoSavesText { get { return "No saves yet. A game saves itself every " + ViewerApp.AutosaveYears + " years or so and when you leave it."; } }
+
+        void FillLoadList(VisualElement list, Label status) { FillSaves(list, status, false); }
+
+        /// <summary>Fill a list with the saves, newest first: all of them to load, or (replacing) the manual ones to write over.</summary>
+        void FillSaves(VisualElement list, Label status, bool replacing)
         {
-            ViewerApp.WaitForAutosave(); // list what it wrote, not the save before
-            list.Clear();
-            int n = 0;
-            foreach (var path in new[] { ViewerApp.SavePath, ViewerApp.AutosavePath })
+            list.Clear(); saveRows.Clear();
+            foreach (var path in ViewerApp.SaveFiles())
             {
-                if (!File.Exists(path)) continue;
-                string p = path;
-                Action load = () => { if (!app.LoadGame(p)) status.text = "That save could not be loaded."; };
-                var b = new Button(load) { text = SaveSummary(p), userData = load };
-                b.AddToClassList("load-row");
-                list.Add(b);
-                n++;
+                if (replacing && ViewerApp.IsAutosave(path)) continue;
+                string p = path, summary = SaveSummary(p);
+                var row = new SaveRow();
+                bool armed = false, deleting = false;
+                row.OnMain = () =>
+                {
+                    if (!replacing) { if (!app.LoadGame(p)) status.text = "That save could not be loaded."; return; }
+                    if (!armed) { armed = true; row.Main.text = "Click again to replace " + summary; return; }
+                    SaveAs(p);
+                };
+                row.OnDelete = () =>
+                {
+                    if (!deleting) { deleting = true; row.Delete.text = "Sure?"; return; }
+                    status.text = app.DeleteSave(p) ? "Deleted " + summary + "." : "That save could not be deleted.";
+                    FillSaves(list, status, replacing);
+                };
+                row.Main = new Button(row.OnMain) { text = summary };
+                row.Main.AddToClassList("load-row");
+                row.Delete = new Button(row.OnDelete) { text = "Delete" };
+                row.Delete.AddToClassList("delete-button");
+                var line = new VisualElement(); line.AddToClassList("save-line");
+                line.Add(row.Main); line.Add(row.Delete);
+                list.Add(line);
+                saveRows.Add(row);
             }
-            if (n == 0) { var l = new Label("No saves yet. A game saves itself every " + ViewerApp.AutosaveYears + " years and when you quit."); l.AddToClassList("menu-note"); list.Add(l); }
+            if (saveRows.Count == 0 && !replacing) { var l = new Label(NoSavesText); l.AddToClassList("menu-note"); list.Add(l); }
         }
 
-        /// <summary>Click the n-th row of the open load list (the start screen's or the pause menu's).</summary>
-        public void ClickLoadRow(int n)
-        {
-            var list = PauseShown ? pauseLoadList : menuLoadList;
-            var rows = list.Children().OfType<Button>().ToList();
-            if (n >= 0 && n < rows.Count && rows[n].userData is Action a) a();
-        }
+        /// <summary>Click the n-th row of the open list (the start screen's, or the pause menu's load or save list).</summary>
+        public void ClickLoadRow(int n) { if (n >= 0 && n < saveRows.Count) saveRows[n].OnMain(); }
+        /// <summary>Click the n-th row's Delete button.</summary>
+        public void ClickDeleteRow(int n) { if (n >= 0 && n < saveRows.Count) saveRows[n].OnDelete(); }
 
         // ---------- the pause menu ----------
 
@@ -472,8 +500,7 @@ namespace CivSim.Viewer
             pauseWasPlaying = app.Clock.Playing;
             app.Clock.Playing = false;
             pauseLayer.RemoveFromClassList("hidden");
-            pauseMain.RemoveFromClassList("hidden");
-            pauseLoad.AddToClassList("hidden");
+            ShowPauseMain();
             pauseStatus.text = "";
             pauseInfo.text = PauseLine(app.World);
             pauseQuitButton.EnableInClassList("hidden", Application.isEditor);
@@ -498,7 +525,7 @@ namespace CivSim.Viewer
             if (MenuShown) { if (MenuPage != "main") ShowMenuPage("main"); return; }
             if (PauseShown)
             {
-                if (PauseLoadShown) { pauseLoad.AddToClassList("hidden"); pauseMain.RemoveFromClassList("hidden"); }
+                if (PauseLoadShown || PauseSaveShown) ShowPauseMain();
                 else HidePause();
                 return;
             }
@@ -513,18 +540,40 @@ namespace CivSim.Viewer
             return "Year " + w.Year + ". " + (d == null ? "Free play." : d.Name + ": " + OutcomeName(st.Outcome) + ", score " + st.Score.ToString("F0", Inv) + ".");
         }
 
-        public void ClickPauseSave()
+        void ShowPausePage(VisualElement page)
         {
-            bool ok = app.SaveTo(ViewerApp.SavePath);
-            pauseStatus.text = ok ? "Saved: year " + app.World.Year + "." : "Could not save now.";
-            SaveStatus = pauseStatus.text;
+            foreach (var p in new[] { pauseMain, pauseSave, pauseLoad }) p.EnableInClassList("hidden", p != page);
         }
+
+        void ShowPauseMain() { ShowPausePage(pauseMain); }
+
+        /// <summary>The pause menu's Save page: a new entry, or an earlier one to replace.</summary>
+        public void ShowPauseSave()
+        {
+            if (!PauseShown) ShowPause();
+            pauseStatus.text = "";
+            ShowPausePage(pauseSave);
+            FillSaves(pauseSaveList, pauseStatus, true);
+        }
+
+        public void ClickNewSave() { SaveAs(ViewerApp.NewSavePath()); }
+
+        void SaveAs(string path)
+        {
+            bool ok = app.SaveTo(path);
+            pauseStatus.text = ok ? "Saved: " + GameLabel(path) + "." : "Could not save now.";
+            SaveStatus = pauseStatus.text;
+            ShowPauseMain();
+        }
+
+        /// <summary>"The great city, year 143": the world being played, as its save is listed.</summary>
+        string GameLabel(string path) { string t = SaveSummary(path); int a = t.IndexOf(": ", StringComparison.Ordinal) + 2; return t.Substring(a, t.LastIndexOf(" (saved", StringComparison.Ordinal) - a); }
 
         public void ShowPauseLoad()
         {
             if (!PauseShown) ShowPause();
-            pauseMain.AddToClassList("hidden");
-            pauseLoad.RemoveFromClassList("hidden");
+            pauseStatus.text = "";
+            ShowPausePage(pauseLoad);
             FillLoadList(pauseLoadList, pauseStatus);
         }
 
@@ -538,11 +587,8 @@ namespace CivSim.Viewer
 
         // ---------- winning and losing ----------
 
-        /// <summary>The next outcome check takes the scenario as it is without a banner (a new world, a load); if it has
-        /// already ended in a game, a note says so instead.</summary>
-        public void MenuAdoptOutcome() { adoptOutcome = true; }
-
-        /// <summary>ResetPlayer (a new or loaded world): no banner, no hint, and the next check adopts the outcome.</summary>
+        /// <summary>ResetPlayer (a new or loaded world): no banner, no hint, and the next check takes the scenario as it is,
+        /// without a banner; if it has already ended in a game, a note says so instead.</summary>
         void MenuOnNewWorld()
         {
             if (outcomeBanner == null) return;

@@ -63,7 +63,9 @@ namespace CivSim.Viewer
         /// <summary>What the last save, load or rewind did (the Saves section).</summary>
         public string SaveStatus = "";
 
-        /// <summary>The Saves section: the rewind range (year 0 to now), the save file, the last action's result.</summary>
+        bool LoadNewest(bool full) { string p = ViewerApp.NewestManualSave(); return p != null && app.LoadFrom(p, full); }
+
+        /// <summary>The Saves section: the rewind range (year 0 to now), the last action's result.</summary>
         void RefreshSaves()
         {
             RefreshDataPacks(); // M15
@@ -71,8 +73,7 @@ namespace CivSim.Viewer
             if (w == null || rewindSlider == null) return;
             int now = Math.Max(1, w.Year);
             if (rewindSlider.highValue != now) { rewindSlider.highValue = now; if (rewindSlider.value > now) rewindSlider.value = now; }
-            saveText.text = (SaveStatus.Length > 0 ? SaveStatus + "\n" : "") + w.Player.Log.Count + " choices so far; a save is the seed and these choices, replayed on load ("
-                + (System.IO.File.Exists(ViewerApp.SavePath) ? "a save exists" : "no save yet") + ").";
+            saveText.text = (SaveStatus.Length > 0 ? SaveStatus + "\n" : "") + w.Player.Log.Count + " choices so far. Load takes your newest save; the menu (Esc) lists them all.";
         }
         DropdownField ambitionDropdown, grudgeKindDropdown, grudgeTargetDropdown, ideaDropdown, commodityDropdown, scenarioDropdown;
         LineChart influenceChart, interventionsChart, handDeathsChart, scenarioChart;
@@ -209,10 +210,10 @@ namespace CivSim.Viewer
 
             Section("Saves");
             var saveRow = new VisualElement(); saveRow.AddToClassList("button-row");
-            var saveButton = new Button(() => { SaveStatus = app.SaveTo(ViewerApp.SavePath) ? "Saved: year " + app.World.Year + ", " + app.World.Player.Log.Count + " choices." : "Could not save now."; RefreshSaves(); }) { text = "Save" };
-            var loadButton = new Button(() => { SaveStatus = app.LoadFrom(ViewerApp.SavePath) ? "Loaded: year " + app.World.Year + " (" + app.LastLoad + "); the charts start there." : "No save to load, or it does not replay."; RefreshSaves(); }) { text = "Load" };
+            var saveButton = new Button(() => { SaveStatus = app.SaveTo(ViewerApp.NewSavePath()) ? "Saved: year " + app.World.Year + ", " + app.World.Player.Log.Count + " choices." : "Could not save now."; RefreshSaves(); }) { text = "Save" };
+            var loadButton = new Button(() => { SaveStatus = LoadNewest(false) ? "Loaded: year " + app.World.Year + " (" + app.LastLoad + "); the charts start there." : "No save to load, or it does not replay."; RefreshSaves(); }) { text = "Load" };
             // M16: a full load replays every season from the start, so the history charts cover the whole run (slower)
-            var fullLoadButton = new Button(() => { SaveStatus = app.LoadFrom(ViewerApp.SavePath, full: true) ? "Loaded: year " + app.World.Year + " (" + app.LastLoad + "), with the whole history." : "No save to load, or it does not replay."; RefreshSaves(); }) { text = "Load with history" };
+            var fullLoadButton = new Button(() => { SaveStatus = LoadNewest(true) ? "Loaded: year " + app.World.Year + " (" + app.LastLoad + "), with the whole history." : "No save to load, or it does not replay."; RefreshSaves(); }) { text = "Load with history" };
             rewindSlider = new SliderInt("Rewind to year", 0, 1) { value = 0, showInputField = true };
             rewindSlider.AddToClassList("player-field");
             var rewindButton = new Button(() => { int y = rewindSlider.value; SaveStatus = app.RewindTo(y) ? "Back at year " + y + "; what you do now is a new branch." : "Nothing to rewind to."; RefreshSaves(); }) { text = "Rewind" };

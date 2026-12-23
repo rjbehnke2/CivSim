@@ -51,7 +51,7 @@
         </ui:VisualElement>
         <ui:VisualElement name="menuLoad" class="menu-page hidden">
           <ui:Label text="Load" class="menu-heading" />
-          <ui:VisualElement name="menuLoadList" class="load-list" />
+          <ui:ScrollView name="menuLoadList" mode="Vertical" horizontal-scroller-visibility="Hidden" class="load-list" />
           <ui:Button name="menuLoadBackButton" text="Back" class="menu-button" />
           <ui:Label name="menuLoadStatus" text="" class="menu-status" />
         </ui:VisualElement>
@@ -226,7 +226,6 @@
           <ui:Button name="pauseNewGameButton" text="New game" class="menu-button" />
           <ui:Button name="pauseMainMenuButton" text="Main menu" class="menu-button" />
           <ui:Button name="pauseQuitButton" text="Quit" class="menu-button" />
-          <ui:Label name="pauseStatus" text="" class="menu-status" />
           <ui:Label text="This world" class="section-title" />
           <ui:Label text="Its seed (share it to share the world), or a fresh world from a seed, with no goal:" class="menu-hint" />
           <ui:VisualElement class="menu-row">
@@ -235,9 +234,16 @@
           </ui:VisualElement>
         </ui:VisualElement>
         <ui:VisualElement name="pauseLoad" class="pause-page hidden">
-          <ui:VisualElement name="pauseLoadList" class="load-list" />
+          <ui:ScrollView name="pauseLoadList" mode="Vertical" horizontal-scroller-visibility="Hidden" class="load-list" />
           <ui:Button name="pauseLoadBackButton" text="Back" class="menu-button" />
         </ui:VisualElement>
+        <ui:VisualElement name="pauseSave" class="pause-page hidden">
+          <ui:Button name="pauseNewSaveButton" text="New save" class="menu-button primary" />
+          <ui:Label text="Or click an earlier save to replace it:" class="menu-hint" />
+          <ui:ScrollView name="pauseSaveList" mode="Vertical" horizontal-scroller-visibility="Hidden" class="load-list" />
+          <ui:Button name="pauseSaveBackButton" text="Back" class="menu-button" />
+        </ui:VisualElement>
+        <ui:Label name="pauseStatus" text="" class="menu-status" />
       </ui:VisualElement>
     </ui:VisualElement>
   </ui:VisualElement>
