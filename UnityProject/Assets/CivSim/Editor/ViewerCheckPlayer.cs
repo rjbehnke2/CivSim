@@ -459,7 +459,7 @@ namespace CivSim.Editor
             var g = app.Save();
             var direct = Replay.Load(SaveGame.Parse(g.Write()));
             Check(direct.StateHash() == h && choices > 0, "saves: the played world's save (" + choices + " choices, year " + w.Year + ") replays in Core to the same hash");
-            string path = Path.Combine(Path.GetTempPath(), "civsim-viewercheck-save.json");
+            string path = Path.Combine(Path.GetTempPath(), "civsim-viewercheck-save-" + System.Diagnostics.Process.GetCurrentProcess().Id + ".json");
             bool saved = app.SaveTo(path), loaded = app.LoadFrom(path);
             var l = app.World;
             Check(saved && loaded && l != w && l.StateHash() == h && l.Season == season && l.Player.Log.Count == choices && l.Player.Interventions.Count == w.Player.Interventions.Count,

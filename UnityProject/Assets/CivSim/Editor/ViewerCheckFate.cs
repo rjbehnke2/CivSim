@@ -340,7 +340,7 @@ namespace CivSim.Editor
             // A save carries the pack; after a Reset, loading it installs the pack again.
             var g = app.Save();
             ulong h = w.StateHash();
-            string path = Path.Combine(Path.GetTempPath(), "civsim-viewercheck-pack-save.json");
+            string path = Path.Combine(Path.GetTempPath(), "civsim-viewercheck-pack-save-" + System.Diagnostics.Process.GetCurrentProcess().Id + ".json");
             bool saved = app.SaveTo(path);
             Check(saved && g.Data != null && g.Data.Write(false) == pack.Write(false) && Replay.Load(SaveGame.Parse(g.Write())).StateHash() == h && DataPack.Current != null,
                 "packs: the save carries the pack in force and replays in Core to the same hash");
@@ -356,7 +356,7 @@ namespace CivSim.Editor
 
             // A pack that does not validate, or a file that is not JSON, changes nothing.
             var keepWorld = app.World; var keepPack = DataPack.Current; ulong keepHash = keepWorld.StateHash();
-            string badPath = Path.Combine(Path.GetTempPath(), "civsim-viewercheck-bad-pack.json");
+            string badPath = Path.Combine(Path.GetTempPath(), "civsim-viewercheck-bad-pack-" + System.Diagnostics.Process.GetCurrentProcess().Id + ".json");
             File.WriteAllText(badPath, "{ \"format\": \"civsim-data\", \"version\": 1, \"base\": \"builtin\", \"techniques\": [ { \"id\": \"no_such_technique\" } ], \"levers\": [ { \"id\": \"drought\", \"cost\": \"dear\" } ] }");
             bool badUsed = ui.UsePack(badPath);
             string badText = ui.PackText;
