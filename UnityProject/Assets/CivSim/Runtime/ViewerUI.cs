@@ -486,15 +486,21 @@ namespace CivSim.Viewer
 
         // ---------- refresh ----------
 
-        /// <summary>Called every frame; panels refresh at most a few times a second unless forced.</summary>
-        public void Tick(float dt, bool worldChanged)
+        /// <summary>Called every frame; panels refresh at most a few times a second unless forced. Hold: not in this frame;
+        /// true if they were due, and so want the next.</summary>
+        public bool Tick(float dt, bool worldChanged, bool hold = false)
         {
             refreshTimer -= dt;
             dirty |= worldChanged;
-            if (!dirty || refreshTimer > 0) return;
-            refreshTimer = 0.2f;
+            if (!dirty || refreshTimer > 0) return false;
+            if (hold) return true;
             dirty = false;
+            var took = System.Diagnostics.Stopwatch.StartNew();
             RefreshAll();
+            // In an old world a page can take long to fill (the Timeline weighs every event): then it is filled less often,
+            // so the panels never take more than about a fifth of the time.
+            refreshTimer = Mathf.Max(0.2f, (float)took.Elapsed.TotalSeconds * 4);
+            return false;
         }
 
         /// <summary>The chronicle's and timeline's "selected settlement only" filter.</summary>

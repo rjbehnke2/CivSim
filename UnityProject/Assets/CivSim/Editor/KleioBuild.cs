@@ -64,7 +64,7 @@ namespace CivSim.Editor
             PlayerSettings.defaultIsNativeResolution = false;
             PlayerSettings.resizableWindow = true;
             PlayerSettings.allowFullscreenSwitch = true;
-            QualitySettings.vSyncCount = 1; // never present unsynchronised (ViewerApp.PaceFrames, DESIGN 6.36)
+            QualitySettings.vSyncCount = 1; // never present unsynchronised (ViewerApp.PaceFrames, DESIGN 6.37)
             PlayerSettings.runInBackground = false;
             PlayerSettings.usePlayerLog = true;
             PlayerSettings.macRetinaSupport = true;

@@ -23,7 +23,7 @@ namespace CivSim.Editor
     {
         static void CheckMenu(ViewerApp app, ViewerUI ui)
         {
-            string folder = Path.Combine(Path.GetTempPath(), "kleio-viewercheck-saves");
+            string folder = Path.Combine(Path.GetTempPath(), "kleio-viewercheck-saves-" + System.Diagnostics.Process.GetCurrentProcess().Id);
             if (Directory.Exists(folder)) Directory.Delete(folder, true);
             Directory.CreateDirectory(folder);
             ViewerApp.SaveFolderOverride = folder;

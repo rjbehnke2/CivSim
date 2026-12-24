@@ -39,6 +39,11 @@ namespace CivSim.Viewer
         /// <summary>Wall time of the last step, for the status line.</summary>
         public double LastStepMs { get; private set; }
 
+        /// <summary>The longest single thing done in the last Advance, and how long it took (the soak's report).</summary>
+        public string LongestWhat { get; private set; } = "";
+        public double LongestMs { get; private set; }
+        void Longest(double ms, string what) { if (ms > LongestMs) { LongestMs = ms; LongestWhat = what; } }
+
         double owed;
         readonly Stopwatch watch = new Stopwatch();
 
@@ -57,6 +62,7 @@ namespace CivSim.Viewer
             if (want <= 0) return 0;
 
             watch.Restart();
+            LongestMs = 0;
             int n = 0;
             while (n < want && n < cap && (n == 0 || watch.Elapsed.TotalMilliseconds < FrameBudgetMs))
             {
@@ -82,10 +88,12 @@ namespace CivSim.Viewer
             try
             {
                 if (BeforeStep != null) BeforeStep(w);
+                double before = sw.Elapsed.TotalMilliseconds;
                 Simulator.Step(w);
                 LastStepMs = sw.Elapsed.TotalMilliseconds;
                 TotalSteps++;
                 if (AfterStep != null) AfterStep(w);
+                Longest(before, "the snapshot"); Longest(LastStepMs - before, "a season"); Longest(sw.Elapsed.TotalMilliseconds - LastStepMs, "recording the history");
             }
             finally { Stepping = false; }
             if (deferred.Count > 0)

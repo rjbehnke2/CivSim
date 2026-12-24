@@ -212,6 +212,7 @@ namespace CivSim.Editor
             CheckMenu(app, ui); // M19: the start screen, new game, pause, banner and autosave (ViewerCheckMenu.cs)
 
             CheckGuide(app, ui); // M19: the How to play guide (ViewerCheckGuide.cs)
+            CheckStalls(app, app.UI); // what keeps the game from freezing; it makes worlds of its own (ViewerCheckStall.cs)
 
             Debug.Log("[CivSim] Viewer check " + (ok ? "PASSED" : "FAILED"));
             return ok;

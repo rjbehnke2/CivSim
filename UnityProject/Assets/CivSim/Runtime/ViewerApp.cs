@@ -56,18 +56,19 @@ namespace CivSim.Viewer
         public ulong Seed { get; private set; }
         public readonly SimClock Clock = new SimClock();
         /// <summary>Per-year series the viewer records while the world runs (the History tab); reset on a new world.</summary>
-        public readonly HistoryRecorder History = new HistoryRecorder();
+        public HistoryRecorder History { get; private set; } = new HistoryRecorder();
         public int SelectedSettlement { get; private set; }
         public ViewerUI UI { get; private set; }
         public double LastCreateMs { get; private set; }
-        /// <summary>True while a world is being built on a worker thread (NewWorldAsync).</summary>
-        public bool Generating { get { return pending != null; } }
+        /// <summary>True while a world is being built or loaded on a worker thread (NewWorldAsync, NewGameAsync, OpenAsync).</summary>
+        public bool Generating { get { return pending != null || opening != null; } }
+        /// <summary>True while a save is being loaded, or the game rewound, on a worker (OpenAsync, RewindAsync).</summary>
+        public bool Opening { get { return opening != null; } }
 
         Task<World> pending;
         // M18: the years before a fast load's snapshot, replayed on a worker for the history charts (Backfilling).
-        Task<HistoryRecorder> backfill;
-        World backfillFor;
-        volatile bool backfillCancel;
+        sealed class Backfill { public Task<HistoryRecorder> Task; public World For; public volatile bool Cancel; public string Took; }
+        Backfill backfill;
         ulong pendingSeed;
         Stopwatch pendingWatch;
 
@@ -76,8 +77,20 @@ namespace CivSim.Viewer
             get { return World != null && SelectedSettlement > 0 && SelectedSettlement <= World.Settlements.Count ? World.Settlements[SelectedSettlement - 1] : null; }
         }
 
-        void Awake() { Clock.AfterStep = History.AfterStep; }
-        void OnDestroy() { CancelBackfill(); FinishAutosave(); }
+        void Awake() { Clock.AfterStep = w => History.AfterStep(w); }
+        void OnDestroy() { CancelBackfill(); FinishAutosave(); Watchdog.Stop(); }
+
+        /// <summary>The most frames a second drawn.</summary>
+        public const int MostFrames = 60;
+
+        /// <summary>Draw in step with the screen, at most MostFrames a second. Never without: presenting as fast as the
+        /// graphics card can hung the display driver of an Intel Mac, and macOS then ended the player's session (6.37).</summary>
+        public static void PaceFrames()
+        {
+            double hz = Screen.currentResolution.refreshRateRatio.value;
+            QualitySettings.vSyncCount = Mathf.Clamp(Mathf.RoundToInt((float)(hz / MostFrames)), 1, 4); // 1 at 60 Hz, 2 at 120
+            Application.targetFrameRate = MostFrames; // where there is no screen to wait for
+        }
 
         /// <summary>The sounds, or null (batch runs and the editor check have none).</summary>
         public SoundPlayer Sound { get; private set; }
@@ -144,17 +157,20 @@ namespace CivSim.Viewer
         {
             bool scripted = Environment.GetCommandLineArgs().Any(a => a.StartsWith("-kleio", StringComparison.Ordinal) || a.StartsWith("-civsim", StringComparison.Ordinal));
             if (scripted) { SoundSettings.Persist = false; AudioListener.volume = 0; } // silent, with the default settings
+            PaceFrames();
+            PlayerSoak.Prepare(); // a soak's saves and logs go to a folder of its own
+            Watchdog.Start(Path.Combine(SaveFolder, "logs"));
             if (!Application.isBatchMode) Sound = gameObject.AddComponent<SoundPlayer>();
             Skins.Current = Skins.Chosen();
             if (Sound != null) Sound.Use(Skins.Current.Sounds);
             if (Document != null && Document.rootVisualElement != null) BindUI(Document.rootVisualElement);
-            if (PlayerSelfTest.TryStart(this) || SkinCapture.TryStart(this)) return;
+            if (PlayerSelfTest.TryStart(this) || PlayerSoak.TryStart(this) || SkinCapture.TryStart(this)) return;
             string capture = Arg("-civsimCapture");
             string menuCapture = Arg("-kleioMenuCapture");
             if (capture != null || menuCapture != null) ShowMenuOnStart = false;
             bool argGiven = ulong.TryParse(Arg("-civsimSeed"), out ulong argSeed);
             ulong seed = argGiven ? argSeed : ShowMenuOnStart ? ClockSeed() : (ulong)Math.Max(0, StartSeed);
-            NewWorldAsync(seed);
+            NewWorldAsync(seed, ShowMenuOnStart);
             if (ShowMenuOnStart && UI != null) UI.ShowMenu();
             if (menuCapture != null)
             {
@@ -172,23 +188,92 @@ namespace CivSim.Viewer
 
         void Update()
         {
-            AnimateFrame();
-            if (pending != null)
-            {
-                if (!pending.IsCompleted) return; // the current world does not step meanwhile
-                if (!FinishGenerating()) return;
-            }
-            if (backfill != null && backfill.IsCompleted) FinishBackfill();
-            if (autosaving != null && autosaving.IsCompleted) FinishAutosave();
-            int stepped = Clock.Advance(World, Time.unscaledDeltaTime);
-            if (stepped > 0) Map.Refresh(World, SelectedSettlement);
-            if (stepped > 0) FeedCues();
-            if (stepped > 0) MaybeAutosave();
-            if (UI != null) UI.Tick(Time.unscaledDeltaTime, stepped > 0);
-            if (UI != null) UI.TickMenu();
+            Watchdog.Beat(Seed, World != null ? World.Season : 0);
+            Frame(Time.unscaledDeltaTime);
+            Watchdog.Doing = "drawing";
         }
 
-        void OnApplicationQuit() { if (InGame) Autosave(); } // M19: the game in progress is kept
+        /// <summary>One frame. Its parts are kept apart: a fault in one is logged and the others go on, so an error in a panel
+        /// or in the map's scenery cannot stop time, nor one in the simulation the menus.</summary>
+        public void Frame(float dt)
+        {
+            SlowestMs = 0; SlowestPart = "";
+            Part("moving the map", AnimateFrame);
+            if (pending != null)
+            {
+                if (!pending.IsCompleted) { if (UI != null) UI.TickGenerating(BuildProgress); return; } // the current world does not step meanwhile
+                bool built = false;
+                Part("putting a new world in place", () => built = FinishGenerating());
+                if (!built) return;
+            }
+            if (opening != null)
+            {
+                if (!opening.Task.IsCompleted) { if (UI != null) UI.TickGenerating(opening.Progress); return; }
+                Part("putting a loaded world in place", FinishOpening);
+            }
+            if (backfill != null && backfill.Task.IsCompleted) Part("joining the history", () => FinishBackfill());
+            if (autosaving != null && autosaving.IsCompleted) Part("finishing an autosave", () => FinishAutosave());
+            // In an old world a season, an autosave's copy and the panels can each take a while: they take turns, a frame each.
+            bool saved = false; int stepped = 0;
+            if (Clock.Playing && !WorldBroken) Part("autosaving", () => saved = MaybeAutosave());
+            if (saved || panelsTurn) { panelsTurn = false; }
+            else if (Clock.Playing && !WorldBroken)
+            {
+                Watchdog.Doing = "running the world";
+                long from = Stopwatch.GetTimestamp();
+                try { stepped = Clock.Advance(World, dt); }
+                catch (Exception e) { OnWorldFault(e); }
+                Timed(stepped > 0 ? "running the world, most of it " + Clock.LongestWhat : "running the world", from);
+            }
+            else Clock.Advance(null, dt);
+            if (stepped > 0) { Part("drawing the map", RefreshMap); Part("showing events", FeedCues); }
+            if (UI == null) return;
+            bool hold = saved || SlowestMs > LongMs;
+            Part("filling the panels", () => panelsTurn = UI.Tick(dt, stepped > 0, hold));
+            Part("the menus", UI.TickMenu);
+        }
+
+        const double LongMs = 80; // a part of a frame this long leaves the panels to the next frame
+        bool panelsTurn;
+
+        void OnApplicationQuit() { Watchdog.Doing = "saving before closing"; if (InGame) Autosave(); FinishAutosave(); Watchdog.Stop(); } // M19: the game in progress is kept
+        void OnApplicationFocus(bool focus) { if (!focus && !Application.runInBackground) Watchdog.Away(); }
+        void OnApplicationPause(bool paused) { if (paused) Watchdog.Away(); }
+
+        void RefreshMap() { Map.Refresh(World, SelectedSettlement); }
+
+        /// <summary>Faults caught in Frame since the start (the soak fails on any).</summary>
+        public int Faults { get; private set; }
+
+        void Part(string what, Action part)
+        {
+            Watchdog.Doing = what;
+            long from = Stopwatch.GetTimestamp();
+            try { part(); }
+            catch (Exception e) { Faults++; Debug.LogError("[CivSim viewer] a fault while " + what + ":"); Debug.LogException(e); }
+            Timed(what, from);
+        }
+
+        void Timed(string what, long from)
+        {
+            double ms = (Stopwatch.GetTimestamp() - from) * 1000.0 / Stopwatch.Frequency;
+            if (ms > SlowestMs) { SlowestMs = ms; SlowestPart = what; }
+        }
+
+        /// <summary>The part of the last frame that took longest, and how long (the soak's report).</summary>
+        public string SlowestPart { get; private set; } = "";
+        public double SlowestMs { get; private set; }
+
+        /// <summary>A season failed half way: the world is not to be run on or saved any more. An earlier save is whole.</summary>
+        public bool WorldBroken { get; private set; }
+
+        void OnWorldFault(Exception e)
+        {
+            Faults++; WorldBroken = true; Clock.Playing = false;
+            Debug.LogError("[CivSim viewer] the world failed in season " + World.Season + ", seed " + Seed + ":");
+            Debug.LogException(e);
+            if (UI != null) UI.ShowProblem("Something went wrong in year " + World.Year + " and time has stopped. Press Esc and load your last save: it was made before the trouble.");
+        }
 
         /// <summary>Bind the panels to a tree cloned from Viewer.uxml (the UIDocument's, or the editor check's).</summary>
         public ViewerUI BindUI(VisualElement root)
@@ -214,7 +299,7 @@ namespace CivSim.Viewer
             if (pending == null) return false;
             var task = pending;
             try { task.Wait(); } catch (AggregateException) { }
-            pending = null;
+            pending = null; backdrop = false;
             bool game = pendingGame; pendingGame = false;
             if (task.IsFaulted) { Debug.LogException(task.Exception); if (UI != null) { UI.OnNewWorld(); if (game) UI.OnGameFailed("Something went wrong while shaping the world."); } return false; }
             if (task.Result == null) // M19: a new game for which no world in NewGameTries had a place
@@ -223,7 +308,9 @@ namespace CivSim.Viewer
                 if (UI != null) UI.OnGameFailed(pendingFail);
                 return false;
             }
-            Install(task.Result, pendingSeed, pendingWatch.Elapsed.TotalMilliseconds);
+            double shown = pendingWatch.Elapsed.TotalMilliseconds; // longer than the build when no frames are drawn: the app starting, or not in front
+            Install(task.Result, pendingSeed, buildMs);
+            Debug.Log("[CivSim viewer] the build took " + buildMs.ToString("F0") + " ms, shown after " + shown.ToString("F0") + " ms");
             if (game) StartGame(pendingScenario);
             else if (InGame) { GameId = Stamp(); LastAutosaveYear = World.Year; } // a fresh world played on is another game
             return true;
@@ -353,36 +440,48 @@ namespace CivSim.Viewer
         /// Safe because a world shares no mutable state with anything else (Core has no static mutable state); all
         /// stepping stays on the main thread. Ignored while another world is being built.
         /// </summary>
-        public void NewWorldAsync(ulong seed)
+        public void NewWorldAsync(ulong seed, bool asBackdrop = false)
         {
             if (pending != null) return;
-            if (InGame) Autosave(); // the game being left
+            if (InGame) AutosaveSoon(); // the game being left
             StartBuild(seed, PackDefs(), PackParams()); // the definitions are read here, on the main thread, under the world's pack
+            backdrop = asBackdrop;
         }
+
+        static volatile bool snapshotsWarm;
 
         void StartBuild(ulong seed, WorldDefs defs, SimParams p)
         {
             Clock.Playing = false;
             pendingSeed = seed;
             pendingWatch = Stopwatch.StartNew();
-            pending = Task.Run(() => World.Create(defs, p, seed));
+            pending = Task.Run(() =>
+            {
+                var own = Stopwatch.StartNew();
+                var w = World.Create(defs, p, seed);
+                buildMs = own.Elapsed.TotalMilliseconds;
+                // The first snapshot compiles its writers, half a second: here, not in the middle of play.
+                if (!snapshotsWarm) { try { Snapshot.Take(w); } catch (SnapshotException) { } snapshotsWarm = true; }
+                return w;
+            });
             if (UI != null) UI.OnGenerating(seed);
         }
 
-        void Install(World w, ulong seed, double ms)
+        void Install(World w, ulong seed, double ms, HistoryRecorder history = null, SnapshotKeeper keeper = null)
         {
-            CancelBackfill(); // a new world: the old one's early years are no use
+            DropBackfill(); // a new world: the old one's early years are no use
             Seed = seed;
-            World = w;
+            World = w; WorldBroken = false;
             LastCreateMs = ms;
-            Clock.AfterStep = History.AfterStep;
-            Keeper = new SnapshotKeeper(SnapshotYears); // M16: snapshots while playing, for fast saves, loads and rewinds
+            History = history ?? new HistoryRecorder();
+            Clock.AfterStep = w2 => History.AfterStep(w2);
+            Keeper = keeper ?? new SnapshotKeeper(SnapshotYears); // M16: snapshots while playing, for fast saves, loads and rewinds
             Clock.BeforeStep = stepping =>
             {
                 var taken = Keeper.Step(stepping);
                 if (taken != null) Task.Run(() => taken.Data); // deflated on a worker, not in this frame
             };
-            History.Reset(w);
+            if (history == null) History.Reset(w);
             SelectedSettlement = 0;
             Map.Build(World);
             Map.Refresh(World, 0);
@@ -427,7 +526,7 @@ namespace CivSim.Viewer
         /// <summary>Every save there is, newest first (any autosave being written is waited for).</summary>
         public static List<string> SaveFiles()
         {
-            WaitForAutosave();
+            if (!Application.isPlaying) WaitForAutosave(); // the game lists what is there (files are replaced whole) and lists again when it is written (UI.OnAutosaved)
             return FilesNewestFirst(SaveFolder, ManualPrefix).Concat(FilesNewestFirst(SaveFolder, AutoPrefix)).OrderByDescending(File.GetLastWriteTimeUtc).ToList();
         }
 
@@ -484,7 +583,7 @@ namespace CivSim.Viewer
 
         public bool SaveTo(string path)
         {
-            if (World == null || Generating || Clock.Stepping) return false;
+            if (World == null || Generating || Clock.Stepping || WorldBroken) return false;
             FinishAutosave();
             string error = WriteSave(Save(), path);
             if (error != null) { Debug.LogWarning("[CivSim viewer] can't save " + path + ": " + error); return false; }
@@ -500,7 +599,7 @@ namespace CivSim.Viewer
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                string part = path + ".part";
+                string part = path + "." + System.Diagnostics.Process.GetCurrentProcess().Id + ".part"; // two copies of the app may write the same game
                 File.WriteAllText(part, g.Write());
                 if (File.Exists(path)) File.Replace(part, path, null); else File.Move(part, path);
                 return null;
@@ -516,56 +615,166 @@ namespace CivSim.Viewer
         public bool LoadFrom(string path, bool full = false)
         {
             FinishAutosave(); // it may be the file asked for
-            if (!File.Exists(path)) return false;
-            SaveGame g;
-            try { g = SaveGame.Parse(File.ReadAllText(path)); }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is ArgumentException || e is InvalidOperationException)
-            { Debug.LogWarning("[CivSim viewer] can't read the save " + path + ": " + e.Message); return false; }
-            string game = IsAutosave(path) ? Path.GetFileNameWithoutExtension(path).Substring(AutoPrefix.Length).TrimStart('-') : IsGameId(g.Game) ? g.Game : Stamp();
-            if (InGame && game != GameId) Autosave(); // the game being left keeps its last years
-            if (!Load(g, full)) return false;
-            GameId = game;
-            KeptIn(path);
-            return true;
+            if (Generating || Clock.Stepping || path == null) return false;
+            KeepGameLeft(path);
+            CancelBackfill(); // Read installs the save's pack
+            var l = new Loading { Path = path, Full = full };
+            Read(l);
+            return Place(l);
         }
 
         /// <summary>
         /// Load a save: its latest snapshot at or before its season restored (M16), else a new world from its seed and
-        /// parameters, then the rest of its log replayed through the viewer's clock (so the history charts fill from
-        /// there); the state hash must match the save's, or the load is undone (false). Full: replay every season from
+        /// parameters, then the rest of its log replayed (its history recorded on the way, so the charts fill from
+        /// there); the state hash must match the save's, or nothing changes (false). Full: replay every season from
         /// the start instead, so the charts cover the whole history (as slow as running the years was).
         /// </summary>
         public bool Load(SaveGame g, bool full = false)
         {
             if (Generating || Clock.Stepping || g == null) return false;
-            CancelBackfill(); // Replay.Start installs the save's pack
-            var keep = World; ulong keepSeed = Seed;
-            var keepPack = Pack; string keepFile = PackFile;
-            Clock.Playing = false;
-            var sw = Stopwatch.StartNew();
-            World w;
-            Snapshot used; string refused;
-            try { w = Replay.Start(g, g.Season, !full, out refused, out used); } // installs the save's pack (or resets to the built-ins)
-            catch (FormatException e) { Debug.LogWarning("[CivSim viewer] the save's data pack does not load: " + e.Message); return false; }
-            Pack = g.Data; PackFile = "";
-            Install(w, g.Seed, sw.Elapsed.TotalMilliseconds);
-            foreach (var s in g.Snapshots) if (s.Season <= w.Season) Keeper.Taken.Add(s); // kept for rewinding (oldest first)
-            int from = w.Season;
-            Replay.To(g, g.Season, w, Clock.Step);
-            LastLoad = (used != null ? "snapshot at year " + World.YearOf(used.Season) + ", then " : "") + "replayed " + (g.Season - from) + " seasons"
-                + (refused != null ? " (" + refused + ")" : "") + " in " + sw.Elapsed.TotalMilliseconds.ToString("F0") + " ms";
-            Debug.Log("[CivSim viewer] loaded: " + LastLoad);
-            if (g.Hash != 0 && w.StateHash() != g.Hash)
+            CancelBackfill(); // Read installs the save's pack
+            var l = new Loading { G = g, Full = full };
+            Read(l);
+            return Place(l);
+        }
+
+        /// <summary>The game a save belongs to (a new id for one from before games had them), or null if it can't be read.</summary>
+        static string GameOf(string path)
+        {
+            if (IsAutosave(path)) return Path.GetFileNameWithoutExtension(path).Substring(AutoPrefix.Length).TrimStart('-');
+            try { using (var r = new StreamReader(path)) { var g = SaveGame.ReadHead(r); return IsGameId(g.Game) ? g.Game : Stamp(); } }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is ArgumentException || e is InvalidOperationException) { return null; }
+        }
+
+        static volatile string wanted; // the file about to be loaded: the autosave of the game being left must not crowd it out
+
+        /// <summary>The game being left for another's save keeps its last years; done first, while its own data pack is in force.</summary>
+        void KeepGameLeft(string path) { wanted = path; if (InGame && path != null) { string game = GameOf(path); if (game != null && game != GameId) AutosaveSoon(); } }
+
+        /// <summary>A load under way: Read fills it (on any thread), Place puts its world in place (on the main one).</summary>
+        sealed class Loading
+        {
+            public Task Task; public Action<bool> Done;
+            public string Path; public bool Newest, Full; public SaveGame G; public int CutAt = int.MinValue;
+            public World W; public HistoryRecorder History; public SnapshotKeeper Keeper;
+            public Snapshot Used; public string Refused, Error; public int Replayed; public double Ms;
+            public volatile int Season; public volatile int Goal;
+            public Backfill Before; public Task Writing;
+            public string Progress { get { int s = Season, g = Goal; return g > s && s > 0 ? "year " + World.YearOf(s) + " of " + World.YearOf(g) : ""; } }
+        }
+        Loading opening;
+
+        /// <summary>Load a save's file (null: the newest) as LoadFrom does, on a worker, the window alive meanwhile (Opening,
+        /// UI.TickGenerating); play: as the game being played (LoadGame). Done hears whether it worked, on the main thread.
+        /// False, and Done is not called, if a world is being built or loaded already.</summary>
+        public bool OpenAsync(string path, bool full, bool play, Action<bool> done)
+        {
+            DropBackdrop();
+            if (Generating || Clock.Stepping) return false;
+            KeepGameLeft(path);
+            return StartOpening(new Loading
             {
-                Debug.LogWarning("[CivSim viewer] the save does not replay to the same world; kept the current one");
-                DataPack.Apply(keepPack); // the kept world's pack again (null: the built-ins)
-                Pack = keepPack; PackFile = keepFile;
-                if (keep != null) Install(keep, keepSeed, 0);
+                Path = path, Newest = path == null, Full = full,
+                Done = ok => { if (ok && play) { BeginPlaying(); if (UI != null) UI.OnGameLoaded(loadedPath); } if (done != null) done(ok); },
+            });
+        }
+
+        /// <summary>RewindTo on a worker.</summary>
+        public bool RewindAsync(int year, Action<bool> done)
+        {
+            if (World == null || Generating || Clock.Stepping || WorldBroken || 4 * year >= World.Season) return false;
+            return StartOpening(new Loading { G = Save(), CutAt = 4 * year, Done = done });
+        }
+
+        string loadedPath;
+
+        bool StartOpening(Loading l)
+        {
+            Clock.Playing = false;
+            l.Before = backfill; if (backfill != null) backfill.Cancel = true; backfill = null; // it stops before the save's pack is installed
+            l.Writing = autosaving; // it may be the file asked for
+            opening = l;
+            l.Task = Task.Run(() =>
+            {
+                try { if (l.Before != null) l.Before.Task.Wait(); } catch (AggregateException) { }
+                try { if (l.Writing != null) l.Writing.Wait(); } catch (AggregateException) { }
+                Read(l);
+            });
+            if (UI != null) UI.OnOpening();
+            return true;
+        }
+
+        void FinishOpening()
+        {
+            var l = opening; opening = null;
+            if (l.Task.IsFaulted) l.Error = l.Task.Exception.InnerException.Message; // Read reports what it expects itself
+            bool ok = false;
+            try { ok = Place(l); }
+            finally
+            {
+                if (UI != null) UI.OnOpened();
+                if (l.Done != null) l.Done(ok);
+                if (World == null && !Generating) NewWorldAsync(ClockSeed(), true); // the start screen wants its backdrop
+            }
+        }
+
+        /// <summary>Wait for a load under way and put it in place (the editor check; Frame does the same once it is done).</summary>
+        public void WaitForOpening() { if (opening == null) return; try { opening.Task.Wait(); } catch (AggregateException) { } FinishOpening(); }
+
+        /// <summary>Read and replay a save: everything of a load but showing it. Any thread; the world being shown is not touched.
+        /// Its data pack is installed (Replay.Start), so nothing else may be running then.</summary>
+        static void Read(Loading l)
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                if (l.Newest) l.Path = FilesNewestFirst(SaveFolder, ManualPrefix).Concat(FilesNewestFirst(SaveFolder, AutoPrefix)).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+                if (l.G == null)
+                {
+                    if (l.Path == null || !File.Exists(l.Path)) { l.Error = "there is no such file"; return; }
+                    l.G = SaveGame.Parse(File.ReadAllText(l.Path));
+                }
+                if (l.CutAt != int.MinValue) l.G = l.G.Cut(l.CutAt);
+                var g = l.G;
+                l.Goal = g.Season;
+                var w = Replay.Start(g, g.Season, !l.Full, out l.Refused, out l.Used); // installs the save's pack (or resets to the built-ins)
+                int from = w.Season;
+                l.Keeper = new SnapshotKeeper(SnapshotYears);
+                foreach (var s in g.Snapshots) if (s.Season <= w.Season) l.Keeper.Taken.Add(s); // kept for rewinding (oldest first)
+                l.History = new HistoryRecorder();
+                l.History.Reset(w);
+                Replay.To(g, g.Season, w, x => { l.Keeper.Step(x); Simulator.Step(x); l.History.AfterStep(x); l.Season = x.Season; });
+                l.Replayed = g.Season - from;
+                if (g.Hash != 0 && w.StateHash() != g.Hash) { l.Error = "it does not replay to the same world"; return; }
+                l.W = w;
+            }
+            // A save that is damaged, from another build, or whose choices no longer apply.
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is ArgumentException || e is InvalidOperationException) { l.Error = e.Message; }
+            finally { l.Ms = sw.Elapsed.TotalMilliseconds; }
+        }
+
+        /// <summary>Show a world Read has made, or, if it failed, keep the present one, with its data pack.</summary>
+        bool Place(Loading l)
+        {
+            if (l.W == null)
+            {
+                Debug.LogWarning("[CivSim viewer] can't load " + (l.Path ?? "the save") + ": " + l.Error + "; kept the current world");
+                if (!ReferenceEquals(DataPack.Current, Pack)) DataPack.Apply(Pack); // the kept world's pack again (null: the built-ins)
                 return false;
             }
+            var g = l.G;
+            string game = l.Path == null ? GameId : GameOf(l.Path) ?? Stamp();
+            Clock.Playing = false;
+            Pack = g.Data; PackFile = "";
+            Install(l.W, g.Seed, l.Ms, l.History, l.Keeper);
+            LastLoad = (l.Used != null ? "snapshot at year " + World.YearOf(l.Used.Season) + ", then " : "") + "replayed " + l.Replayed + " seasons"
+                + (l.Refused != null ? " (" + l.Refused + ")" : "") + " in " + l.Ms.ToString("F0") + " ms";
+            Debug.Log("[CivSim viewer] loaded: " + LastLoad);
             LastAutosaveYear = World.Year;
-            if (used != null && !full) StartBackfill(g, used.Season);
-            Map.Refresh(World, SelectedSettlement);
+            GameId = game;
+            loadedPath = l.Path;
+            if (l.Path != null) KeptIn(l.Path);
+            if (l.Used != null && !l.Full) StartBackfill(g, l.Used.Season);
             if (UI != null) UI.RefreshAll();
             return true;
         }
@@ -594,6 +803,22 @@ namespace CivSim.Viewer
         /// <summary>Seeds the last new game tried (1 if the first world fitted).</summary>
         public int LastGameTries { get; private set; }
 
+        double buildMs; // the worker's own time, read once it has ended
+        bool backdrop; // the world being built is only the start screen's backdrop: a game asked for meanwhile goes first
+        void DropBackdrop() { if (backdrop && pending != null && !pendingGame) pending = null; backdrop = false; }
+
+        volatile int buildTry, buildSeason;
+        /// <summary>How far the world being built has come: "" while its prehistory runs, then its year, and which world it is
+        /// when the first had no place for the goal.</summary>
+        public string BuildProgress
+        {
+            get
+            {
+                int t = buildTry, s = buildSeason;
+                return !pendingGame || t == 0 ? "" : (t > 1 ? "world " + t + " of at most " + NewGameTries + ", " : "") + (s > 0 ? "year " + World.YearOf(s) + " of " + WarmupYears : "its first people");
+            }
+        }
+
         bool pendingGame;
         string pendingScenario, pendingFail;
 
@@ -608,10 +833,11 @@ namespace CivSim.Viewer
         /// </summary>
         public bool NewGameAsync(string scenarioId, ulong seed)
         {
+            DropBackdrop();
             if (Generating || Clock.Stepping) return false;
             if (scenarioId != null && Scenarios.Def(scenarioId) == null) return false;
             var defs = PackDefs(); var p = PackParams(); // read here, on the main thread, under the pack in force
-            pendingGame = true; pendingScenario = scenarioId; pendingFail = null;
+            buildTry = 0; pendingGame = true; pendingScenario = scenarioId; pendingFail = null;
             Clock.Playing = false;
             pendingSeed = seed;
             pendingWatch = Stopwatch.StartNew();
@@ -622,15 +848,18 @@ namespace CivSim.Viewer
 
         World BuildGame(WorldDefs defs, SimParams p, ulong seed, string scenarioId)
         {
+            var own = Stopwatch.StartNew();
             string why = null;
             for (int i = 0; i < NewGameTries; i++)
             {
                 ulong s = seed + (ulong)i;
+                buildSeason = 0; buildTry = i + 1;
                 var w = World.Create(defs, p, s);
-                while (w.Season < 4 * WarmupYears) Simulator.Step(w);
+                while (w.Season < 4 * WarmupYears) { Simulator.Step(w); buildSeason = w.Season; }
                 if (scenarioId == null || Scenarios.Available(w, scenarioId, out why))
                 {
                     pendingSeed = s; LastGameTries = i + 1; // read on the main thread after the task ends
+                    buildMs = own.Elapsed.TotalMilliseconds;
                     return w;
                 }
             }
@@ -695,7 +924,7 @@ namespace CivSim.Viewer
         {
             try
             {
-                foreach (var f in FilesNewestFirst(Path.GetDirectoryName(written), AutoPrefix).Where(f => Path.GetFileName(f) != Path.GetFileName(written)).Skip(AutosavesKept - 1)) File.Delete(f);
+                foreach (var f in FilesNewestFirst(Path.GetDirectoryName(written), AutoPrefix).Where(f => Path.GetFileName(f) != Path.GetFileName(written)).Skip(AutosavesKept - 1)) if (f != wanted) File.Delete(f);
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { } // tried again after the next autosave
         }
@@ -703,9 +932,10 @@ namespace CivSim.Viewer
         // The autosave being written on a worker while the game runs on (one at a time). Static, as the save files are:
         // NewestSave and the load lists wait for it, so none sees the save before.
         static Task<string> autosaving;
-        int autosavingYear, autosavingChoices;
+        int autosavingYear, autosavingSeason, autosavingChoices;
         string autosavingPath;
         World autosavingFor;
+        Action<bool> autosavingDone; // a manual save's: who asked for it hears how it went
 
         /// <summary>True while an autosave is being written on a worker.</summary>
         public bool Autosaving { get { return autosaving != null; } }
@@ -721,11 +951,45 @@ namespace CivSim.Viewer
             WaitForAutosave();
             var task = autosaving; autosaving = null;
             var of = autosavingFor; autosavingFor = null;
-            string error = task.IsFaulted ? task.Exception.InnerException.Message : task.Result;
-            if (error == null) { Debug.Log("[CivSim viewer] autosaved " + autosavingPath + " (year " + autosavingYear + ", " + autosavingChoices + " choices)"); return true; }
-            Debug.LogWarning("[CivSim viewer] can't autosave " + autosavingPath + ": " + error);
-            if (of == World) LastAutosaveYear = World.Year - AutosaveYears + 1;
-            return false;
+            var done = autosavingDone; autosavingDone = null;
+            string error = task.IsFaulted ? task.Exception.InnerException.Message : task.Result, kind = done != null ? "save" : "autosave";
+            if (error == null) Debug.Log("[CivSim viewer] " + kind + "d " + autosavingPath + " (year " + autosavingYear + ", " + autosavingChoices + " choices)");
+            else Debug.LogWarning("[CivSim viewer] can't " + kind + " " + autosavingPath + ": " + error);
+            if (done != null)
+            {
+                if (error == null) { keptWorld = of; keptSeason = autosavingSeason; keptChoices = autosavingChoices; }
+                done(error == null);
+            }
+            else if (error != null && of == World) LastAutosaveYear = World.Year - AutosaveYears + 1;
+            if (UI != null) UI.OnAutosaved();
+            return error == null;
+        }
+
+        /// <summary>Copy the world now and write it to a file on a worker (FinishAutosave reports it). Done: a manual save's asker.</summary>
+        void WriteSoon(string path, Action<bool> done)
+        {
+            FinishAutosave(); // one at a time
+            var g = Save();
+            autosavingPath = path; autosavingYear = World.Year; autosavingSeason = World.Season; autosavingChoices = World.Player.Log.Count; autosavingFor = World; autosavingDone = done;
+            autosaving = Task.Run(() => { string error = WriteSave(g, path); if (error == null && done == null) PruneAutosaves(path); return error; });
+        }
+
+        /// <summary>SaveTo on a worker: the window stays alive while the file is packed and written. Done hears how it went. False
+        /// (and Done is not called) when the world can't be saved now.</summary>
+        public bool SaveAsync(string path, Action<bool> done)
+        {
+            if (World == null || Generating || Clock.Stepping || WorldBroken) return false;
+            WriteSoon(path, done);
+            return true;
+        }
+
+        /// <summary>Autosave without waiting for the file: on leaving a game.</summary>
+        void AutosaveSoon()
+        {
+            if (!InGame || World == null || Generating || Clock.Stepping || WorldBroken) return;
+            if (World == keptWorld && World.Season == keptSeason && World.Player.Log.Count == keptChoices) return; // a manual save has it all
+            LastAutosaveYear = World.Year;
+            WriteSoon(AutosavePath, null);
         }
 
         /// <summary>Autosave if AutosaveYears have passed since the last one (Update calls it after the clock steps). Only
@@ -733,23 +997,22 @@ namespace CivSim.Viewer
         /// due around then, the autosave comes with it (up to AutosaveSlack years early or late) and the two share one copy.</summary>
         public bool MaybeAutosave()
         {
-            if (!InGame || World == null || Generating || Clock.Stepping || autosaving != null) return false;
+            if (!InGame || World == null || Generating || Clock.Stepping || autosaving != null || WorldBroken) return false;
             int since = World.Year - LastAutosaveYear;
             bool snapshotNow = Keeper.Due(World);
             if (since < AutosaveYears - AutosaveSlack || (since < AutosaveYears && !snapshotNow)) return false;
             int next = SnapshotYears - World.Year % SnapshotYears; // years to the next snapshot
             if (!snapshotNow && Keeper.EveryYears > 0 && World.Year >= 0 && since + next <= AutosaveYears + AutosaveSlack) return false;
             Keeper.Step(World); // taken now if due; Save finds it among the keeper's
-            var g = Save(); string path = autosavingPath = AutosavePath;
-            LastAutosaveYear = autosavingYear = World.Year; autosavingChoices = World.Player.Log.Count; autosavingFor = World;
-            autosaving = Task.Run(() => { string error = WriteSave(g, path); if (error == null) PruneAutosaves(path); return error; });
+            LastAutosaveYear = World.Year;
+            WriteSoon(AutosavePath, null);
             return true;
         }
 
         /// <summary>Back to the start screen: the game is autosaved and its world runs on as the backdrop.</summary>
         public void LeaveGame()
         {
-            if (InGame) Autosave();
+            if (InGame) AutosaveSoon();
             InGame = false;
         }
 
@@ -804,50 +1067,54 @@ namespace CivSim.Viewer
         /// of world or pack cancels it first (CancelBackfill).</summary>
         void StartBackfill(SaveGame g, int season)
         {
-            CancelBackfill();
+            DropBackfill();
             var defs = PackDefs();
             var p = Replay.Params(g);
-            backfillCancel = false;
-            backfillFor = World;
+            var b = new Backfill { For = World };
             var sw = Stopwatch.StartNew();
-            backfill = Task.Run(() =>
+            b.Task = Task.Run(() =>
             {
                 var rec = new HistoryRecorder();
                 var w = World.Create(defs, p, g.Seed);
+                if (b.Cancel) throw new OperationCanceledException();
                 try { Snapshot.Take(w); } catch (SnapshotException) { } // compiles the snapshot writers here, not in the game's first snapshot
                 rec.Reset(w);
                 Replay.To(g, season, w, s =>
                 {
-                    if (backfillCancel) throw new OperationCanceledException();
+                    if (b.Cancel) throw new OperationCanceledException();
                     Simulator.Step(s);
                     rec.AfterStep(s);
                 });
-                LastBackfill = "replayed to year " + World.YearOf(season) + " in " + sw.Elapsed.TotalMilliseconds.ToString("F0") + " ms";
+                b.Took = "replayed to year " + World.YearOf(season) + " in " + sw.Elapsed.TotalMilliseconds.ToString("F0") + " ms";
                 return rec;
             });
+            backfill = b;
         }
 
         /// <summary>Join a finished backfill to the History (on the main thread), if it is still for this world.</summary>
         public bool FinishBackfill()
         {
             if (backfill == null) return false;
-            var task = backfill; backfill = null;
+            var b = backfill; backfill = null;
+            var task = b.Task;
             try { task.Wait(); } catch (AggregateException) { }
-            bool ok = !task.IsFaulted && !task.IsCanceled && backfillFor == World && History.Prepend(task.Result);
+            LastBackfill = b.Took ?? LastBackfill;
+            bool ok = !task.IsFaulted && !task.IsCanceled && b.For == World && History.Prepend(task.Result);
             if (task.IsFaulted && !(task.Exception.InnerException is OperationCanceledException)) Debug.LogException(task.Exception);
-            backfillFor = null;
             if (ok) { Debug.Log("[CivSim viewer] history before the snapshot " + LastBackfill + "; charts from year " + History.StartYear); if (UI != null) UI.RefreshAll(); }
             return ok;
         }
 
-        /// <summary>Stop a backfill and wait for its worker (before a pack or world changes).</summary>
+        /// <summary>Stop a backfill and wait for its worker, which reads the data pack (before a pack changes).</summary>
         void CancelBackfill()
         {
-            if (backfill == null) return;
-            backfillCancel = true;
-            try { backfill.Wait(); } catch (AggregateException) { }
-            backfill = null; backfillFor = null;
+            var b = backfill;
+            DropBackfill();
+            if (b != null) try { b.Task.Wait(); } catch (AggregateException) { }
         }
+
+        /// <summary>Stop a backfill without waiting (it shares nothing with any other world; only a change of pack must wait).</summary>
+        void DropBackfill() { if (backfill != null) backfill.Cancel = true; backfill = null; }
 
         /// <summary>Go back to the start of `year` (from the nearest snapshot kept before it, replaying this world's own log
         /// from there); the choices made after it are dropped, so playing on is a branch. Returns false if there is nothing
@@ -856,7 +1123,7 @@ namespace CivSim.Viewer
         {
             if (World == null || Generating || Clock.Stepping) return false;
             int season = 4 * year;
-            if (season >= World.Season) return false;
+            if (season >= World.Season || WorldBroken) return false;
             return Load(Save().Cut(Math.Max(season, int.MinValue / 2)));
         }
 
