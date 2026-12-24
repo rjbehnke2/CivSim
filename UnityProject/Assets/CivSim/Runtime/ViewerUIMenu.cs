@@ -5,6 +5,7 @@ using System.Linq;
 using CivSim.Core.Player;
 using CivSim.Core.Save;
 using CivSim.Core.Simulation;
+using CivSim.Core.Story;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -649,9 +650,19 @@ namespace CivSim.Viewer
         /// <summary>"You won: The great city" or "Lost: The great city".</summary>
         public static string BannerTitle(ScenarioState st) { return (st.Outcome > 0 ? "You won: " : "Lost: ") + Scenarios.Def(st.Id).Name; }
 
+        /// <summary>The war that lost a game of Peace in our time, or null: the scenario looks each spring at the wars of the year before.</summary>
+        static War BreakingWar(World w, ScenarioState st)
+        {
+            if (st.Id != Scenarios.Peace || st.Outcome >= 0) return null;
+            bool Holds(int polity) { return st.Region.Any(id => w.Settlements[id - 1].PolityId == polity); }
+            return w.Wars.LastOrDefault(x => x.StartSeason >= Math.Max(st.Since, st.OutcomeSeason - 4) && x.StartSeason <= st.OutcomeSeason && (Holds(x.Attacker) || Holds(x.Defender)));
+        }
+
         /// <summary>"Score 74. It became a great city in year 140. Time runs on: play freely, or start a new game."</summary>
         public static string BannerLine(World w, ScenarioState st)
         {
+            var war = BreakingWar(w, st);
+            if (war != null) return "Score " + st.Score.ToString("F0", Inv) + ". " + Cap(Names.War(w, war.Id)) + " broke the peace in year " + World.YearOf(war.StartSeason) + ". Time runs on: play freely, or start a new game.";
             return "Score " + st.Score.ToString("F0", Inv) + ". " + Cap(string.IsNullOrEmpty(st.Status) ? (st.Outcome > 0 ? "the goal was met" : "the goal was lost") : st.Status)
                 + " in year " + World.YearOf(st.OutcomeSeason) + ". Time runs on: play freely, or start a new game.";
         }

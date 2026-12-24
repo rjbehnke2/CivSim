@@ -55,6 +55,16 @@ namespace CivSim.Editor
             ui.ShowCharacter(-1);
 
             // Words.
+            var a = w.Polities.Where(p => !p.Ended && p.Members.Count > 0).Take(2).ToArray();
+            var war = new War { Id = w.Wars.Count + 1, Attacker = a[0].Id, Defender = a[1].Id, StartSeason = w.Season - 2 };
+            var st = new ScenarioState { Id = Scenarios.Peace, Outcome = -1, OutcomeSeason = w.Season - w.Season % 4, Since = 0, Status = "a war broke the peace" };
+            war.StartSeason = st.OutcomeSeason - 2;
+            st.Region.Add(a[0].Members[0]);
+            w.Wars.Add(war);
+            string line = ViewerUI.BannerLine(w, st), name = Names.War(w, war.Id);
+            w.Wars.Remove(war);
+            Check(name.Contains(Names.Polity(w, war.Attacker)) && line.Contains(name.Substring(1) + " broke the peace in year " + World.YearOf(war.StartSeason) + "."),
+                "playtest: a broken peace names the war and the year it began: " + line);
             if (Skins.Current.Id != "atlas") return;
 
         }
