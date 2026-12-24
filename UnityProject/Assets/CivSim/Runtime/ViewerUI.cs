@@ -2621,7 +2621,7 @@ namespace CivSim.Viewer
             foreach (var s in w.Settlements) if (s.Alive) live.Add(s);
             live.Sort((a, b) => a.Population != b.Population ? b.Population.CompareTo(a.Population) : a.Id.CompareTo(b.Id));
             var named = new List<Settlement>();
-            for (int i = 0; i < live.Count && i < MapLabelCount; i++) named.Add(live[i]);
+            for (int i = 0; i < live.Count && i < panels.LabelCount; i++) named.Add(live[i]);
             var sel = app.SelectedSettlementObject;
             if (sel != null && sel.Alive && !named.Contains(sel)) named.Add(sel);
             bool placeable = CanPlace();

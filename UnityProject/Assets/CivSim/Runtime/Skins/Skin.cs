@@ -51,5 +51,7 @@ namespace CivSim.Viewer
     {
         LegendWelfare, LegendFaiths, LegendRealms, LegendWars, LegendGoods, LegendPeople,
         GuideDots, GuideWelfare, GuideFaiths, GuideRealms, GuideWars, GuideTrade, GuideGoods, GuideMarks, GuidePlay, GuideRings,
+        /// <summary>Where the book is and how to find someone, and how the speed is set.</summary>
+        GuideBook, GuideFind, GuideSpeed,
     }
 }

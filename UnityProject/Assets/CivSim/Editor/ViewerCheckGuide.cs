@@ -52,7 +52,7 @@ namespace CivSim.Editor
 
                 // The page list moves between pages; ShowGuide() reopens the last page; an unknown id falls back to it.
                 ui.ClickGuideNav(1);
-                Check(ui.GuidePage == "map" && ui.GuidePageText.Contains("Realms: which realm") && ui.GuidePageText.Contains("white ring"), "guide: the page list opens Reading the map");
+                Check(ui.GuidePage == "map" && ui.GuidePageText.Contains("Realms: which realm") && ui.GuidePageText.Contains("the town you selected"), "guide: the page list opens Reading the map");
                 ui.HideGuide(); ui.ShowGuide();
                 Check(ui.GuideShown && ui.GuidePage == "map", "guide: ShowGuide() reopens the page last shown");
                 ui.ShowGuide("no such page");

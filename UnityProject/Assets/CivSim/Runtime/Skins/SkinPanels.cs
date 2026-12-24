@@ -69,6 +69,8 @@ namespace CivSim.Viewer
 
         // Names on the map (class "map-label", with "selected" or "realm"). A label's box is guessed from its letters, so
         // that names can be placed without waiting for the layout.
+        /// <summary>How many of the largest towns are named, where there is room.</summary>
+        public virtual int LabelCount { get { return ViewerUI.MapLabelCount; } }
         /// <summary>The room a name takes, in panel units.</summary>
         public virtual Vector2 LabelSize(string text, MapLabelKind kind)
         {
