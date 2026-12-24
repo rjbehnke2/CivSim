@@ -69,7 +69,7 @@ namespace CivSim.Editor
                 Check(Enum.GetNames(typeof(StorytellerMode)).All(m => st.Contains("\u2022  " + m + ":")), "guide: the storyteller page names all four modes");
                 ui.ShowGuide("scenarios");
                 string sc = ui.GuidePageText;
-                var missing = Scenarios.All.Where(d => !sc.Contains(d.Name + " (" + Scenarios.Years(p, d.Id) + " years): " + d.Description)).Select(d => d.Id).ToList();
+                var missing = Scenarios.All.Where(d => !sc.Contains(d.Name + " (" + Scenarios.Years(p, d.Id) + " years): " + ViewerUI.ScenarioWords(d))).Select(d => d.Id).ToList();
                 Check(missing.Count == 0 && sc.Contains("out of " + (p.ScenarioGoalPoints + p.ScenarioThriftPoints).ToString("0", CultureInfo.InvariantCulture)),
                     "guide: the Scenarios page has one line per scenario (" + Scenarios.All.Length + ") with its span, and the score's total" + (missing.Count > 0 ? "; missing " + string.Join(", ", missing) : ""));
 
