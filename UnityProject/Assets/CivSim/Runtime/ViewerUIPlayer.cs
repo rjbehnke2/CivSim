@@ -1047,7 +1047,8 @@ namespace CivSim.Viewer
         public void ClickReportEvent(int i) { ((Action)reportEventRows[i].userData)(); }
 
         public void ScrollToInterventions() { Reveal(playerScroll, interventionList.childCount > 0 ? interventionList[0] : (VisualElement)interventionList); }
-        public void ScrollToPlan() { Reveal(playerScroll, planTitle); }
+        /// <summary>Act first, then the plan's first line: where both fit, both are in sight, and where they don't, the plan starts at the top.</summary>
+        public void ScrollToPlan() { Reveal(playerScroll, actButton); Reveal(playerScroll, planTitle); }
 
         // ---------- history ----------
 

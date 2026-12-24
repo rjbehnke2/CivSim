@@ -307,7 +307,7 @@ namespace CivSim.Viewer
             SelectTab(Tab.Player);
             SelectLever(kind);
             if (person) SetPlanCharacter(who); else SetPlanSettlement(town);
-            Reveal(playerScroll, planTitle);
+            ScrollToPlan();
         }
 
         void DrawSpark(MeshGenerationContext ctx)
