@@ -1101,7 +1101,7 @@ A new skin is one more line in `Skins.All`. Shared by all: `Viewer.uxml` (the tr
   `Unity -batchmode -nographics -projectPath UnityProject -executeMethod CivSim.Editor.ViewerCheck.RunBatch -kleioSkin vase -logFile check.log` (add `-kleioSoundOut <folder>` for WAV files, a folder for each skin).
 - `Kleio.app/Contents/MacOS/Kleio -kleioSkinCapture <folder>/s.png [-kleioSkins atlas,vase] [-civsimSeed 7] [-civsimYears 80] -screen-width 1600 -screen-height 1000 -logFile <folder>/log.txt` takes twelve pictures of each skin (six views, three pages of the book, the guide, settings, the start menu), then changes skins again and again with sound, and logs how long frames took and whether anything was left behind ("[Kleio skins]").
 - `-kleioMenuCapture` and `-civsimCapture` take `-kleioSkin` too.
-- **Tests:** 560 viewer checks in Atlas. In the player a change of skin holds up one frame for about 0.1 s (the map is rebuilt), and the new music is ready about 6 s later.
+- **Tests:** 560 viewer checks in Atlas and 558 in each of the other two, all passing. In the player a change of skin holds up one frame for about 0.1 s (the map is rebuilt), and the new music is ready about 6 s later.
 
 ### 6.19 M8: Technology (complete, first pass)
 
