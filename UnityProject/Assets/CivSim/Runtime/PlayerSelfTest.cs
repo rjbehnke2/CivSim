@@ -196,7 +196,8 @@ namespace CivSim.Viewer
         static void Folder(ViewerApp app, Report r, State st)
         {
             string p = Application.persistentDataPath.Replace('\\', '/');
-            r.Check(p.EndsWith("/Application Support/" + Application.companyName + "/" + Application.productName), "persistentDataPath " + Application.persistentDataPath);
+            // Unity uses the bundle id where there is no company/product folder yet.
+            r.Check(p.EndsWith("/Application Support/" + Application.companyName + "/" + Application.productName) || p.EndsWith("/Application Support/" + Application.identifier), "persistentDataPath " + Application.persistentDataPath);
         }
 
         static string Backend()

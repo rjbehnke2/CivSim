@@ -305,7 +305,9 @@ namespace CivSim.Viewer
                 if (UI != null) UI.OnGameFailed(pendingFail);
                 return false;
             }
-            Install(task.Result, pendingSeed, pendingWatch.Elapsed.TotalMilliseconds);
+            double shown = pendingWatch.Elapsed.TotalMilliseconds; // longer than the build when no frames are drawn: the app starting, or not in front
+            Install(task.Result, pendingSeed, buildMs);
+            Debug.Log("[CivSim viewer] the build took " + buildMs.ToString("F0") + " ms, shown after " + shown.ToString("F0") + " ms");
             if (game) StartGame(pendingScenario);
             else if (InGame) { GameId = Stamp(); LastAutosaveYear = World.Year; } // a fresh world played on is another game
             return true;
@@ -452,7 +454,9 @@ namespace CivSim.Viewer
             pendingWatch = Stopwatch.StartNew();
             pending = Task.Run(() =>
             {
+                var own = Stopwatch.StartNew();
                 var w = World.Create(defs, p, seed);
+                buildMs = own.Elapsed.TotalMilliseconds;
                 // The first snapshot compiles its writers, half a second: here, not in the middle of play.
                 if (!snapshotsWarm) { try { Snapshot.Take(w); } catch (SnapshotException) { } snapshotsWarm = true; }
                 return w;
@@ -519,7 +523,7 @@ namespace CivSim.Viewer
         /// <summary>Every save there is, newest first (any autosave being written is waited for).</summary>
         public static List<string> SaveFiles()
         {
-            WaitForAutosave();
+            if (!Application.isPlaying) WaitForAutosave(); // the game lists what is there (files are replaced whole) and lists again when it is written (UI.OnAutosaved)
             return FilesNewestFirst(SaveFolder, ManualPrefix).Concat(FilesNewestFirst(SaveFolder, AutoPrefix)).OrderByDescending(File.GetLastWriteTimeUtc).ToList();
         }
 
@@ -796,6 +800,7 @@ namespace CivSim.Viewer
         /// <summary>Seeds the last new game tried (1 if the first world fitted).</summary>
         public int LastGameTries { get; private set; }
 
+        double buildMs; // the worker's own time, read once it has ended
         bool backdrop; // the world being built is only the start screen's backdrop: a game asked for meanwhile goes first
         void DropBackdrop() { if (backdrop && pending != null && !pendingGame) pending = null; backdrop = false; }
 
@@ -840,6 +845,7 @@ namespace CivSim.Viewer
 
         World BuildGame(WorldDefs defs, SimParams p, ulong seed, string scenarioId)
         {
+            var own = Stopwatch.StartNew();
             string why = null;
             for (int i = 0; i < NewGameTries; i++)
             {
@@ -850,6 +856,7 @@ namespace CivSim.Viewer
                 if (scenarioId == null || Scenarios.Available(w, scenarioId, out why))
                 {
                     pendingSeed = s; LastGameTries = i + 1; // read on the main thread after the task ends
+                    buildMs = own.Elapsed.TotalMilliseconds;
                     return w;
                 }
             }

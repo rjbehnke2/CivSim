@@ -15,7 +15,7 @@ namespace CivSim.Viewer
 {
     /// <summary>
     /// A long automatic playtest inside a built player (6.36; tools/soak.sh builds and runs it):
-    /// <c>Kleio -kleioSoak &lt;report.txt&gt; [-kleioSoakMinutes N] [-kleioSoakSeed N] [-kleioSoakSave &lt;save.json&gt;] [-kleioSoakFrame ms]
+    /// <c>Kleio -kleioSoak &lt;report.txt&gt; [-kleioSoakMinutes N] [-kleioSoakYears N: one long game to that year instead] [-kleioSoakSeed N] [-kleioSoakSave &lt;save.json&gt;] [-kleioSoakFrame ms]
     /// [-kleioSoakHeavy ms] [-batchmode]</c>.
     /// It goes through every goal, every tab and every map view, wins and loses, saves, loads and rewinds; then plays at
     /// random, pressing whatever buttons are on the screen; then runs one world for centuries as fast as it goes; then makes
@@ -56,6 +56,7 @@ namespace CivSim.Viewer
             readonly StringBuilder text = new StringBuilder();
             readonly System.Random random;
             readonly double ordinary, heavyLimit;
+            int years;
             readonly List<float> times = new List<float>(1 << 18), phaseTimes = new List<float>();
             readonly Dictionary<string, (int count, double worst)> slow = new Dictionary<string, (int, double)>();
             readonly Dictionary<string, int> did = new Dictionary<string, int>();
@@ -138,6 +139,7 @@ namespace CivSim.Viewer
             public IEnumerator Go()
             {
                 double minutes = Number("-kleioSoakMinutes", 10);
+                years = (int)Number("-kleioSoakYears", 1000);
                 Line("Kleio soak, " + Application.productName + " " + Application.version + ", " + minutes + " minutes, " + (Application.isBatchMode ? "no window" : "window " + Screen.width + "x" + Screen.height) + ", vsync " + QualitySettings.vSyncCount + ", at most "
                     + Application.targetFrameRate + " frames a second, limits " + ordinary + " ms (ordinary) and " + heavyLimit + " ms (loading and the like); saves in " + ViewerApp.SaveFolderOverride);
                 Check(QualitySettings.vSyncCount > 0 && Application.targetFrameRate > 0 && Application.targetFrameRate <= ViewerApp.MostFrames, "frames are drawn in step with the screen");
@@ -150,6 +152,7 @@ namespace CivSim.Viewer
                 yield return PlayFor(2);
                 EndPhase("start");
 
+                if (years > 1000) { yield return Centuries(1e9); EndPhase("centuries"); Finish(); yield break; } // -kleioSoakYears: one long game only
                 yield return Tour();
                 EndPhase("the tour");
                 string save = Arg("-kleioSoakSave");
@@ -165,7 +168,9 @@ namespace CivSim.Viewer
 
             IEnumerator NewGame(int card, string seed)
             {
-                yield return Do("opening the new game page", () => { UI.HideGuide(); UI.HideSettings(); UI.HidePause(false); app.LeaveGame(); UI.ShowMenu(); UI.ShowNewGame(); }, true);
+                yield return Do("leaving the game", () => { UI.HideGuide(); UI.HideSettings(); UI.HidePause(false); app.LeaveGame(); }, true);
+                yield return Do("opening the start screen", UI.ShowMenu);
+                yield return Do("opening the new game page", UI.ShowNewGame);
                 yield return Do("starting a new game", () => { UI.SelectGameCard(card); UI.StartNewGame(seed); }, true);
                 heavy = true;
                 yield return WaitBuilt();
@@ -277,8 +282,8 @@ namespace CivSim.Viewer
                 if (there.Count == 0) { yield return Frame(); yield break; }
                 var pick = there[random.Next(there.Count)];
                 string label = (pick.name ?? "").Length > 0 ? pick.name : (pick.text ?? "").Split('\n')[0];
-                if (label.Length > 28 || label.Any(char.IsDigit)) label = "a row";
-                bool big = label.Contains("oad") || label.Contains("ave") || label.Contains("ew") || label.Contains("ontinue") || label.Contains("ain") || label == "a row" || label.Contains("pack") || label.Contains("built");
+                if (label.Length > 28 || label.Any(char.IsDigit)) label = "a row of " + (pick.GetFirstAncestorOfType<ScrollView>()?.name ?? pick.parent.name);
+                bool big = label.Contains("oad") || label.Contains("ave") || label.Contains("ew") || label.Contains("ontinue") || label.Contains("ain") || label.StartsWith("a row") || label.Contains("pack") || label.Contains("built");
                 yield return Do("button " + label, () => { using (var e = NavigationSubmitEvent.GetPooled()) { e.target = pick; pick.SendEvent(e); } }, big);
             }
 
@@ -289,7 +294,7 @@ namespace CivSim.Viewer
                 yield return Do("running fast", () => { app.Clock.FastForward = true; app.Clock.Playing = true; });
                 var tabs = (ViewerUI.Tab[])Enum.GetValues(typeof(ViewerUI.Tab));
                 var w = Stopwatch.StartNew(); int i = 0, mark = 100;
-                while (w.Elapsed.TotalSeconds < seconds && W.Year < 1000)
+                while (w.Elapsed.TotalSeconds < seconds && W.Year < years)
                 {
                     var t = tabs[i++ % tabs.Length];
                     yield return Do("tab " + t, () => UI.SelectTab(t));

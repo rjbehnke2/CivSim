@@ -727,7 +727,12 @@ namespace CivSim.Viewer
         public void OnOpened() { if (busyLayer != null) busyLayer.AddToClassList("hidden"); generatingText = ""; SyncClockControls(); }
 
         /// <summary>A save has been written on a worker: the start screen can offer it.</summary>
-        public void OnAutosaved() { if (MenuShown && MenuPage == "main") RefreshMenuMain(); }
+        public void OnAutosaved()
+        {
+            if (MenuShown && MenuPage == "main") RefreshMenuMain();
+            if (MenuShown && MenuPage == "load") FillLoadList(menuLoadList, menuLoadStatus);
+            if (PauseShown && PauseLoadShown) FillLoadList(pauseLoadList, pauseStatus);
+        }
 
         /// <summary>Tell the player something went wrong (it stays until closed).</summary>
         public void ShowProblem(string text) { ShowHint(text, false); SyncClockControls(); }
