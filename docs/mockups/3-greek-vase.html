@@ -1,0 +1,38 @@
+<meta charset=utf-8><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@400;600;700&family=Cabin:wght@400;500;600;700&display=swap"><script src=data.js></script><script src=lib.js></script>
+<style>
+*{box-sizing:border-box;margin:0}body{width:1600px;height:1000px;overflow:hidden;background:#17110e;color:#f3e4cb;font:500 16px/1.38 Cabin}
+.abs{position:absolute}h1,h2,.j{font-family:'Josefin Sans'}h1{font-size:64px;font-weight:700;line-height:.95}h2{font-size:22px;font-weight:700}
+svg text{font-family:'Josefin Sans'}.clay{color:#e08a52}
+#left{left:36px;top:34px;width:318px}#right{right:36px;top:34px;width:318px}
+.ev{padding:11px 0;border-top:2px solid #4a2c1e}.ev b{color:#e08a52;font-family:'Josefin Sans';font-size:17px}
+#dock{left:36px;right:36px;bottom:26px;display:flex;gap:10px;height:104px}
+.lev{flex:1;background:#d9743f;color:#17110e;border-radius:5px;padding:12px 14px;display:flex;flex-direction:column;justify-content:space-between}
+.lev .n{font:700 18px/1.1 'Josefin Sans'}
+.chip{display:inline-block;padding:7px 13px 5px;border-radius:4px;font:700 16px 'Josefin Sans';background:#33211a;color:#f3e4cb;margin:0 5px 7px 0}.chip.s{background:#f3e4cb;color:#17110e}
+.st{display:flex;justify-content:space-between;padding:7px 0;border-top:2px solid #4a2c1e}
+</style>
+<svg id=m class=abs width=1600 height=1000></svg><div id=left class=abs></div><div id=right class=abs></div><div id=dock class=abs></div>
+<script>
+const cx=800,cy=432,Rm=342;const P=projector({x:cx-Rm*.93,y:cy-Rm*.93,w:Rm*1.86,h:Rm*1.86},true);const C=cells(P,58);
+let s=`<defs><filter id=goo x=-10% y=-10% width=120% height=120%><feGaussianBlur stdDeviation=6 /><feComponentTransfer><feFuncA type=linear slope=16 intercept=-7 /></feComponentTransfer></filter><clipPath id=c><circle cx=${cx} cy=${cy} r=${Rm+8} /></clipPath><radialGradient id=cl><stop offset=.6 stop-color=#dd7a44 /><stop offset=1 stop-color=#cf6a36 /></radialGradient></defs>`;
+s+=`<circle cx=${cx} cy=${cy} r=406 fill=#d9743f /><circle cx=${cx} cy=${cy} r=401 fill=#17110e /><circle cx=${cx} cy=${cy} r=${Rm+8} fill=url(#cl) />`;
+// meander ring: one key per two years of the span 60..160
+const n=50;for(let i=0;i<n;i++){const a=i/n*360,done=60+i*2<143;s+=`<g transform="rotate(${a} ${cx} ${cy}) translate(${cx-21} ${cy-392})"><path d="M0 33V4H38V26H14V15H26" fill=none stroke=${done?'#dd7a44':'#5a3524'} stroke-width=5 /></g>`}
+const an=(143-60)/100*2*Math.PI-Math.PI/2;s+=`<circle cx=${cx+375*Math.cos(an)} cy=${cy+375*Math.sin(an)} r=13 fill=#f3e4cb />`;
+const fill={};const pal=['#17110e','#7c1f2c','#f3e4cb','#17110e','#7c1f2c','#a8481f','#f3e4cb','#17110e','#a8481f','#7c1f2c','#f3e4cb','#a8481f','#17110e','#7c1f2c'];ord.forEach((p,i)=>fill[p.Id]=pal[i]);
+s+='<g clip-path=url(#c)>';ord.forEach(p=>{s+=`<g filter=url(#goo) opacity=${fill[p.Id]=='#f3e4cb'?.62:.3}>`+p.Members.filter(m=>town[m]).map(m=>`<polygon points="${pts(C[town[m].site])}" fill=${fill[p.Id]} stroke=${fill[p.Id]} stroke-width=2 />`).join('')+'</g>'});s+='</g>';
+D.edges.forEach(e=>{const a=P(site[e[0]]),b=P(site[e[1]]);s+=`<line x1=${a[0]} y1=${a[1]} x2=${b[0]} y2=${b[1]} stroke=#17110e stroke-width=1.6 opacity=.5 />`});
+okBox=b=>[[0,1],[0,3],[2,1],[2,3]].every(k=>Math.hypot(b[k[0]]-cx,b[k[1]]-cy)<Rm+2);const R=t=>3+Math.sqrt(t.pop)/21;const caps=new Set(D.polities.map(p=>p.Capital));
+D.towns.forEach(t=>{const p=pr(t),r=R(t);block(p[0]-r,p[1]-r,p[0]+r,p[1]+r);const z=t.Id==SEL;if(z)s+=`<circle cx=${p[0]} cy=${p[1]} r=${r+8} fill=none stroke=#f3e4cb stroke-width=4 />`;s+=`<circle cx=${p[0]} cy=${p[1]} r=${r} fill=${z?'#f3e4cb':'#17110e'} />`+(caps.has(t.Id)?`<circle cx=${p[0]} cy=${p[1]} r=${r*.55} fill=none stroke=#e08a52 stroke-width=2 />`:'')});
+D.towns.slice().sort((a,b)=>(b.Id==SEL)-(a.Id==SEL)||caps.has(b.Id)-caps.has(a.Id)||b.pop-a.pop).slice(0,30).forEach(t=>{const p=pr(t),z=t.Id==SEL?23:15;const l=place(p[0],p[1],R(t)+(t.Id==SEL?9:0),t.name.length*z*.6,z,t.Id==SEL);if(l)s+=`<text x=${l.x} y=${l.y} text-anchor=${l.a} font-size=${z} font-weight=700 fill=#17110e>${t.name}</text>`});
+m.innerHTML=s;
+left.innerHTML=`<h1>Year 143</h1><div class="j clay" style="font-size:23px;font-weight:600;margin:4px 0 16px">Autumn</div><div style="margin-bottom:18px"><span class="chip s">Pause</span><span class=chip>Step</span><span class=chip>Slow</span><span class=chip>Fast</span></div>
+<h2 style="margin-bottom:9px">The story so far</h2>`+[['143','Yesaya led a riot in Kelthal.'],['143','Pelangarde was brought under the rule of the chiefdom of Holost.'],['143','Pelholt and Karanoth became rivals in faith.'],['142','Sadan was imprisoned in Pelangarde for 12 years.'],['141','The Bone Blades raided Ithain: 292 dead.'],['127','Famine in Osston: the granaries ran empty, 5,716 dead.']].map(e=>`<div class=ev><b>${e[0]}</b>&ensp;${e[1]}</div>`).join('');
+const t=town[SEL];
+right.innerHTML=`<h1>Ithain</h1><div style="margin:8px 0 14px;font-size:17px">The great city must hold 49,000 people when the ring closes, in 17 years.</div>
+<svg width=318 height=92 style="display:block;margin-bottom:6px">${t.hist.filter((_,i)=>i%5==2).map((v,i,a)=>`<rect x=${i*318/a.length} y=${92-(v/49000)*88} width=${318/a.length-3} height=${(v/49000)*88} fill=${i==a.length-1?'#f3e4cb':'#d9743f'} />`).join('')}<line x1=0 x2=318 y1=3 y2=3 stroke=#f3e4cb stroke-width=2 stroke-dasharray="7 5" /></svg>
+${[['People','30,043'],['Realm','Independent'],['Faith','Elushism'],['Soil','93%'],['Techniques','1 of 14']].map(r=>`<div class=st><span class=clay>${r[0]}</span><b>${r[1]}</b></div>`).join('')}
+<div class=st style="display:block"><h2 style="margin:5px 0 2px">Leveren</h2>Priest, 42. Sworn to protect Ithain, and 68% of the way there.</div>
+<div style="margin-top:16px">${['Realms','Faiths','Wars','Trade','Soil','People','Learning','Goods','Welfare'].map((v,i)=>`<span class="chip ${i?'':'s'}">${v}</span>`).join('')}</div>`;
+dock.innerHTML=`<div style="width:178px;padding-top:14px"><div class=j style="font-size:44px;font-weight:700;line-height:.9">100</div><div class=clay style="line-height:1.2;margin-top:4px">influence to spend<br>on Ithain</div></div>`+[['Good years','rich harvests',8],['Enrich the soil','rested fields',18],['Reveal a deposit','salt or metal',15],['Open a pass','a new road',30],['Raise someone','a new leader',30],['A prophecy','foretold by a seer',4]].map(l=>`<div class=lev><div><div class=n>${l[0]}</div><div style="font-size:15px">${l[1]}</div></div><div class=j style="font-weight:700;font-size:21px;line-height:1">${l[2]}</div></div>`).join('')+`<div class=lev style="background:#33211a;color:#f3e4cb;flex:.7"><div class=n>All 23 levers</div></div>`;
+</script>
