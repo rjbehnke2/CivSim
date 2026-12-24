@@ -46,10 +46,11 @@ namespace CivSim.Viewer
     }
 
     /// <summary>The sentences a skin may need to say its own way: the legend under the map in each view, and the guide's
-    /// lines on what the colours mean.</summary>
+    /// lines on what the colours mean and where things are.</summary>
     public enum SkinWords
     {
         LegendWelfare, LegendFaiths, LegendRealms, LegendWars, LegendGoods, LegendPeople,
         GuideDots, GuideWelfare, GuideFaiths, GuideRealms, GuideWars, GuideTrade, GuideGoods, GuideMarks, GuidePlay, GuideRings,
+        GuideViews, GuideBook, GuideSearch, GuideSeasons, // where things are on the screen
     }
 }
