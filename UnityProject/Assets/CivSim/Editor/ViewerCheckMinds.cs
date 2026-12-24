@@ -236,7 +236,10 @@ namespace CivSim.Editor
                 byCharacter.TryGetValue(ch.Id, out var decs);
                 decs = decs ?? new List<WorldEvent>();
                 string mind = ui.CharacterMindText;
-                if (!mind.StartsWith("Mood " + S2(ch.Mood) + " (") || !mind.Contains("Personal wealth " + T1(ch.Wealth) + " goods") || !mind.Contains("Decisions taken " + ch.Decisions)
+                // Someone gone has a line of its own first: when, and at what age.
+                var gone = ch.Alive ? null : w.Chronicle.LastOrDefault(e => e.CharacterId == ch.Id && e.Type == (ch.Status == CharacterStatus.Dead ? WorldEventType.Death : WorldEventType.Return));
+                string goneLine = ch.Alive ? "" : (ch.Status == CharacterStatus.Dead ? "Died" : "Went back to an ordinary life") + (gone != null ? " in year " + World.YearOf(gone.Season) : "") + ", aged " + ch.AgeYears + ". As they last were:\n";
+                if (!mind.StartsWith(goneLine + "Mood " + S2(ch.Mood) + " (") || !mind.Contains("Personal wealth " + T1(ch.Wealth) + " goods") || !mind.Contains("Decisions taken " + ch.Decisions)
                     || !mind.Contains("(" + decs.Count + " in the chronicle)")) miss(n + " mind text '" + mind + "'");
                 for (int k = 0; k < 4; k++)
                 {
@@ -257,7 +260,7 @@ namespace CivSim.Editor
                     withAmbition++; ambChar = ambChar ?? ch;
                     string target = ExpectedTargetName(w, ch);
                     if (!amb.StartsWith("Ambition: " + ch.Ambition.ToString().ToLowerInvariant()) || (target != null && !amb.Contains("(target: " + target + ")"))
-                        || !amb.Contains("progress " + TP(ch.AmbitionProgress)) || !amb.EndsWith(ch.AmbitionOutcome > 0 ? "achieved" : ch.AmbitionOutcome < 0 ? "failed or given up" : "pursuing"))
+                        || !amb.Contains("progress " + TP(ch.AmbitionProgress)) || !amb.EndsWith(ch.AmbitionOutcome > 0 ? "achieved" : ch.AmbitionOutcome < 0 ? "failed or given up" : ch.Alive ? "pursuing" : "unfinished"))
                         miss(n + " ambition '" + amb + "'");
                     ulong ev = ch.AmbitionEvent != 0 && x.Event(ch.AmbitionEvent) != null ? ch.AmbitionEvent : 0;
                     if (ui.CharacterAmbitionEvent != ev) miss(n + " ambition event " + ui.CharacterAmbitionEvent + " vs " + ev);

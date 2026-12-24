@@ -252,8 +252,17 @@ namespace CivSim.Viewer
             string target = AmbitionTargetName(w, ch);
             if (target != null) sb.Append(" (target: ").Append(target).Append(')');
             if (ch.AmbitionSince > 0) sb.Append(", since year ").Append(World.YearOf(ch.AmbitionSince));
-            sb.Append(", progress ").Append(Pct(ch.AmbitionProgress)).Append(", ").Append(OutcomeWord(ch.AmbitionOutcome));
+            sb.Append(", progress ").Append(Pct(ch.AmbitionProgress)).Append(", ").Append(!ch.Alive && ch.AmbitionOutcome == 0 ? "unfinished" : OutcomeWord(ch.AmbitionOutcome));
             return sb.ToString();
+        }
+
+        /// <summary>For someone dead, or back among ordinary people: when, as a line of its own (what follows is how they last were). "" for the living.</summary>
+        public static string GoneText(StoryIndex x, Character ch)
+        {
+            if (ch.Alive) return "";
+            bool dead = ch.Status == CharacterStatus.Dead;
+            var ev = x.OfCharacter(ch.Id).LastOrDefault(e => e.CharacterId == ch.Id && e.Type == (dead ? WorldEventType.Death : WorldEventType.Return));
+            return (dead ? "Died" : "Went back to an ordinary life") + (ev != null ? " in year " + World.YearOf(ev.Season) : "") + ", aged " + ch.AgeYears + ". As they last were:\n";
         }
 
         /// <summary>The Mind summary: mood, personal wealth, decisions taken.</summary>
@@ -373,7 +382,8 @@ namespace CivSim.Viewer
             if (w == null || ch == null) { characterMind.text = ""; return; }
             var x = Story;
             var decisions = DecisionsOf(x, ch.Id);
-            characterMind.text = MindText(w, ch, decisions.Count);
+            characterMind.text = GoneText(x, ch) + MindText(w, ch, decisions.Count);
+            personLevers.EnableInClassList("hidden", !ch.Alive); // no hand reaches them now
 
             for (int n = 0; n < 4; n++)
             {

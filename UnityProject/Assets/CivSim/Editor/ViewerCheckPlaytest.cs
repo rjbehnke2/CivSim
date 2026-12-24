@@ -41,6 +41,19 @@ namespace CivSim.Editor
             ui.PickLever(LeverKind.Omen);
             Check(ui.Plan.OtherPolity == 0 && ui.Plan.Other == 0 && ui.PlanReach.All(id => w.Settlements[id - 1].PolityId == town.PolityId), "playtest: an omen after a border incident touches one realm only (" + ui.PlanReach.Count + " towns ringed)");
 
+            // The dead are shown as dead, and no hand is offered to them.
+            var dead = w.Characters.Last(c => c.Status == CharacterStatus.Dead);
+            var alive = w.Characters.First(c => c.Status == CharacterStatus.Active);
+            var hand = top.Q<VisualElement>("personLevers");
+            ui.ShowCharacter(dead.Id);
+            Check(ui.CharacterMindText.StartsWith("Died in year ") && hand.ClassListContains("hidden") && !ui.CharacterAmbitionText.Contains("pursuing"),
+                "playtest: a dead person's page says so first and offers no levers: " + ui.CharacterMindText.Split('\n')[0]);
+            ui.ShowCharacter(alive.Id);
+            Check(ui.CharacterMindText.StartsWith("Mood ") && !hand.ClassListContains("hidden"), "playtest: a living person's page offers them again");
+            var plan = new InterventionPlan { Kind = LeverKind.Vision, Character = dead.Id, Ambition = AmbitionKind.Faith, Strength = 0.5 };
+            Check(!ViewerUI.PlanAddressable(w, plan), "playtest: nothing is forecast for the dead");
+            ui.ShowCharacter(-1);
+
             // Words.
             if (Skins.Current.Id != "atlas") return;
 

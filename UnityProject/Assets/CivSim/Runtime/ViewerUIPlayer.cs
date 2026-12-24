@@ -426,7 +426,7 @@ namespace CivSim.Viewer
         public static bool PlanAddressable(World w, InterventionPlan p)
         {
             var d = PlayerSystem.Def(p.Kind);
-            if (d.Target == LeverTarget.Character) return CharacterInRange(w, p.Character) && SettlementInRange(w, w.CharacterById(p.Character).Settlement);
+            if (d.Target == LeverTarget.Character) return CharacterInRange(w, p.Character) && w.CharacterById(p.Character).Alive && SettlementInRange(w, w.CharacterById(p.Character).Settlement);
             if (d.Target == LeverTarget.Link) return SettlementInRange(w, p.Settlement) && SettlementInRange(w, p.Other);
             if (d.Target == LeverTarget.Polity) return p.Polity > 0 && p.Polity <= w.Polities.Count;
             if (d.Target == LeverTarget.House) return p.House > 0 && p.House <= w.Characters.Count;
