@@ -287,7 +287,7 @@ public static partial class Program
         var keeper = new SnapshotKeeper(5);
         for (int i = 0; i < 4 * 20; i++) { keeper.Step(w); if (i == 4 * 7 + 1) PlayerSystem.Apply(w, new InterventionPlan { Kind = LeverKind.Bounty, Settlement = w.Settlements.First(s => s.Alive).Id, Strength = 0.5, Years = 1 }); Simulator.Step(w); }
         var g = SaveGame.Of(w, null, "kept", true, keeper.Taken);
-        Check(g.Version == 2 && g.Snapshots.Count == keeper.Taken.Count + 1 && g.Snapshots.Last().Season == w.Season, "a save holds the keeper's snapshots and one at its season (" + g.Snapshots.Count + ")");
+        Check(g.Version == SaveGame.FormatVersion && g.Snapshots.Count == keeper.Taken.Count + 1 && g.Snapshots.Last().Season == w.Season, "a save holds the keeper's snapshots and one at its season (" + g.Snapshots.Count + ")");
         var text = g.Write();
         var g2 = SaveGame.Parse(text);
         Check(g2.Write() == text && g2.Snapshots.Count == g.Snapshots.Count, "and its text round-trips");
@@ -363,7 +363,7 @@ public static partial class Program
         Check(!SaveGame.Parse(text).Fits(new WorldSnapshot { Season = g.Season + 4, LogCount = 0 }), "and none after the save's season fits");
         // A save from a newer version is still refused.
         threw = false;
-        try { SaveGame.Parse(text.Replace("\"version\":2", "\"version\":3")); } catch (FormatException) { threw = true; }
+        try { SaveGame.Parse(text.Replace("\"version\":" + SaveGame.FormatVersion, "\"version\":" + (SaveGame.FormatVersion + 1))); } catch (FormatException) { threw = true; }
         Check(threw, "a save from a newer version is refused");
     }
 

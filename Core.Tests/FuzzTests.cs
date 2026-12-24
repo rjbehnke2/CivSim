@@ -21,6 +21,7 @@ public static partial class Program
         Run("Robust: plans out of range are refused, and forecast at once", Test_WildPlans);
         Run("Robust: forecasts about people name them, and need no town", Test_PeopleForecasts);
         Run("Robust: a town nobody is left in, with no neighbour, takes its notables with it", Test_LastTownEmpties);
+        Run("Robust: saves from before emptied towns lost their notables load and play on as they did", Test_OldEmptyTowns);
         Run("Robust: prices where nobody is left are numbers", Test_EmptyPrices);
         Run("Robust: damaged JSON is refused, not crashed on", Test_DamagedJson);
         Run("Robust: damaged saves are refused, not crashed on", Test_DamagedSaves);
@@ -139,6 +140,49 @@ public static partial class Program
         Check(!s.Alive && s.Notables.Count == 0 && w.LivingNotables == 0 && w.Characters.All(c => !c.Alive), "it is abandoned and nobody lives on in it (" + s.Notables.Count + " there, " + w.LivingNotables + " counted)");
         FuzzGame.Finite(w);
         FuzzGame.Invariants(w);
+    }
+
+    // A game whose one town the player empties while a notable lives there, as commit b4d6f53 (save version 2) played it:
+    // the hashes are that build's. (Should a later change move the reference hashes, old logs replay to other worlds
+    // anyway: record these anew with OldEmptyTowns on.)
+    static void Test_OldEmptyTowns()
+    {
+        const ulong at640 = 0xaf15e3904795926cUL, at480 = 0x72f7a8f6d6b6ce23UL, at720 = 0xcad735f802aeb550UL;
+        var p = new SimParams { Settlements = 1, PlayerInfluenceStart = 5000, PlayerInfluenceMax = 20000, PlayerInfluenceRate = 2000 };
+        var w = World.Create(CivSim.Core.Definitions.DefaultDefs.Create(), p, 35);
+        for (int i = 0; i < 640; i++)
+        {
+            if (i > 240 && w.Settlements[0].Alive)
+                foreach (var k in new[] { LeverKind.Plague, LeverKind.Drought, LeverKind.ExhaustSoil, LeverKind.Flood, LeverKind.HarshWinter })
+                    PlayerSystem.Apply(w, new InterventionPlan { Kind = k, Settlement = 1, Strength = 1, Years = PlayerSystem.Def(k).MaxYears });
+            Simulator.Step(w);
+        }
+        var now = SaveGame.Of(w, null, null, false);
+        Check(now.Version == 3 && now.Hash != at640 && w.LivingNotables == 0, "played now, the notable dies with the town");
+        Check(Replay.Load(SaveGame.Parse(now.Write())).StateHash() == now.Hash, "and that game's save replays");
+
+        var old = SaveGame.Parse(now.Write()); // its log is the same: nothing is left to strike once the town is empty
+        old.Version = 2; old.Hash = at640;
+        old = SaveGame.Parse(old.Write());
+        Check(Replay.Load(old).StateHash() == at640, "a version-2 save with no snapshot replays to its own hash");
+        Check(Replay.To(old, 480).StateHash() == at480, "and rewinds to the world it was");
+        Replay.AddSnapshots(old, 20);
+        old = SaveGame.Parse(old.Write());
+        var loaded = Replay.Load(old);
+        Check(old.Version == 2 && old.Snapshots.Count > 3 && loaded.StateHash() == at640 && Replay.Load(old, true, false).StateHash() == at640, "with snapshots it loads from them and in full alike");
+        Check(Replay.Load(Replay.Rewind(old, 480)).StateHash() == at480, "and rewinds from them");
+        foreach (var s in old.Snapshots) s.Data = new byte[] { 1, 2, 3 };
+        Check(Replay.Load(old).StateHash() == at640, "and loads though none of them can be read");
+        // Rewound to before the town empties, it empties as it did: the rule goes with the game, and with its copies.
+        var early = Replay.To(old, 260);
+        foreach (var x in new[] { CivSim.Core.Save.Snapshot.Clone(early), early }) Check(Replay.To(old, 640, x, Simulator.Step).StateHash() == at640, "from a rewound world it plays the same");
+        var twin = CivSim.Core.Save.Snapshot.Clone(Replay.To(old, 270));
+        Check(SaveGame.Of(twin).Version == 2, "a copy of the world keeps the rule");
+        // Played on and saved by this build it stays a version-2 game, whose log still replays.
+        Simulator.Run(loaded, 80);
+        var again = SaveGame.Parse(SaveGame.Of(loaded).Write());
+        Check(loaded.StateHash() == at720 && again.Version == 2, "it plays on as it would have, and is saved under its old version");
+        Check(Replay.Load(again, true, false).StateHash() == at720 && Replay.Load(again).StateHash() == at720, "and that save loads both ways");
     }
 
     static void Test_EmptyPrices()

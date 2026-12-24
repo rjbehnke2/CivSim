@@ -128,7 +128,9 @@ namespace CivSim.Core.Save
             g.Ref(w);
             var list = new object[ext.Count];
             foreach (var kv in ext) list[kv.Value] = kv.Key;
-            return (World)new GraphReader(g.Finish(), 0, list).Ref();
+            var twin = (World)new GraphReader(g.Finish(), 0, list).Ref();
+            twin.OldEmptyTowns = w.OldEmptyTowns; // not in the graph
+            return twin;
         }
 
         /// <summary>A deep copy of an object graph by the snapshot codec (no externals): CivSim objects, arrays, lists,

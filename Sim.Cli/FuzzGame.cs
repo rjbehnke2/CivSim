@@ -351,8 +351,9 @@ public sealed class FuzzGame
         _last = g; Loads++;
     }
 
-    /// <summary>Whether two worlds are alike in every field, not only those the hash covers (memos aside).</summary>
-    private static bool Same(World a, World b) { return Snapshot.Take(a).Data.AsSpan().SequenceEqual(Snapshot.Take(b).Data) || FirstField(a, b) == null; }
+    /// <summary>Whether two worlds are alike in every field, not only those the hash covers (memos aside).
+    /// Not for a game from an old save: its snapshots hold what the old build wrote, as 0/0 prices in emptied towns.</summary>
+    private static bool Same(World a, World b) { return a.OldEmptyTowns || Snapshot.Take(a).Data.AsSpan().SequenceEqual(Snapshot.Take(b).Data) || FirstField(a, b) == null; }
 
     private void Rewind()
     {
@@ -449,7 +450,7 @@ public sealed class FuzzGame
                 Must(ch.Alive, at + "character " + ch.Id + " is " + ch.Status + " but counted among its notables");
                 Must(ch.Settlement == s.Id, at + "character " + ch.Id + " lives in " + ch.Settlement);
                 Must(seen.Add(ch.Id), at + "character " + ch.Id + " twice");
-                Must(!s.Abandoned, at + "abandoned, but character " + ch.Id + " lives there");
+                Must(!s.Abandoned || w.OldEmptyTowns, at + "abandoned, but character " + ch.Id + " lives there");
             }
             if (s.PolityId != 0)
             {
@@ -514,6 +515,7 @@ public sealed class FuzzGame
             var t = o.GetType();
             if (o is double d) { Must(!double.IsNaN(d) && !double.IsInfinity(d), path + " is " + d); continue; }
             if (t.IsPrimitive || t.IsEnum || o is string || o is Delegate || o is int[] || o is long[] || o is ulong[] || o is bool[] || o is byte[]) continue;
+            if (o is Settlement dead && dead.Abandoned && w.OldEmptyTowns) continue; // an old snapshot may hold its 0/0 prices, where nothing trades
             if (o is InterventionPlan) continue; // as the player gave it: fields a lever ignores may hold anything
             if (!t.IsValueType && !seen.Add(o)) continue;
             if (o is double[] a) { for (int i = 0; i < a.Length; i++) Must(!double.IsNaN(a[i]) && !double.IsInfinity(a[i]), path + "[" + i + "] is " + a[i]); continue; }

@@ -1066,10 +1066,10 @@ The user's game froze. Core was played headless by a fuzzer to find anything tha
 - **`civsim fuzz`** (`Sim.Cli/FuzzGame.cs`, `Fuzz.cs`): each seed is one game with random settings (scenario, 1-50 towns, influence) and one of six kinds of player, making legal plans and garbage ones. It asks for forecasts and story text, saves, loads and rewinds as it goes. Every step has a time limit (`--limit`, 60 s; a watchdog reports what was running), every season is checked (`Invariants`, and `Finite`: no NaN or infinity anywhere in the world), a loaded world must match the played one in every field, and at the end the whole log is replayed from the start and must match too. A failure prints the command that repeats it and the last actions, and exits with 1. `--minutes 60 --threads 3` soaks; `--save file` plays on from a save.
 - **`civsim bench start`**: what a new game costs, and how many seeds in a row each scenario has to try.
 - **Fixed:** `NormalMath.Cdf(NaN)` never returned; a plan with a huge reach or span kept forecasts busy for 20 s; a NaN strength passed the checks; forecasting "raise a leader" with no town chosen threw; people forecasts left the name out; the notables of an emptied town with no neighbour lived for ever; its prices were 0/0; damaged JSON, saves and snapshots threw errors their readers don't expect (now `FormatException` and `SnapshotException`; JSON nests at most 200 deep). The viewer keeps plans in range, so a player meets few of these.
-- **Results:** the reference hashes are unchanged. Only a world where a town with no neighbour empties while notables still live there plays on differently; a save of one with a snapshot still loads.
+- **Results:** the reference hashes are unchanged. Only a world where a town with no neighbour empties while notables still live there plays on differently, so saves are now version 3 and a game begun under an older version keeps the old rule (`World.OldEmptyTowns`), however it is loaded, rewound or played on. Builds from before this refuse version-3 saves.
 - **Cost under Unity's Mono, run on its own** (50 towns, the user's save at years 110-170): a season 8 ms on average and 72 ms at worst, a forecast 17 ms at worst, copying the world for a save 103 ms at worst; a new game 1.3-1.6 s, though the app logged 6.4 and 11.5 s for the same two seeds. World.Create is mostly its prehistory seasons, so it has no quick saving that keeps the results.
 - **Long games grow:** at year 1,060 a save with its snapshots is 167-190 MB and the fuzzer's heap 1.4 GB.
-- **Tests:** `Core.Tests/FuzzTests.cs`: five short fixed-seed games and one test for each bug, each seen to fail without its fix; 4,024 console checks.
+- **Tests:** `Core.Tests/FuzzTests.cs`: five short fixed-seed games and one test for each bug, each seen to fail without its fix; 4,036 console checks.
 
 ### 6.19 M8: Technology (complete, first pass)
 
@@ -1257,5 +1257,5 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-23 | People tab filters: town, role, name (6.33); readable dropdowns; 452 viewer checks |
 | 2026-12-23 | The night sky look (6.34, D118): full-window map, book, inspector, search, timeline, quick levers; 470 viewer checks |
 | 2026-12-24 | Sound and motion (6.35, D119): synthesised music and cues, event rings, trade lights, gliding camera and panels, a settings page; 480 viewer checks |
-| 2026-12-24 | Hunting a freeze in Core (6.36): `civsim fuzz` and `bench start`, eight robustness fixes; 4,024 checks; hashes unchanged |
+| 2026-12-24 | Hunting a freeze in Core (6.36): `civsim fuzz` and `bench start`, eight robustness fixes, save version 3; 4,036 checks; hashes unchanged |
 | 2026-12-22 | Unity viewer, twelfth pass (6.27): fast Load and "Load with history", snapshots while playing for rewinds, added commodities' colours and deposit levers; 322 viewer checks |
