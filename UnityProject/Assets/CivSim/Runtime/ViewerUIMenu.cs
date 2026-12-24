@@ -371,10 +371,11 @@ namespace CivSim.Viewer
 
         void RefreshMenuMain()
         {
-            string newest = ViewerApp.NewestSave();
-            menuContinueButton.EnableInClassList("hidden", newest == null);
-            menuContinueNote.EnableInClassList("hidden", newest == null);
-            menuContinueNote.text = newest != null ? SaveSummary(newest) : "";
+            bool saving = app.Autosaving && Application.isPlaying; // the game just left: OnAutosaved comes back here
+            string newest = saving ? null : ViewerApp.NewestSave();
+            menuContinueButton.EnableInClassList("hidden", newest == null && !saving);
+            menuContinueNote.EnableInClassList("hidden", newest == null && !saving);
+            menuContinueNote.text = newest != null ? SaveSummary(newest) : saving ? "Saving your game..." : "";
             menuQuitButton.EnableInClassList("hidden", Application.isEditor);
             backdropYear = int.MinValue;
             RefreshBackdropNote();
@@ -411,10 +412,22 @@ namespace CivSim.Viewer
         /// <summary>Continue: load the newest save. False (with a message) if there is none or it does not load.</summary>
         public bool ClickContinue()
         {
+            if (Application.isPlaying) return LoadThen(null, menuStatus);
             string p = ViewerApp.NewestSave();
             if (p != null && app.LoadGame(p)) return true;
             menuStatus.text = p == null ? "No save yet." : "That save could not be loaded.";
             return false;
+        }
+
+        /// <summary>Load a save (null: the newest) as the game played. In the running app this goes on behind a "Loading" note and
+        /// true means it began; in the editor check it is done at once.</summary>
+        bool LoadThen(string path, Label status)
+        {
+            const string failed = "That save could not be loaded.";
+            status.text = "";
+            bool ok = Application.isPlaying ? app.OpenAsync(path, false, true, loaded => { if (!loaded) status.text = failed; }) : app.LoadGame(path);
+            if (!ok) status.text = Application.isPlaying ? "A world is being shaped; wait a moment." : failed;
+            return ok;
         }
 
         /// <summary>"Your save" or "Autosave".</summary>
@@ -466,7 +479,7 @@ namespace CivSim.Viewer
                 bool armed = false, deleting = false;
                 row.OnMain = () =>
                 {
-                    if (!replacing) { if (!app.LoadGame(p)) status.text = "That save could not be loaded."; return; }
+                    if (!replacing) { LoadThen(p, status); return; }
                     if (!armed) { armed = true; row.Main.text = "Click again to replace " + summary; return; }
                     SaveAs(p);
                 };
@@ -524,6 +537,7 @@ namespace CivSim.Viewer
         /// pause menu (from its load list, back to its main page).</summary>
         public void OnEscape()
         {
+            if (app.Opening) return;
             if (GuideShown) { HideGuide(); return; }
             if (SettingsShown) { HideSettings(); return; }
             if (MenuShown) { if (MenuPage != "main") ShowMenuPage("main"); return; }
@@ -565,9 +579,9 @@ namespace CivSim.Viewer
 
         void SaveAs(string path)
         {
-            bool ok = app.SaveTo(path);
-            pauseStatus.text = ok ? "Saved: " + GameLabel(path) + "." : "Could not save now.";
-            SaveStatus = pauseStatus.text;
+            void Say(bool ok) { SaveStatus = pauseStatus.text = ok ? "Saved: " + GameLabel(path) + "." : "Could not save now."; }
+            if (!Application.isPlaying) Say(app.SaveTo(path));
+            else { pauseStatus.text = "Saving..."; if (!app.SaveAsync(path, Say)) Say(false); }
             ShowPauseMain();
         }
 
@@ -672,6 +686,51 @@ namespace CivSim.Viewer
             ShowMenu();
             ShowNewGame();
         }
+
+        // ---------- a world being shaped ----------
+
+        /// <summary>Every frame while a world is being built: how far it has come, with dots that move, so it can be seen to be at work.</summary>
+        public void TickGenerating(string progress)
+        {
+            string dots = new string('.', 1 + (int)(Time.realtimeSinceStartup * 2) % 3);
+            string text = (app.Opening ? "Turning back the years" : "Shaping the world") + (progress.Length > 0 ? ": " + progress : "") + dots;
+            if (text == generatingText) return;
+            generatingText = text;
+            if (BusyShown) { busyText.text = text; return; }
+            if (MenuShown && MenuPage == "newgame") newGameStatus.text = text;
+            else if (MenuShown && app.World == null) menuBackdropNote.text = "A world is taking shape" + dots;
+            dateLabel.text = text;
+        }
+        string generatingText = "";
+
+        // ---------- a save being loaded ----------
+
+        VisualElement busyLayer; Label busyText;
+        public bool BusyShown { get { return busyLayer != null && !busyLayer.ClassListContains("hidden"); } }
+
+        /// <summary>A save is being loaded or the game rewound: a note over everything until OnOpened, and nothing to press.</summary>
+        public void OnOpening()
+        {
+            if (busyLayer == null)
+            {
+                busyLayer = new VisualElement { name = "busyLayer" }; busyLayer.AddToClassList("pause-layer");
+                var box = new VisualElement(); box.AddToClassList("pause-box"); busyLayer.Add(box);
+                busyText = new Label(); busyText.AddToClassList("menu-heading"); box.Add(busyText);
+                viewerRoot.Add(busyLayer);
+            }
+            busyLayer.BringToFront();
+            busyLayer.RemoveFromClassList("hidden");
+            generatingText = "";
+            TickGenerating("");
+        }
+
+        public void OnOpened() { if (busyLayer != null) busyLayer.AddToClassList("hidden"); generatingText = ""; SyncClockControls(); }
+
+        /// <summary>A save has been written on a worker: the start screen can offer it.</summary>
+        public void OnAutosaved() { if (MenuShown && MenuPage == "main") RefreshMenuMain(); }
+
+        /// <summary>Tell the player something went wrong (it stays until closed).</summary>
+        public void ShowProblem(string text) { ShowHint(text, false); SyncClockControls(); }
 
         // ---------- hints ----------
 
