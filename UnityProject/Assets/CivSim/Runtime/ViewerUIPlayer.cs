@@ -257,7 +257,7 @@ namespace CivSim.Viewer
                 {
                     if ((int)d.Category != c) continue;
                     var kind = d.Kind;
-                    var b = new Button(() => SelectLever(kind)) { text = LeverLine(d) };
+                    var b = new Button(() => PickLever(kind)) { text = LeverLine(d) };
                     b.AddToClassList("notable-button");
                     b.AddToClassList("lever-row");
                     CategoryTint(b, c, true);
@@ -653,6 +653,25 @@ namespace CivSim.Viewer
 
         // ---------- plan editing (the editor's controls and the check both call these) ----------
 
+        /// <summary>A click in the list of levers: the plan stands above the list, so show it, or the click seems to do nothing.</summary>
+        public void PickLever(LeverKind kind) { SelectLever(kind); ScrollToPlan(); }
+        /// <summary>Whether the plan was what the page last scrolled to.</summary>
+        public bool PlanRevealed { get { return Revealed == planTitle; } }
+
+        /// <summary>Which end of a lever between two the next click on the map gives: the second (1) once the first is known, as the plan's words ask.</summary>
+        static int EndToGive(InterventionPlan p)
+        {
+            if (p.Kind == LeverKind.Provoke) return p.Polity > 0 && p.OtherPolity <= 0 ? 1 : 0;
+            return PlayerSystem.Def(p.Kind).Target == LeverTarget.Link && p.Settlement > 0 && p.Other <= 0 ? 1 : 0;
+        }
+
+        /// <summary>A lever with one end keeps nothing of the last lever's other end, which would count as touched too.</summary>
+        static void DropOtherEnd(InterventionPlan p)
+        {
+            if (p.Kind != LeverKind.Provoke) p.OtherPolity = 0;
+            if (p.Kind != LeverKind.Provoke && PlayerSystem.Def(p.Kind).Target != LeverTarget.Link) p.Other = 0;
+        }
+
         /// <summary>The lever of the plan (the order itself: picking from the palette stops editing a follow-up).</summary>
         public void SelectLever(LeverKind kind)
         {
@@ -660,7 +679,10 @@ namespace CivSim.Viewer
             plan.Kind = kind;
             plan.Years = d.MaxYears == 0 ? 0 : Mathf.Clamp(plan.Years, 1, d.MaxYears);
             plan.Radius = Mathf.Clamp(plan.Radius, 0, d.MaxRadius);
+            DropOtherEnd(plan);
             if (d.Target != LeverTarget.Character && plan.Settlement <= 0 && app.SelectedSettlement > 0) plan.Settlement = app.SelectedSettlement;
+            if (d.Target == LeverTarget.Polity && plan.Polity <= 0 && app.World != null && SettlementInRange(app.World, plan.Settlement))
+                plan.Polity = app.World.Settlements[plan.Settlement - 1].PolityId; // the realm of the town aimed at, as a click on the map gives
             if (d.Target == LeverTarget.Character && plan.Character <= 0 && shownCharacter > 0) plan.Character = shownCharacter;
             if (kind == LeverKind.Vision && plan.Ambition == AmbitionKind.None) plan.Ambition = VisionKinds[0];
             // M15: a prophecy or order starts on famine; an order carries its follow-up (kept while editing other levers).
@@ -673,7 +695,7 @@ namespace CivSim.Viewer
             }
             else plan.Then = null;
             editThen = false;
-            linkEnd = 0;
+            linkEnd = EndToGive(plan);
             ShowPlanFields();
             RefreshPlan();
         }

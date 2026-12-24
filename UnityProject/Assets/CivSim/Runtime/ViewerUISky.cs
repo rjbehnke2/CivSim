@@ -177,9 +177,13 @@ namespace CivSim.Viewer
             }
         }
 
+        /// <summary>What was scrolled to last (for the viewer check: without a window nothing is laid out to scroll).</summary>
+        public static VisualElement Revealed { get; private set; }
+
         /// <summary>Scroll to an element, opening the folds it is in.</summary>
         static void Reveal(ScrollView scroll, VisualElement e)
         {
+            Revealed = e;
             for (var p = e.parent; p != null && p != scroll; p = p.parent) if (p is Foldout f) f.value = true;
             scroll.schedule.Execute(() => { if (scroll.panel != null && scroll.Contains(e)) scroll.ScrollTo(e); }).StartingIn(30);
         }

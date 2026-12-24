@@ -1,0 +1,49 @@
+using System.Linq;
+using CivSim.Core.Characters;
+using CivSim.Core.Player;
+using CivSim.Core.Simulation;
+using CivSim.Core.Story;
+using CivSim.Viewer;
+using UnityEngine.UIElements;
+
+namespace CivSim.Editor
+{
+    /// <summary>What playing the game turned up (docs/qa/reports): one check for each fault mended.</summary>
+    public static partial class ViewerCheck
+    {
+        static void CheckPlaytest(ViewerApp app, ViewerUI ui)
+        {
+            app.NewWorld(7);
+            app.StepSeasons(4 * 90);
+            var w = app.World;
+            VisualElement top = ui.MapArea; while (top.parent != null) top = top.parent;
+
+            // A click in the list of levers shows the plan it fills (it is above the list, off the screen).
+            ui.SelectTab(ViewerUI.Tab.Player);
+            var town = w.Settlements.First(s => s.Alive && s.PolityId > 0);
+            app.Select(town.Id);
+            ui.ScrollToInterventions();
+            ui.PickLever(LeverKind.Omen);
+            Check(ui.PlanRevealed && ui.Plan.Kind == LeverKind.Omen, "playtest: a lever picked from the list brings its plan and Act into view");
+            Check(ui.Plan.Polity == town.PolityId && ui.TargetText.Contains(Names.Polity(w, town.PolityId)), "playtest: a realm's lever is aimed at the selected town's realm: " + ui.TargetText);
+
+            // With a town selected, a lever between two has one end; "click another" then gives the other end.
+            var away = w.Settlements.First(s => s.Alive && s.PolityId > 0 && s.PolityId != town.PolityId);
+            foreach (var kind in new[] { LeverKind.OpenPass, LeverKind.Provoke })
+            {
+                app.Select(town.Id);
+                ui.PickLever(kind);
+                app.Select(away.Id);
+                Check(kind == LeverKind.OpenPass ? ui.Plan.Settlement == town.Id && ui.Plan.Other == away.Id : ui.Plan.Polity == town.PolityId && ui.Plan.OtherPolity == away.PolityId,
+                    "playtest: the next click on the map gives the other end of " + PlayerSystem.Def(kind).Name + ": " + ui.TargetText);
+            }
+
+            ui.PickLever(LeverKind.Omen);
+            Check(ui.Plan.OtherPolity == 0 && ui.Plan.Other == 0 && ui.PlanReach.All(id => w.Settlements[id - 1].PolityId == town.PolityId), "playtest: an omen after a border incident touches one realm only (" + ui.PlanReach.Count + " towns ringed)");
+
+            // Words.
+            if (Skins.Current.Id != "atlas") return;
+
+        }
+    }
+}

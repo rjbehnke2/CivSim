@@ -135,6 +135,7 @@ namespace CivSim.Viewer
             if (d.Category == LeverCategory.Fate) return false;
             var t = plan.Then;
             t.Kind = kind;
+            DropOtherEnd(t);
             t.Years = d.MaxYears == 0 ? 0 : Mathf.Clamp(t.Years, 1, d.MaxYears);
             t.Radius = Mathf.Clamp(t.Radius, 0, d.MaxRadius);
             if (kind == LeverKind.Vision && t.Ambition == AmbitionKind.None) t.Ambition = VisionKinds[0];
@@ -142,7 +143,7 @@ namespace CivSim.Viewer
             if (d.Target == LeverTarget.Character && t.Character <= 0 && shownCharacter > 0) t.Character = shownCharacter;
             if (d.Target == LeverTarget.Polity && t.Polity <= 0 && w != null && SettlementInRange(w, t.Settlement)) t.Polity = w.Settlements[t.Settlement - 1].PolityId;
             FollowOrder(t);
-            choicesKey = null; linkEnd = 0;
+            choicesKey = null; linkEnd = EndToGive(Edited);
             ShowPlanFields();
             RefreshPlan();
             return true;
@@ -152,7 +153,7 @@ namespace CivSim.Viewer
         public void EditThen(bool on)
         {
             editThen = on && plan.Kind == LeverKind.Contingency && plan.Then != null;
-            choicesKey = null; linkEnd = 0;
+            choicesKey = null; linkEnd = EndToGive(Edited);
             ShowPlanFields();
             RefreshPlan();
         }
