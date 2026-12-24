@@ -63,20 +63,7 @@ namespace CivSim.Viewer
             return Mathf.Clamp01(0.3f * wars + 1.5f * hungry / Math.Max(1, live));
         }
 
-        public static Color ColorOf(Cue c)
-        {
-            switch (c)
-            {
-                case Cue.Hunger: return new Color(1f, 0.61f, 0.36f);
-                case Cue.Plague: return new Color(1f, 0.45f, 0.62f);
-                case Cue.War: return new Color(1f, 0.25f, 0.28f);
-                case Cue.Faith: return new Color(0.84f, 0.63f, 1f);
-                case Cue.Unrest: return new Color(1f, 0.85f, 0.3f);
-                case Cue.Peace: return new Color(0.7f, 0.85f, 1f);
-                case Cue.Hand: case Cue.Won: return new Color(1f, 0.82f, 0.48f);
-                default: return new Color(0.5f, 1f, 0.75f);
-            }
-        }
+        public static Color ColorOf(Cue c) { return Skins.Palette.Cues[(int)c]; }
     }
 
     /// <summary>The player's sound and motion settings, kept in PlayerPrefs. Persist is off in checks and captures, which

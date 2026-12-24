@@ -22,23 +22,16 @@ namespace CivSim.Viewer
     public sealed partial class MapView
     {
         /// <summary>Commodity colours (Commodities.All order) and the staples' (food and goods, a road's Goods = -1).</summary>
-        public static readonly Color[] CommodityColors =
-        {
-            new Color(0.95f, 0.95f, 0.97f), // salt
-            new Color(0.88f, 0.52f, 0.25f), // copper
-            new Color(0.42f, 0.78f, 0.72f), // tin
-            new Color(0.5f, 0.56f, 0.75f),  // iron
-            new Color(0.78f, 0.45f, 0.92f), // fine goods
-        };
-        public static readonly Color StaplesColor = new Color(0.86f, 0.76f, 0.45f);
-        public static readonly Color TradeLinkColor = new Color(1f, 0.86f, 0.5f);
-        public static readonly Color RoadRimColor = new Color(0.08f, 0.08f, 0.1f, 0.95f);
-        public static readonly Color DangerColor = new Color(0.95f, 0.15f, 0.12f, 0.95f);
-        public static readonly Color PactColor = new Color(0.3f, 0.88f, 0.45f);
-        public static readonly Color EmbargoColor = new Color(0.95f, 0.25f, 0.75f);
-        public static readonly Color MarketColor = new Color(1f, 0.8f, 0.25f);
+        public static Color[] CommodityColors { get { return Skins.Palette.Commodities; } }
+        public static Color StaplesColor { get { return Skins.Palette.Staples; } }
+        public static Color TradeLinkColor { get { return Skins.Palette.TradeLink; } }
+        public static Color RoadRimColor { get { return Skins.Palette.RoadRim; } }
+        public static Color DangerColor { get { return Skins.Palette.Danger; } }
+        public static Color PactColor { get { return Skins.Palette.Pact; } }
+        public static Color EmbargoColor { get { return Skins.Palette.Embargo; } }
+        public static Color MarketColor { get { return Skins.Palette.Market; } }
         /// <summary>Resources mode: a settlement that wants nothing yet.</summary>
-        public static readonly Color NoWantColor = new Color(0.55f, 0.56f, 0.6f);
+        public static Color NoWantColor { get { return Skins.Palette.NoWant; } }
 
         /// <summary>A link is drawn as trade at TradeShownMin of the busiest link's level or more; its width and alpha.</summary>
         public const double TradeShownMin = 0.02;
@@ -49,8 +42,8 @@ namespace CivSim.Viewer
         public const int DangerDashes = 7;
         public const float AccordSize = 0.15f, MarketSize = 0.14f, DepositSize = 0.075f;
 
-        static readonly Color[] TradeStops = { new Color(0.22f, 0.24f, 0.3f), new Color(0.55f, 0.45f, 0.3f), new Color(0.95f, 0.75f, 0.3f), new Color(1f, 0.95f, 0.7f) };
-        static readonly Color[] ResourceStops = { new Color(0.36f, 0.72f, 0.4f), new Color(0.92f, 0.82f, 0.3f), new Color(0.93f, 0.35f, 0.22f) };
+        static Color[] TradeStops { get { return Skins.Palette.TradeStops; } }
+        static Color[] ResourceStops { get { return Skins.Palette.ResourceStops; } }
 
         Transform tradeLinkRoot, roadRoot, dangerRoot, accordRoot, marketRoot, depositRoot;
         SpriteRenderer[] tradeLines = Array.Empty<SpriteRenderer>();
@@ -277,8 +270,8 @@ namespace CivSim.Viewer
         public static Color CommodityColor(int k)
         {
             if (k >= 0 && k < CommodityColors.Length) return CommodityColors[k];
-            // M16: a commodity a data pack adds gets its own colour, spread round the hue circle by the golden ratio
-            if (k >= 0 && k < Commodities.Count) return Color.HSVToRGB((0.13f + 0.618034f * k) % 1f, 0.5f, 0.92f);
+            // M16: a commodity a data pack adds gets a colour of its own
+            if (k >= 0 && k < Commodities.Count) return Skins.Palette.OtherGoods(k);
             return StaplesColor;
         }
 

@@ -487,6 +487,7 @@ namespace CivSim.Editor
             CheckPeopleFilters(app, ui, living);
             CheckSky(app, ui);
             CheckSound(app, ui);
+            CheckSkins(app, ui);
             ui.SelectTab(ViewerUI.Tab.Chronicle);
         }
 

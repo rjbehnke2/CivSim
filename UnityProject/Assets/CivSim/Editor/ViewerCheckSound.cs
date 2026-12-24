@@ -12,7 +12,7 @@ namespace CivSim.Editor
     /// Sound and motion. The sounds: none clips, is silent or has a gap at its loop's seam, and they are the same each
     /// time. The cues: every weight in range, no intervention shown. The map: rings and lights come and go, everything
     /// stands where Refresh puts it once motion stops, and the world is not touched. The settings page. With
-    /// -kleioSoundOut &lt;folder&gt; the sounds are also written there as WAV files.
+    /// -kleioSoundOut &lt;folder&gt; the sounds are also written there as WAV files, a folder for each skin.
     /// </summary>
     public static partial class ViewerCheck
     {
@@ -21,7 +21,7 @@ namespace CivSim.Editor
         static void CheckSound(ViewerApp app, ViewerUI ui)
         {
             var w = app.World; var map = app.Map;
-            if (!soundsChecked) { soundsChecked = true; CheckSynth(); }
+            if (!soundsChecked) { soundsChecked = true; foreach (var s in Skins.All) CheckSynth(s); }
 
             int cues = 0, bad = 0;
             foreach (var e in w.Chronicle)
@@ -68,15 +68,16 @@ namespace CivSim.Editor
             Check(shown && set && keys, "settings: the page shows and sets both volumes and motion, Esc closes it, M mutes and unmutes but not while typing");
         }
 
-        static void CheckSynth()
+        static void CheckSynth(Skin skin)
         {
             string dir = null;
             var args = Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-kleioSoundOut") dir = args[i + 1];
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var all = new[] { ("music", SoundSynth.Music(), 2, SoundSynth.MusicRate), ("trouble", SoundSynth.Tension(), 2, SoundSynth.MusicRate) }
-                .Concat(Enum.GetValues(typeof(Cue)).Cast<Cue>().Select(c => (c.ToString(), SoundSynth.Cue(c), 1, SoundSynth.CueRate))).ToList();
+            var all = new[] { ("music", skin.Sounds.Music(), 2, SoundSynth.MusicRate), ("trouble", skin.Sounds.Tension(), 2, SoundSynth.MusicRate) }
+                .Concat(Enum.GetValues(typeof(Cue)).Cast<Cue>().Select(c => (c.ToString(), skin.Sounds.Cue(c), 1, SoundSynth.CueRate))).ToList();
             long ms = watch.ElapsedMilliseconds;
+            foreach (var (name, d, _, _) in all) soundPrints[skin.Id + " " + name] = Print(d); // for CheckSkins: no two skins alike
             var wrong = new System.Collections.Generic.List<string>();
             foreach (var (name, d, ch, rate) in all)
             {
@@ -84,10 +85,10 @@ namespace CivSim.Editor
                 float step = 0; for (int i = ch; i < d.Length; i++) step = Mathf.Max(step, Mathf.Abs(d[i] - d[i - ch]));
                 float seam = Mathf.Max(Mathf.Abs(d[0] - d[d.Length - ch]), Mathf.Abs(d[ch - 1] - d[d.Length - 1]));
                 if (d.Any(float.IsNaN) || peak > 0.9f || rms < 0.005f || Mathf.Abs(mean) > 0.01f || seam > step) wrong.Add(name + " peak " + peak + " rms " + rms + " mean " + mean + " seam " + seam);
-                if (dir != null) WriteWav(Path.Combine(dir, name + ".wav"), d, ch, rate);
+                if (dir != null) WriteWav(Path.Combine(dir, skin.Id, name + ".wav"), d, ch, rate);
             }
-            Check(wrong.Count == 0 && all[0].Item2.Length == all[1].Item2.Length, "sounds: " + all.Count + " made in " + ms + " ms, none clipped, silent or broken at its seam" + (wrong.Count > 0 ? ": " + string.Join("; ", wrong) : ""));
-            Check(SoundSynth.Cue(Cue.Unrest).SequenceEqual(SoundSynth.Cue(Cue.Unrest)), "sounds: the same each time");
+            Check(wrong.Count == 0 && all[0].Item2.Length == all[1].Item2.Length, skin.Name + " sounds: " + all.Count + " made in " + ms + " ms, none clipped, silent or broken at its seam" + (wrong.Count > 0 ? ": " + string.Join("; ", wrong) : ""));
+            Check(skin.Sounds.Cue(Cue.Unrest).SequenceEqual(skin.Sounds.Cue(Cue.Unrest)), skin.Name + " sounds: the same each time");
         }
 
         static void WriteWav(string path, float[] d, int channels, int rate)

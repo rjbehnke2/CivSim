@@ -1,0 +1,73 @@
+/* The night sky's colours and fonts. Viewer.uss gives every panel its shape and says which of these it wears;
+   ViewerTheme.tss does it for the lists that drop down. The class kleio-skin is on whatever wears the skin. */
+.kleio-skin {
+  --k-font: url("project:///Assets/CivSim/UI/Fonts/Jost-400-Book.ttf"); /* text */
+  --k-font-medium: url("project:///Assets/CivSim/UI/Fonts/Jost-500-Medium.ttf");
+  --k-font-strong: url("project:///Assets/CivSim/UI/Fonts/Jost-600-Semi.ttf"); /* titles and headings */
+  --k-text: rgb(232, 236, 255); /* on cards */
+  --k-bright: rgb(255, 255, 255); /* titles */
+  --k-soft: rgb(205, 213, 245);
+  --k-muted: rgb(190, 199, 236);
+  --k-dim: rgb(163, 174, 219); /* notes */
+  --k-off: rgb(118, 130, 178); /* a button that can't be used */
+  --k-link: rgb(160, 194, 255);
+  --k-hand-link: rgb(240, 205, 130); /* what your own hand did */
+  --k-forecast: rgb(200, 215, 240);
+  --k-report: rgb(178, 189, 230);
+  --k-bad: rgb(255, 170, 140);
+  --k-danger-text: rgb(255, 150, 130);
+  --k-defend-text: rgb(150, 190, 255);
+  --k-good-text: rgb(140, 230, 160);
+  --k-embargo-text: rgb(245, 140, 215);
+  --k-gentle: rgb(140, 210, 140); /* a scenario's difficulty */
+  --k-fair: rgb(235, 200, 110);
+  --k-hard: rgb(235, 130, 110);
+  --k-free: rgb(150, 180, 230);
+  --k-accent: rgb(255, 210, 122); /* what is selected, and main buttons */
+  --k-accent-hover: rgb(255, 224, 160);
+  --k-on-accent: rgb(20, 28, 68);
+  --k-accent-off: rgb(82, 78, 89);
+  --k-card: rgba(24, 34, 78, 0.93); /* floating over the map */
+  --k-card-hover: rgb(33, 45, 98);
+  --k-panel: rgb(24, 34, 78); /* menus and the guide */
+  --k-menu: rgba(20, 29, 70, 0.94); /* the start screen */
+  --k-popup: rgb(44, 57, 116); /* tips */
+  --k-inset: rgb(36, 45, 89); /* boxes in a card */
+  --k-raised: rgb(47, 56, 100);
+  --k-open: rgb(56, 65, 109); /* the view whose page is open */
+  --k-control: rgb(42, 52, 95); /* buttons */
+  --k-control-hover: rgb(59, 67, 111);
+  --k-game-card: rgb(38, 47, 91);
+  --k-game-card-hover: rgb(49, 58, 101);
+  --k-picked: rgb(61, 62, 85); /* a selected row */
+  --k-picked-card: rgb(52, 55, 83);
+  --k-picked-lever: rgb(70, 69, 87);
+  --k-field: rgba(8, 13, 36, 0.6); /* text fields and checkboxes */
+  --k-chart: rgba(10, 16, 41, 0.45);
+  --k-legend: rgba(18, 27, 66, 0.8);
+  --k-line: rgb(52, 61, 104); /* borders */
+  --k-line-soft: rgb(40, 49, 93); /* between rows */
+  --k-fold-line: rgb(45, 54, 98);
+  --k-check-line: rgb(82, 89, 132);
+  --k-track: rgb(54, 63, 106); /* under bars */
+  --k-slider: rgb(70, 78, 121);
+  --k-thumb: rgba(163, 174, 219, 0.5); /* scroll bars */
+  --k-list: rgb(30, 41, 92); /* drop-down lists */
+  --k-list-hover: rgb(52, 66, 130);
+  --k-list-line: rgba(255, 255, 255, 0.16);
+  --k-list-thumb: rgb(110, 124, 180);
+  --k-veil: rgba(5, 9, 28, 0.66); /* over the map, behind menus */
+  --k-veil-guide: rgba(5, 9, 28, 0.72);
+  --k-won: rgb(38, 74, 48);
+  --k-won-line: rgb(110, 190, 120);
+  --k-lost: rgb(84, 38, 36);
+  --k-lost-line: rgb(200, 110, 100);
+  --k-outcome-title: rgb(250, 244, 230);
+  --k-tag: rgb(120, 92, 40); /* a faith's tag */
+  --k-on-tag: rgb(255, 236, 190);
+  --k-mark: rgb(232, 236, 255); /* legend marks of no colour of their own */
+  --k-mark-line: rgb(16, 18, 22);
+  --k-mark-arrow: rgb(235, 238, 244);
+  --k-map-text: rgb(214, 221, 250); /* names on the map */
+  --k-map-text-picked: rgb(255, 255, 255);
+}

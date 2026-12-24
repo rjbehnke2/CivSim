@@ -460,7 +460,7 @@ namespace CivSim.Viewer
             parent.Add(l);
         }
 
-        static Color NeedColor(float met) { return Color.Lerp(new Color(0.9f, 0.35f, 0.25f), new Color(0.4f, 0.8f, 0.45f), met); }
+        static Color NeedColor(float met) { return Color.Lerp(Skins.Palette.NeedLow, Skins.Palette.NeedHigh, met); }
 
         static VisualElement BarRow(string text, float fill, Color c)
         {
@@ -722,15 +722,9 @@ namespace CivSim.Viewer
 
         // ---------- history ----------
 
-        static readonly Color[] CategoryColors =
-        {
-            new Color(0.62f, 0.72f, 1f),  // political
-            new Color(1f, 0.82f, 0.4f),   // economic
-            new Color(0.78f, 0.5f, 0.95f),// faith
-            new Color(0.97f, 0.36f, 0.25f), // war
-        };
-        static readonly Color MoodLineColor = new Color(0.55f, 0.85f, 0.6f);
-        static readonly Color AssassinationColor = new Color(0.9f, 0.15f, 0.2f);
+        static Color[] CategoryColors { get { return Skins.Palette.Decisions; } }
+        static Color MoodLineColor { get { return Skins.Palette.LineMood; } }
+        static Color AssassinationColor { get { return Skins.Palette.LineAssassination; } }
 
         /// <summary>The mood chart's scale: 0 miserable, 50 neutral, 100 content.</summary>
         public static float MoodScale(float mood) { return float.IsNaN(mood) ? float.NaN : 50f * (mood + 1f); }

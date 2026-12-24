@@ -15,7 +15,7 @@ namespace CivSim.Editor
     {
         static string Pct0(double share) { return Math.Round(100 * share, MidpointRounding.AwayFromZero).ToString("0", Inv) + "%"; }
 
-        static Vector2 SitePos(World w, int settlementId) { var site = w.Sites[w.Settlements[settlementId - 1].SiteId - 1]; return new Vector2((float)site.X, (float)site.Y); }
+        static Vector2 SitePos(World w, int settlementId) { return UnityEngine.Object.FindAnyObjectByType<MapView>().At(w.Sites[w.Settlements[settlementId - 1].SiteId - 1]); }
 
         static bool TributeOwed(World w, Polity pol)
         {
@@ -156,7 +156,7 @@ namespace CivSim.Editor
                 {
                     var full = MapView.PolityColor(pol != null ? pol.Id : 0);
                     var want = atWar ? full : Color.Lerp(full, MapView.MuteColor, MapView.MuteAmount);
-                    if (map.SitesRoot.GetChild(i).GetComponent<SpriteRenderer>().color != want) discBad++;
+                    if (map.TownColor(i) != want) discBad++;
                     if (atWar) atWarDiscs++;
                 }
                 if (map.WarRingShown(i)) rings++;

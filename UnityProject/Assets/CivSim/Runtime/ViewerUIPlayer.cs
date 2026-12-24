@@ -179,7 +179,6 @@ namespace CivSim.Viewer
             track.AddToClassList("influence-track");
             influenceFill = new VisualElement();
             influenceFill.AddToClassList("bar-fill");
-            influenceFill.style.backgroundColor = new Color(0.55f, 0.7f, 1f);
             influenceFill.style.width = Length.Percent(0);
             track.Add(influenceFill);
             playerScroll.Add(track);
@@ -230,7 +229,7 @@ namespace CivSim.Viewer
             {
                 var head = new Label(CategoryNames[c]);
                 head.AddToClassList("faith-group");
-                head.style.color = MapView.CategoryColors[c];
+                CategoryTint(head, c, false);
                 leverList.Add(head);
                 foreach (var d in PlayerSystem.Defs)
                 {
@@ -239,7 +238,7 @@ namespace CivSim.Viewer
                     var b = new Button(() => SelectLever(kind)) { text = LeverLine(d) };
                     b.AddToClassList("notable-button");
                     b.AddToClassList("lever-row");
-                    b.style.borderLeftColor = MapView.CategoryColors[c];
+                    CategoryTint(b, c, true);
                     leverList.Add(b);
                     leverKinds.Add(kind); leverRows.Add(b);
                 }
@@ -1008,10 +1007,10 @@ namespace CivSim.Viewer
 
         // ---------- history ----------
 
-        static readonly Color InfluenceColor = new Color(0.55f, 0.7f, 1f);
-        static readonly Color PoolColor = new Color(0.95f, 0.6f, 0.85f);
-        static readonly Color HandDeathColor = new Color(0.9f, 0.3f, 0.3f);
-        static readonly Color ScoreColor = new Color(1f, 0.84f, 0.3f);
+        static Color InfluenceColor { get { return Skins.Palette.LineInfluence; } }
+        static Color PoolColor { get { return Skins.Palette.LinePool; } }
+        static Color HandDeathColor { get { return Skins.Palette.LineHandDeaths; } }
+        static Color ScoreColor { get { return Skins.Palette.LineScore; } }
 
         void BuildPlayerCharts(VisualElement parent)
         {

@@ -40,7 +40,7 @@ namespace CivSim.Viewer
     /// loop (NewGameAsync, StartGame, LoadGame, Continue, autosave) is below. -kleioMenuCapture &lt;file.png&gt; captures
     /// the start screen, the cards, the pause menu and a win banner (MenuCaptureAndQuit).
     /// </summary>
-    public sealed class ViewerApp : MonoBehaviour
+    public sealed partial class ViewerApp : MonoBehaviour
     {
         public UIDocument Document;
         public MapView Map;
@@ -133,6 +133,7 @@ namespace CivSim.Viewer
         void AnimateFrame()
         {
             Map.Animate(World, Time.unscaledDeltaTime, Clock.Playing);
+            if (UI != null && UI.Panels != null) UI.Panels.Tick(Time.unscaledDeltaTime);
             if (Map.CameraGliding && UI != null) UI.RefreshMapLabels();
             if (Sound == null || World == null) return;
             Sound.Ducked = UI != null && UI.PauseShown;
@@ -144,8 +145,10 @@ namespace CivSim.Viewer
             bool scripted = Environment.GetCommandLineArgs().Any(a => a.StartsWith("-kleio", StringComparison.Ordinal) || a.StartsWith("-civsim", StringComparison.Ordinal));
             if (scripted) { SoundSettings.Persist = false; AudioListener.volume = 0; } // silent, with the default settings
             if (!Application.isBatchMode) Sound = gameObject.AddComponent<SoundPlayer>();
+            Skins.Current = Skins.Chosen();
+            if (Sound != null) Sound.Use(Skins.Current.Sounds);
             if (Document != null && Document.rootVisualElement != null) BindUI(Document.rootVisualElement);
-            if (PlayerSelfTest.TryStart(this)) return;
+            if (PlayerSelfTest.TryStart(this) || SkinCapture.TryStart(this)) return;
             string capture = Arg("-civsimCapture");
             string menuCapture = Arg("-kleioMenuCapture");
             if (capture != null || menuCapture != null) ShowMenuOnStart = false;
@@ -925,7 +928,7 @@ namespace CivSim.Viewer
         public void OnMapAreaResized()
         {
             if (Map.MapCamera == null) return;
-            Map.MapCamera.rect = new Rect(0, 0, 1, 1); // the sky fills the window; the map fits the space between the cards
+            Map.MapCamera.rect = new Rect(0, 0, 1, 1); // the scenery fills the window; the map fits the space between the cards
             Map.FitCamera(UI != null ? UI.MapViewport() : new Rect(0, 0, 1, 1));
         }
 

@@ -386,29 +386,29 @@ namespace CivSim.Viewer
                     l.Add("Play a scenario, with a goal and a score, or play freely and watch what your nudges lead to. Press ? at any time to open this guide.");
                     break;
                 case "map":
-                    l.Add("Each dot is a place where people can live. A bright dot is a town; a small dim dot is an empty site. The bigger the dot, the more people live there. The thin lines are the ways between places: people, trade, ideas and armies travel along them.");
+                    l.Add(Skins.Current.Say(SkinWords.GuideDots, "Each dot is a place where people can live. A bright dot is a town; a small dim dot is an empty site. The bigger the dot, the more people live there. The thin lines are the ways between places: people, trade, ideas and armies travel along them."));
                     l.Add("The list on the left changes what the colours show:");
-                    l.Add("- Welfare: green is a town doing fine, red a town in famine, yellow a town that rioted lately.");
-                    l.Add("- Faiths: each town's main belief; pale where none holds most people. Diamonds mark temples, gold stars holy sites, red lines rival temples.");
+                    l.Add(Skins.Current.Say(SkinWords.GuideWelfare, "- Welfare: green is a town doing fine, red a town in famine, yellow a town that rioted lately."));
+                    l.Add(Skins.Current.Say(SkinWords.GuideFaiths, "- Faiths: each town's main belief; pale where none holds most people. Diamonds mark temples, gold stars holy sites, red lines rival temples."));
                     l.Add("- Learning: how many techniques each town knows.");
                     l.Add("- Soil: how rich the fields are. Worn land yields less.");
-                    l.Add("- Realms: which realm each town belongs to; pale towns stand alone. Squares mark capitals, bright lines join a realm's towns.");
-                    l.Add("- Wars: realms at war stand out bright. Red rings mark attackers, blue rings defenders, red crosses the fronts.");
-                    l.Add("- Trade: how much a town lives by trade. Thicker lines carry more; small dots under a town are its deposits of salt or metal.");
-                    l.Add("- Goods: whether a town has the goods it wants: green is fine, red is short.");
+                    l.Add(Skins.Current.Say(SkinWords.GuideRealms, "- Realms: which realm each town belongs to; pale towns stand alone. Squares mark capitals, bright lines join a realm's towns."));
+                    l.Add(Skins.Current.Say(SkinWords.GuideWars, "- Wars: realms at war stand out bright. Red rings mark attackers, blue rings defenders, red crosses the fronts."));
+                    l.Add(Skins.Current.Say(SkinWords.GuideTrade, "- Trade: how much a town lives by trade. Thicker lines carry more; small dots under a town are its deposits of salt or metal."));
+                    l.Add(Skins.Current.Say(SkinWords.GuideGoods, "- Goods: whether a town has the goods it wants: green is fine, red is short."));
                     l.Add("- People: the notables around their town, coloured by role, with lines for their ties.");
-                    l.Add("Some marks show in every view. A white ring with four ticks is the town you selected. A small coloured square at a dot's lower left means one of your levers touches it. Yellow rings show where the plan you are making would reach (grey if it can't be done now). Teal rings mark a scenario's region. A dark red line with a bar across it is a closed pass.");
+                    l.Add(Skins.Current.Say(SkinWords.GuideMarks, "Some marks show in every view. A white ring with four ticks is the town you selected. A small coloured square at a dot's lower left means one of your levers touches it. Yellow rings show where the plan you are making would reach (grey if it can't be done now). Teal rings mark a scenario's region. A dark red line with a bar across it is a closed pass."));
                     l.Add("Hover over a dot for a short summary. Click it to select it: its card opens on the right, with its people, its notables and a few ways to lend a hand; the headings below open to tell more. Click a notable to read about them.");
                     l.Add("The book opens beside the list on the left. Its pages are Chronicle (everything that happens, newest first; click an event to ask Why?), Timeline, People, Realms, Faiths, Learning, Wars, Trade, Your hand (your influence, levers and scenario) and Charts. The timeline at the bottom marks the great events: point at a dot to read it, click it to ask why.");
                     l.Add("To find a person, town, realm or faith by name, type in the box at the top. To look through people, open the People page and pick a town, a role, or type part of a name. Choose \"Town selected on the map\" and the list follows the town you click.");
                     break;
                 case "time":
                     l.Add("The world moves in seasons: spring, summer, autumn and winter. Four seasons make a year. The date at the bottom shows the year and the season.");
-                    l.Add("The round button starts and stops time. Step moves on by exactly one season, which is handy while paused.");
+                    l.Add(Skins.Current.Say(SkinWords.GuidePlay, "The round button starts and stops time. Step moves on by exactly one season, which is handy while paused."));
                     l.Add("The slider sets how fast time runs, from 1 to 40 seasons a second. Tick As fast as it can to run as fast as your computer allows.");
                     l.Add("The harvest comes in " + SeasonNames[Math.Max(0, Math.Min(3, p.HarvestSeason))].ToLowerInvariant() + ", so a bad year shows up as hunger in the seasons after. Your influence refills each spring.");
                     l.Add("You can act at any moment, even while paused.");
-                    l.Add("When something happens, a ring spreads from the town: orange for hunger, pink for plague, red for war, violet for a new faith, yellow for unrest, green for a founding, pale blue for peace, gold for your own hand. The weightier ones also sound, from the side of the map they are on. The music darkens with war and famine. Sound and motion, in the menu, sets the volumes and can still the rings; M turns all sound off or on.");
+                    l.Add(Skins.Current.Say(SkinWords.GuideRings, "When something happens, a ring spreads from the town: orange for hunger, pink for plague, red for war, violet for a new faith, yellow for unrest, green for a founding, pale blue for peace, gold for your own hand. The weightier ones also sound, from the side of the map they are on. The music darkens with war and famine. Settings, in the menu, sets the volumes, can still the rings and changes the skin (the look, the sounds and the music); M turns all sound off or on."));
                     break;
                 case "influence":
                     l.Add("Influence is what you spend to nudge the world. You start with " + F0(p.PlayerInfluenceStart) + " and gain " + F0(p.PlayerInfluenceRate) + " more each spring, up to " + F0(p.PlayerInfluenceMax) + ". Influence you don't spend is kept, but it stops growing at " + F0(p.PlayerInfluenceMax) + ".");

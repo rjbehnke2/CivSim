@@ -78,6 +78,8 @@ namespace CivSim.Editor
                 "UIDocument has PanelSettings (with a theme) and Viewer.uxml");
             if (!ok) return false;
 
+            app.UseSkin(Skins.Asked() ?? Skins.Default); // -kleioSkin <id>
+            Debug.Log("[CivSim] viewer check: in the skin " + Skins.Current.Name);
             app.NewWorld(2024);
             var w = app.World;
             Debug.Log("[CivSim] viewer check: world seed 2024 built in " + app.LastCreateMs.ToString("0") + " ms: " + w.Sites.Count + " sites, "
@@ -105,7 +107,7 @@ namespace CivSim.Editor
             foreach (var s in w.Settlements)
                 if (s.Alive && (pick == null || s.Notables.Count > pick.Notables.Count || (s.Notables.Count == pick.Notables.Count && s.Population > pick.Population))) pick = s;
             var site = w.Sites[pick.SiteId - 1];
-            int picked = app.Map.PickSettlement(w, new Vector2((float)site.X, (float)site.Y));
+            int picked = app.Map.PickSettlement(w, app.Map.At(site));
             Check(picked == pick.Id, "clicking settlement " + pick.Id + "'s disc picks it (got " + picked + ")");
             Check(app.Map.PickSettlement(w, new Vector2(-5, -5)) == 0, "clicking off the map picks nothing");
             app.Select(picked);
@@ -196,7 +198,7 @@ namespace CivSim.Editor
             // A new world replaces the map rather than adding to it.
             app.NewWorld(2025);
             CheckMap(app, "after new world (seed 2025)");
-            Check(app.Map.transform.childCount == 31 && app.Map.ReachShown.Count == 0 && ui.Plan.Settlement == 0 && ui.InterventionIds.Count == 0 && app.Map.HighlightCharacter == 0 && app.SelectedSettlement == 0 && app.Map.HighlightTech == -1 && app.Map.HighlightPolity == 0 && ui.SelectedPolity == 0
+            Check(app.Map.transform.childCount == 30 && app.Map.ReachShown.Count == 0 && ui.Plan.Settlement == 0 && ui.InterventionIds.Count == 0 && app.Map.HighlightCharacter == 0 && app.SelectedSettlement == 0 && app.Map.HighlightTech == -1 && app.Map.HighlightPolity == 0 && ui.SelectedPolity == 0
                   && app.Map.HighlightWar == 0 && ui.SelectedWar == 0 && !ui.WarDetailVisible,
                 "new world leaves only Edges, Rivalries, Realms, Sites, Temples, HolySites, TechRings, Capitals, PolityRings, WarRings, FrontLines, Fronts, Conquests, Tributes, TradeLinks, Roads, Dangers, Accords, Markets, Deposits, Ties, People, Interventions, Reach, ScenarioRegion, ClosedPasses and Selection under the map and clears the selection, highlights, the plan's reach and target");
             Check(app.History.Count == 0 && app.History.StartYear == app.World.Year && app.History.IdeaHolders.Count == 0 && app.History.SettlementPopulation.Count == 0,
@@ -326,10 +328,9 @@ namespace CivSim.Editor
                 var s = MapView.SettlementAt(w, w.Sites[i]);
                 if (s == null) continue;
                 live++;
-                var sr = map.SitesRoot.GetChild(i).GetComponent<SpriteRenderer>();
                 var expect = s.MajorityBelief > 0 ? MapView.FaithColor(s.MajorityBelief) : MapView.NoFaithColor;
                 if (s.MajorityBelief > 0) faiths.Add(s.MajorityBelief); else none++;
-                if (sr.color != expect) wrong++;
+                if (map.TownColor(i) != expect) wrong++;
             }
             var colours = faiths.Select(f => MapView.FaithColor(f)).ToList();
             bool distinct = colours.Distinct().Count() == colours.Count && !colours.Contains(MapView.NoFaithColor);
@@ -792,12 +793,13 @@ namespace CivSim.Editor
                 if (s == null) continue;
                 int n = KnownN(s);
                 levels.Add(n);
-                if (map.SitesRoot.GetChild(i).GetComponent<SpriteRenderer>().color != MapView.TechColor(n)) wrong++;
+                if (map.TownColor(i) != MapView.TechColor(n)) wrong++;
             }
             var ramp = Enumerable.Range(0, Techs.Count + 1).Select(MapView.TechColor).ToList();
-            bool rising = Enumerable.Range(1, Techs.Count).All(k => Lum(ramp[k]) > Lum(ramp[k - 1]));
+            bool up = Lum(ramp[Techs.Count]) > Lum(ramp[0]); // on a pale map more is darker
+            bool rising = Enumerable.Range(1, Techs.Count).All(k => Lum(ramp[k]) > Lum(ramp[k - 1]) == up && ramp[k] != ramp[k - 1]);
             Check(wrong == 0 && levels.Count > 1 && rising, "Technology map: " + live.Count + " discs coloured by known techniques (levels " + string.Join(",", levels)
-                + ", " + wrong + " wrong; scale brightens with every technique " + rising + ")");
+                + ", " + wrong + " wrong; scale goes one way with every technique " + rising + ")");
             Check(ui.LegendTechLevels.SequenceEqual(levels) && ui.LegendText.Contains("techniques known"),
                 "Technology legend: '" + ui.LegendText + "' with swatches for " + string.Join(", ", ui.LegendTechLevels));
             CheckMap(app, "in technology mode");
@@ -811,7 +813,7 @@ namespace CivSim.Editor
                 var s = MapView.SettlementAt(w, w.Sites[i]);
                 if (s == null) continue;
                 minQ = Math.Min(minQ, s.SoilQuality); maxQ = Math.Max(maxQ, s.SoilQuality);
-                if (map.SitesRoot.GetChild(i).GetComponent<SpriteRenderer>().color != MapView.SoilColor(s.SoilQuality)) wrong++;
+                if (map.TownColor(i) != MapView.SoilColor(s.SoilQuality)) wrong++;
             }
             bool soilRamp = MapView.SoilColor(0.5) != MapView.SoilColor(1.0) && MapView.SoilColor(0.3) == MapView.SoilColor(0.5) && MapView.SoilColor(1.2) == MapView.SoilColor(1.0);
             int banded = ViewerUI.SoilBands().Sum(b => live.Count(s => s.SoilQuality >= b.lo && (s.SoilQuality < b.hi || b.hi >= 1)));
@@ -1057,7 +1059,7 @@ namespace CivSim.Editor
             {
                 var s = MapView.SettlementAt(w, w.Sites[i]);
                 var pol = StandingOf(w, s);
-                if (s != null && map.SitesRoot.GetChild(i).GetComponent<SpriteRenderer>().color != (pol != null ? MapView.PolityColor(pol.Id) : MapView.IndependentColor)) wrong++;
+                if (s != null && map.TownColor(i) != (pol != null ? MapView.PolityColor(pol.Id) : MapView.IndependentColor)) wrong++;
                 bool cap = pol != null && pol.Capital == s.Id;
                 if (cap) capitals++;
                 if (map.CapitalMarkerShown(i) != cap || (cap && map.CapitalMarkerColor(i) != MapView.PolityColor(pol.Id))) capWrong++;
@@ -1311,7 +1313,7 @@ namespace CivSim.Editor
                     var st = MapView.StateOf(w, s);
                     if (st == MapView.SettlementState.Famine) famine++; else if (st == MapView.SettlementState.RecentRiot) riot++; else normal++;
                 }
-                if (sr == null || sr.color != expect || sr.transform.localScale.x <= 0) wrong++;
+                if (sr == null || map.TownColor(i) != expect || sr.transform.localScale.x <= 0) wrong++;
             }
             Check(wrong == 0, "site discs " + when + " coloured by " + map.Mode + " (state counts: " + normal + " normal, " + famine + " famine, " + riot + " recent riot, " + empty + " empty, " + wrong + " wrong)");
         }

@@ -4,7 +4,7 @@ using UnityEngine.UIElements;
 
 namespace CivSim.Viewer
 {
-    /// <summary>The "Sound and motion" page, opened from the start and pause menus, the M key, and the panels' own motion:
+    /// <summary>The settings page (skin, sound and motion), opened from the start and pause menus, the M key, and the panels' own motion:
     /// what opens fades and slides in, unless motion is off.</summary>
     public sealed partial class ViewerUI
     {
@@ -23,7 +23,8 @@ namespace CivSim.Viewer
             settingsLayer.AddToClassList("pause-layer"); settingsLayer.AddToClassList("hidden");
             var box = new VisualElement(); box.AddToClassList("pause-box"); settingsLayer.Add(box);
             Label Say(string text, string cls) { var l = new Label(text); l.AddToClassList(cls); box.Add(l); return l; }
-            Say("Sound and motion", "menu-heading");
+            Say("Settings", "menu-heading");
+            AddSkinPicker(box); // Skins/ViewerUISkin.cs
             Slider Volume(string label, float v)
             {
                 var s = new Slider(label, 0, 1) { value = v }; s.AddToClassList("volume-slider"); box.Add(s);

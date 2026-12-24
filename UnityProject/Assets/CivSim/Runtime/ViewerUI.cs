@@ -474,6 +474,7 @@ namespace CivSim.Viewer
             mapArea.RegisterCallback<PointerMoveEvent>(OnMapPointerMove);
             mapArea.RegisterCallback<PointerLeaveEvent>(_ => hoverLabel.AddToClassList("hidden"));
             mapArea.RegisterCallback<GeometryChangedEvent>(_ => { app.OnMapAreaResized(); RefreshMapLabels(); });
+            InitSkin(); // the skin, over all of it (Skins/ViewerUISkin.cs)
         }
 
         T Q<T>(string name) where T : VisualElement
@@ -514,6 +515,7 @@ namespace CivSim.Viewer
             RefreshSky();
             // A periodic refresh keeps the Mind rows unless the world moved on, so a click in progress is not lost.
             if (shownCharacter >= 0) { mindLazy = true; ShowCharacter(shownCharacter); mindLazy = false; }
+            if (panels != null) panels.Refresh();
         }
 
         /// <summary>A world is being built in the background: say so and block a second request.</summary>
@@ -2133,20 +2135,20 @@ namespace CivSim.Viewer
 
         // ---------- history ----------
 
-        static readonly Color PopColor = new Color(0.55f, 0.8f, 0.95f);
-        static readonly Color SettlementsColor = new Color(0.42f, 0.78f, 0.45f);
-        static readonly Color TemplesColor = new Color(1f, 0.84f, 0.3f);
-        static readonly Color FoodColor = new Color(0.85f, 0.7f, 0.4f);
-        static readonly Color TechLineColor = new Color(0.45f, 0.9f, 1f);
-        static readonly Color SoilLineColor = new Color(0.8f, 0.66f, 0.3f);
-        static readonly Color InventionColor = new Color(0.55f, 0.82f, 0.5f);
-        static readonly Color LossColor = new Color(0.93f, 0.45f, 0.35f);
-        static readonly Color PolitiesColor = new Color(0.62f, 0.72f, 1f);
-        static readonly Color LegitimacyColor = new Color(1f, 0.78f, 0.45f);
-        static readonly Color ConquestLineColor = new Color(0.85f, 0.3f, 0.6f);
-        public static readonly Color StripWarColor = new Color(0.95f, 0.55f, 0.2f);
-        public static readonly Color StripConquestColor = new Color(0.9f, 0.1f, 0.15f);
-        public static readonly Color StripPeaceColor = new Color(0.3f, 0.33f, 0.38f);
+        static Color PopColor { get { return Skins.Palette.LinePeople; } }
+        static Color SettlementsColor { get { return Skins.Palette.LineTowns; } }
+        static Color TemplesColor { get { return Skins.Palette.LineTemples; } }
+        static Color FoodColor { get { return Skins.Palette.LineFood; } }
+        static Color TechLineColor { get { return Skins.Palette.LineTech; } }
+        static Color SoilLineColor { get { return Skins.Palette.LineSoil; } }
+        static Color InventionColor { get { return Skins.Palette.LineInvention; } }
+        static Color LossColor { get { return Skins.Palette.LineLoss; } }
+        static Color PolitiesColor { get { return Skins.Palette.LineRealms; } }
+        static Color LegitimacyColor { get { return Skins.Palette.LineLegitimacy; } }
+        static Color ConquestLineColor { get { return Skins.Palette.LineConquest; } }
+        public static Color StripWarColor { get { return Skins.Palette.StripWar; } }
+        public static Color StripConquestColor { get { return Skins.Palette.StripConquest; } }
+        public static Color StripPeaceColor { get { return Skins.Palette.StripPeace; } }
 
         /// <summary>The settlement war strip: red in a year it was conquered, orange while its polity was at war, dim at
         /// peace, nothing before it was founded or once abandoned.</summary>
@@ -2242,7 +2244,7 @@ namespace CivSim.Viewer
             {
                 L("famines", MapView.FamineColor, i => h.PerYear(h.Famines, i)),
                 L("riots", MapView.RiotColor, i => h.PerYear(h.Riots, i)),
-                L("raids", new Color(0.7f, 0.55f, 0.95f), i => h.PerYear(h.Raids, i)),
+                L("raids", Skins.Palette.LineRaids, i => h.PerYear(h.Raids, i)),
             });
             var ideaLines = new List<LineChart.Line>();
             if (w != null)
@@ -2415,7 +2417,7 @@ namespace CivSim.Viewer
             RefreshCharacterMind(w, ch);
             SetMapCharacter(id);
             PlayerOnCharacter(id);
-            if (another) FillQuickLevers(personLevers, PersonLevers, true);
+            if (another) FillQuickLevers(personLevers, panels.PersonLevers, true);
             ShowPage();
         }
 
@@ -2443,10 +2445,11 @@ namespace CivSim.Viewer
             var w = app.World;
             var mode = app.Map != null ? app.Map.Mode : MapView.MapMode.State;
             int hl = HighlightedTech;
-            legendLabel.text = mode == MapView.MapMode.Faith ? FaithLegend : mode == MapView.MapMode.Technology ? string.Format(Inv, TechLegend, Techs.Count)
-                : mode == MapView.MapMode.Soil ? SoilLegend : mode == MapView.MapMode.Polity ? PolityLegend : mode == MapView.MapMode.Wars ? WarLegend
-                : mode == MapView.MapMode.Trade ? TradeLegend : mode == MapView.MapMode.Resources ? ResourceLegend
-                : mode == MapView.MapMode.People ? PeopleLegend : StateLegend;
+            Func<SkinWords, string, string> say = Skins.Current.Say;
+            legendLabel.text = mode == MapView.MapMode.Faith ? say(SkinWords.LegendFaiths, FaithLegend) : mode == MapView.MapMode.Technology ? string.Format(Inv, TechLegend, Techs.Count)
+                : mode == MapView.MapMode.Soil ? SoilLegend : mode == MapView.MapMode.Polity ? say(SkinWords.LegendRealms, PolityLegend) : mode == MapView.MapMode.Wars ? say(SkinWords.LegendWars, WarLegend)
+                : mode == MapView.MapMode.Trade ? TradeLegend : mode == MapView.MapMode.Resources ? say(SkinWords.LegendGoods, ResourceLegend)
+                : mode == MapView.MapMode.People ? say(SkinWords.LegendPeople, PeopleLegend) : say(SkinWords.LegendWelfare, StateLegend);
             int hp = app.Map != null ? app.Map.HighlightPolity : 0;
             int hw = app.Map != null ? app.Map.HighlightWar : 0;
             bool box = mode != MapView.MapMode.State || hl >= 0 || hp > 0 || hw > 0;
@@ -2583,6 +2586,7 @@ namespace CivSim.Viewer
             var mark = new VisualElement { pickingMode = PickingMode.Ignore };
             mark.AddToClassList("legend-mark");
             mark.AddToClassList(kind);
+            TintMark(mark, kind);
             var l = new Label(text) { pickingMode = PickingMode.Ignore };
             l.AddToClassList("legend-label");
             item.Add(mark);
@@ -2612,7 +2616,7 @@ namespace CivSim.Viewer
             var w = app.World;
             mapLabels.Clear();
             mapLabelTexts.Clear();
-            if (w == null || app.Map == null || app.Map.SiteObjectCount != w.Sites.Count) return;
+            if (panels == null || w == null || app.Map == null || app.Map.SiteObjectCount != w.Sites.Count) return;
             var live = new List<Settlement>();
             foreach (var s in w.Settlements) if (s.Alive) live.Add(s);
             live.Sort((a, b) => a.Population != b.Population ? b.Population.CompareTo(a.Population) : a.Id.CompareTo(b.Id));
@@ -2624,7 +2628,7 @@ namespace CivSim.Viewer
             var taken = new List<Rect>();
             if (placeable) foreach (var s in live) { float r = app.Map.DiscDiameter(s.SiteId - 1) * 0.5f; var a = MapToLocal(app.Map.DiscCentre(s.SiteId - 1) + new Vector2(-r, r)); var b = MapToLocal(app.Map.DiscCentre(s.SiteId - 1) + new Vector2(r, -r)); taken.Add(Rect.MinMaxRect(a.x, a.y, b.x, b.y)); }
             if (sel != null && named.Remove(sel)) named.Insert(0, sel); // it has first pick of a place
-            if (app.Map.Mode == MapView.MapMode.Polity && placeable)
+            if (app.Map.Mode == MapView.MapMode.Polity && placeable && panels.RealmNames)
                 foreach (var pol in w.Polities.Where(p => !p.Ended && p.Members.Count > 1).OrderByDescending(p => p.Members.Count))
                 {
                     string name = Names.Polity(w, pol.Id);
@@ -2632,9 +2636,10 @@ namespace CivSim.Viewer
                     foreach (int m in pol.Members) // beside the first of its towns with room
                     {
                         int site = w.Settlements[m - 1].SiteId - 1;
-                        var l = AddMapLabel(name, "realm", true, app.Map.DiscCentre(site), app.Map.DiscDiameter(site) * 0.5f + 0.08f, new Vector2(name.Length * 12.5f, 20), taken, false);
+                        var l = AddMapLabel(name, MapLabelKind.Realm, true, app.Map.DiscCentre(site), app.Map.DiscDiameter(site) * 0.5f, taken, false);
                         if (l == null) continue;
-                        l.style.color = MapView.PolityColor(pol.Id);
+                        l.style.color = panels.RealmNameColor(MapView.PolityColor(pol.Id));
+                        panels.DressLabel(l, MapLabelKind.Realm, null);
                         break;
                     }
                 }
@@ -2644,18 +2649,21 @@ namespace CivSim.Viewer
                 mapLabelTexts.Add(name);
                 int site = s.SiteId - 1;
                 bool chosen = s == sel;
-                var size = chosen ? new Vector2(name.Length * 10.5f, 24) : new Vector2(name.Length * 7.4f, 18);
-                AddMapLabel(name, chosen ? "selected" : null, placeable, app.Map.DiscCentre(site), app.Map.DiscDiameter(site) * 0.5f + (chosen ? 0.24f : 0.03f), size, taken, chosen);
+                var kind = chosen ? MapLabelKind.Selected : MapLabelKind.Town;
+                var l = AddMapLabel(name, kind, placeable, app.Map.DiscCentre(site), app.Map.DiscDiameter(site) * 0.5f, taken, chosen);
+                if (l != null) panels.DressLabel(l, kind, s);
             }
         }
 
         /// <summary>Put a name beside a map point: right, left, below or above it, the first that is clear of the discs and
         /// the names placed so far. With no clear place it is left out, unless it must be shown.</summary>
-        Label AddMapLabel(string text, string cls, bool placeable, Vector2 at, float radius, Vector2 size, List<Rect> taken, bool must)
+        Label AddMapLabel(string text, MapLabelKind kind, bool placeable, Vector2 at, float radius, List<Rect> taken, bool must)
         {
+            var size = panels.LabelSize(text, kind);
+            radius += panels.LabelGap(kind);
             var l = new Label(text) { pickingMode = PickingMode.Ignore };
             l.AddToClassList("map-label");
-            if (cls != null) l.AddToClassList(cls);
+            if (kind != MapLabelKind.Town) l.AddToClassList(kind == MapLabelKind.Realm ? "realm" : "selected");
             if (placeable)
             {
                 var c = MapToLocal(at);
@@ -2665,8 +2673,8 @@ namespace CivSim.Viewer
                     new Rect(c.x + r, c.y - size.y / 2, size.x, size.y), new Rect(c.x - r - size.x, c.y - size.y / 2, size.x, size.y),
                     new Rect(c.x - size.x / 2, c.y + r, size.x, size.y), new Rect(c.x - size.x / 2, c.y - r - size.y, size.x, size.y),
                 };
-                float wide = mapLabels.layout.width, tall = mapLabels.layout.height;
-                Func<Rect, bool> inside = q => q.xMin >= 0 && q.yMin >= 0 && q.xMax <= wide && q.yMax <= tall;
+                var area = new Rect(0, 0, mapLabels.layout.width, mapLabels.layout.height);
+                Func<Rect, bool> inside = q => panels.LabelFits(q, area);
                 int k = Array.FindIndex(spots, q => inside(q) && !taken.Any(t => t.Overlaps(q)));
                 if (k < 0 && !must) return null;
                 if (k < 0) k = Array.FindIndex(spots, q => inside(q));
@@ -2763,7 +2771,8 @@ namespace CivSim.Viewer
             if (rb.width <= 0 || rb.height <= 0 || mb.width <= 0 || mb.height <= 0) return new Rect(0, 0, 1, 1);
             float foot = mapFoot.worldBound.height; // the legend and hint keep the foot of it
             float free = foot > 0 && foot < mb.height * 0.6f && !PanelsHidden ? mb.height - foot : mb.height;
-            return new Rect((mb.x - rb.x) / rb.width, 1 - (mb.y + free - rb.y) / rb.height, mb.width / rb.width, free / rb.height);
+            var usual = new Rect((mb.x - rb.x) / rb.width, 1 - (mb.y + free - rb.y) / rb.height, mb.width / rb.width, free / rb.height);
+            return panels != null && !PanelsHidden ? panels.MapSpace(usual) : usual;
         }
 
         // ---------- formatting ----------

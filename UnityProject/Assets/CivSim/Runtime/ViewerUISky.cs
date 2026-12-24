@@ -22,15 +22,12 @@ namespace CivSim.Viewer
         public const int SearchResultsShown = 8;
         /// <summary>The least Timeline.Significance of an event marked on the dock's timeline.</summary>
         public const double MarkSignificance = 2.0;
-        static readonly LeverKind[] TownLevers = { LeverKind.Bounty, LeverKind.EnrichSoil, LeverKind.Raise };
-        static readonly LeverKind[] PersonLevers = { LeverKind.Vision, LeverKind.Whisper, LeverKind.Inspire };
-        static readonly Color Gold = new Color(1f, 0.82f, 0.48f), Ink = new Color(0.08f, 0.11f, 0.27f);
 
         VisualElement topBar, mapFoot, bookPanel, inspector, goalCard, goalTrack, goalFill, goalFoot, searchResults, townGlance, townSpark, townBars, townLevers, personLevers;
         Label bookTitle, goalTitle, goalText, goalNow, goalEnd, searchHint, townPeople, townPeak, settlementBrief, notablesTitle;
         TextField searchField;
         Button viewDetailsButton;
-        SkyTimeline timeline;
+        SkinTimeline timeline;
         bool personFront;
 
         // ---------- what the check reads ----------
@@ -47,7 +44,7 @@ namespace CivSim.Viewer
         public string GoalEndText { get { return goalEnd.text; } }
         public float GoalFill { get { return goalFill.style.width.value.value / 100f; } }
         public string TownPeopleText { get { return townPeople.text; } }
-        public SkyTimeline DockTimeline { get { return timeline; } }
+        public SkinTimeline DockTimeline { get { return timeline; } }
         public string SearchText { get { return searchField.value; } set { searchField.SetValueWithoutNotify(value); RefreshSearch(); } }
         public IReadOnlyList<string> SearchResultTexts { get { return found.Select(f => f.text).ToList(); } }
         public void ClickSearchResult(int i) { PickFound(i); }
@@ -100,24 +97,16 @@ namespace CivSim.Viewer
 
             playButton.generateVisualContent += DrawPlayMark;
             townSpark.generateVisualContent += DrawSpark;
-            timeline = new SkyTimeline
-            {
-                Describe = id => { var e = MapView.EventById(app.World, id); return e == null ? "" : "Year " + World.YearOf(e.Season) + ". " + EventText.Sentence(Story, e); },
-                Clicked = ShowWhy,
-            };
-            Q<VisualElement>("timelineHost").Add(timeline);
             FoldPlayerSections();
             ShowPage();
         }
 
-        /// <summary>The inspector and the map reach up beside the goal card and under the search box; how far depends on how
-        /// many lines the goal takes.</summary>
+        /// <summary>What reaches up beside the goal card and under the search box depends on how many lines the goal takes.</summary>
         void FitPanels()
         {
             float h = topBar.layout.height;
             bool on = h > 0 && !PanelsHidden;
-            inspector.style.marginTop = on ? 18 - h : new StyleLength(StyleKeyword.Null);
-            mapArea.style.marginTop = on ? 68 - h : new StyleLength(StyleKeyword.Null);
+            if (panels != null) panels.Fit(h, on);
         }
 
         // ---------- the book ----------
@@ -268,23 +257,11 @@ namespace CivSim.Viewer
             townSpark.MarkDirtyRepaint();
 
             townBars.Clear();
-            GlanceBar("Food", s.FoodSatisfaction, Pct(s.FoodSatisfaction) + " of need", new Color(1f, 0.7f, 0.42f));
-            GlanceBar("Soil", s.SoilQuality, Pct(s.SoilQuality), new Color(0.5f, 0.88f, 0.69f));
-            GlanceBar("Techniques", TechSystem.KnownCount(s) / (double)Techs.Count, TechSystem.KnownCount(s) + " of " + Techs.Count, SkyTimeline.PeopleColor);
-            FillQuickLevers(townLevers, TownLevers, false);
-            if (shownCharacter > 0) FillQuickLevers(personLevers, PersonLevers, true);
-        }
-
-        void GlanceBar(string name, double share, string value, Color c)
-        {
-            var box = new VisualElement(); box.AddToClassList("glance-bar");
-            var line = new VisualElement(); line.AddToClassList("spread");
-            line.Add(new Label(name));
-            var v = new Label(value); v.AddToClassList("dim"); line.Add(v);
-            var track = new VisualElement(); track.AddToClassList("bar-track");
-            var fill = new VisualElement(); fill.AddToClassList("bar-fill");
-            fill.style.width = Length.Percent(100 * Fraction(share)); fill.style.backgroundColor = c;
-            track.Add(fill); box.Add(line); box.Add(track); townBars.Add(box);
+            townBars.Add(panels.TownFact("Food", Pct(s.FoodSatisfaction) + " of need", Fraction(s.FoodSatisfaction), Skins.Palette.FoodBar));
+            townBars.Add(panels.TownFact("Soil", Pct(s.SoilQuality), Fraction(s.SoilQuality), Skins.Palette.SoilBar));
+            townBars.Add(panels.TownFact("Techniques", TechSystem.KnownCount(s) + " of " + Techs.Count, Fraction(TechSystem.KnownCount(s) / (double)Techs.Count), Skins.Palette.TechBar));
+            FillQuickLevers(townLevers, panels.TownLevers, false);
+            if (shownCharacter > 0) FillQuickLevers(personLevers, panels.PersonLevers, true);
         }
 
         /// <summary>"Lend a hand": a few levers for this town or person with their cost, and the way to all of them. Built
@@ -303,6 +280,8 @@ namespace CivSim.Viewer
                     var k = kind;
                     var b = new Button(() => QuickLever(k, person)) { name = "quick" + k }; b.AddToClassList("quick-lever");
                     b.Add(new Label(Cap(PlayerSystem.Def(k).Name)) { pickingMode = PickingMode.Ignore });
+                    string note = panels.LeverNote(k);
+                    if (note != null) { var n = new Label(note) { pickingMode = PickingMode.Ignore }; n.AddToClassList("quick-note"); b.Add(n); }
                     var cost = new Label { name = "cost", pickingMode = PickingMode.Ignore }; cost.AddToClassList("quick-cost"); b.Add(cost);
                     box.Add(b);
                 }
@@ -331,35 +310,22 @@ namespace CivSim.Viewer
         {
             var r = townSpark.contentRect;
             if (spark.Count < 2 || float.IsNaN(r.width) || r.width < 10) return;
-            float min = spark.Min(), max = spark.Max(), lo = min * 0.8f, span = Math.Max(1, max - lo);
-            Func<int, Vector2> at = i => new Vector2(4 + i * (r.width - 8) / (spark.Count - 1), r.height - 2 - (spark[i] - lo) / span * (r.height - 10));
-            var p = ctx.painter2D;
-            p.fillColor = new Color(Gold.r, Gold.g, Gold.b, 0.05f);
-            p.BeginPath(); p.MoveTo(new Vector2(4, r.height - 2));
-            for (int i = 0; i < spark.Count; i++) p.LineTo(at(i));
-            p.LineTo(new Vector2(r.width - 4, r.height - 2)); p.ClosePath(); p.Fill();
-            p.strokeColor = Gold; p.lineWidth = 2;
-            p.BeginPath(); p.MoveTo(at(0));
-            for (int i = 1; i < spark.Count; i++) p.LineTo(at(i));
-            p.Stroke();
-            p.fillColor = Gold; p.BeginPath(); p.Arc(at(spark.Count - 1), 4, 0, 360); p.Fill();
+            var w = app.World; var st = w != null ? w.Player.Scenario : null;
+            bool aimed = st != null && st.Outcome == 0 && st.Id == Scenarios.City && st.Target == app.SelectedSettlement;
+            panels.DrawSpark(ctx.painter2D, r, new SparkLook
+            {
+                Values = spark, FromYear = w != null ? w.Year - spark.Count + 1 : 0, NowYear = w != null ? w.Year : 0,
+                Goal = aimed ? (float)st.Goal : 0, GoalYear = aimed ? World.YearOf(st.EndSeason) : 0,
+            });
         }
 
-        void DrawPlayMark(MeshGenerationContext ctx)
-        {
-            var c = playButton.contentRect.center; var p = ctx.painter2D;
-            p.fillColor = Ink;
-            if (app.Clock.Playing)
-                foreach (float x in new[] { -9f, 3f })
-                {
-                    p.BeginPath(); p.MoveTo(c + new Vector2(x, -12)); p.LineTo(c + new Vector2(x + 6, -12)); p.LineTo(c + new Vector2(x + 6, 12)); p.LineTo(c + new Vector2(x, 12)); p.ClosePath(); p.Fill();
-                }
-            else { p.BeginPath(); p.MoveTo(c + new Vector2(-8, -13)); p.LineTo(c + new Vector2(14, 0)); p.LineTo(c + new Vector2(-8, 13)); p.ClosePath(); p.Fill(); }
-        }
+        void DrawPlayMark(MeshGenerationContext ctx) { panels.DrawPlayMark(ctx.painter2D, playButton.contentRect, app.Clock.Playing); }
 
         // ---------- the timeline ----------
 
-        readonly List<SkyTimeline.Mark> timelineMarks = new List<SkyTimeline.Mark>();
+        string DescribeEvent(ulong id) { var e = MapView.EventById(app.World, id); return e == null ? "" : "Year " + World.YearOf(e.Season) + ". " + EventText.Sentence(Story, e); }
+
+        readonly List<SkinTimeline.Mark> timelineMarks = new List<SkinTimeline.Mark>();
         World timelineWorld;
         int timelineSeen, timelineSeason = int.MinValue, timelineHistory = -1;
 
@@ -375,16 +341,16 @@ namespace CivSim.Viewer
             for (; timelineSeen < w.Chronicle.Count; timelineSeen++)
             {
                 var e = w.Chronicle[timelineSeen];
-                var kind = SkyTimeline.KindOf(e.Type);
+                var kind = SkinTimeline.KindOf(e.Type);
                 if (kind == null || e.Season < 0) continue;
                 double k = Timeline.Significance(x, e);
                 if (k >= MarkSignificance || e.Type == WorldEventType.WarDeclared) // every war begun is marked
-                    timelineMarks.Add(new SkyTimeline.Mark { Year = World.YearOf(e.Season), Id = e.Id, Kind = kind.Value, Weight = k });
+                    timelineMarks.Add(new SkinTimeline.Mark { Year = World.YearOf(e.Season), Id = e.Id, Kind = kind.Value, Weight = k });
             }
             var h = app.History;
             var st = w.Player.Scenario;
             int to = st != null && World.YearOf(st.EndSeason) > w.Year ? World.YearOf(st.EndSeason) : Math.Max(20, w.Year);
-            timeline.Set(0, to, w.Year, Enumerable.Range(0, h.Count).Where(i => h.Years[i] >= 0).Select(i => (h.Years[i], h.Population[i])).Concat(new[] { (w.Year, (float)w.Population) }), timelineMarks);
+            if (timeline != null) timeline.Set(0, to, w.Year, Enumerable.Range(0, h.Count).Where(i => h.Years[i] >= 0).Select(i => (h.Years[i], h.Population[i])).Concat(new[] { (w.Year, (float)w.Population) }), timelineMarks);
         }
 
         // ---------- the search ----------

@@ -24,21 +24,13 @@ namespace CivSim.Viewer
     public sealed partial class MapView
     {
         /// <summary>Lever category colours (LeverCategory order: climate, disease, land, people, realm, fate).</summary>
-        public static readonly Color[] CategoryColors =
-        {
-            new Color(0.4f, 0.75f, 1f),    // climate and weather
-            new Color(0.72f, 0.9f, 0.25f), // disease
-            new Color(0.85f, 0.6f, 0.3f),  // resources and land
-            new Color(0.95f, 0.5f, 0.85f), // people
-            new Color(0.95f, 0.82f, 0.3f), // realms (M14)
-            new Color(0.62f, 0.5f, 1f),    // fate (M14)
-        };
-        public static readonly Color ReachColor = new Color(1f, 1f, 0.55f, 0.95f);
-        public static readonly Color ReachBlockedColor = new Color(0.75f, 0.75f, 0.78f, 0.7f);
-        public static readonly Color RegionColor = new Color(0.35f, 0.9f, 0.8f, 0.55f);
-        public static readonly Color RegionLostColor = new Color(0.9f, 0.45f, 0.2f, 0.75f);
+        public static Color[] CategoryColors { get { return Skins.Palette.Categories; } }
+        public static Color ReachColor { get { return Skins.Palette.Reach; } }
+        public static Color ReachBlockedColor { get { return Skins.Palette.ReachBlocked; } }
+        public static Color RegionColor { get { return Skins.Palette.Region; } }
+        public static Color RegionLostColor { get { return Skins.Palette.RegionLost; } }
         public const float InterventionBadgeSize = 0.12f, ClosedPassWidth = 0.07f, ClosedBarLength = 0.22f, ClosedBarWidth = 0.05f;
-        public static readonly Color ClosedPassColor = new Color(0.75f, 0.12f, 0.1f, 0.95f);
+        public static Color ClosedPassColor { get { return Skins.Palette.ClosedPass; } }
         /// <summary>Instant interventions stay marked this many seasons after they are made.</summary>
         public const int RecentInterventionSeasons = 4;
 
@@ -142,11 +134,11 @@ namespace CivSim.Viewer
                 interventionOutlines[i] = outline.transform;
                 interventionMarks[i] = mark;
                 var ring = NewSprite("Reach " + s.Id, reachRoot, ringSprite, 3);
-                ring.transform.localPosition = new Vector2((float)s.X, (float)s.Y);
+                ring.transform.localPosition = At(s);
                 ring.gameObject.SetActive(false);
                 reachRings[i] = ring;
                 var region = NewSprite("Region " + s.Id, regionRoot, ringSprite, 2);
-                region.transform.localPosition = new Vector2((float)s.X, (float)s.Y);
+                region.transform.localPosition = At(s);
                 region.gameObject.SetActive(false);
                 regionRings[i] = region;
             }

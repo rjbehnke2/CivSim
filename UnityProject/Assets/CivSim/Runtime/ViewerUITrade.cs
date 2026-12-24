@@ -532,10 +532,10 @@ namespace CivSim.Viewer
 
         // ---------- history ----------
 
-        static readonly Color TradeLineColor = new Color(1f, 0.82f, 0.4f);
-        static readonly Color RoadLineColor = new Color(0.86f, 0.76f, 0.45f);
-        static readonly Color MarketLineColor = new Color(1f, 0.6f, 0.25f);
-        static readonly Color MetalLineColor = new Color(0.5f, 0.56f, 0.75f);
+        static Color TradeLineColor { get { return Skins.Palette.LineTrade; } }
+        static Color RoadLineColor { get { return Skins.Palette.LineRoads; } }
+        static Color MarketLineColor { get { return Skins.Palette.LineMarkets; } }
+        static Color MetalLineColor { get { return Skins.Palette.LineMetal; } }
 
         void BuildTradeCharts(VisualElement parent)
         {

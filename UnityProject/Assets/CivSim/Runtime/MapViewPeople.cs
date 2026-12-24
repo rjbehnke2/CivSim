@@ -21,22 +21,14 @@ namespace CivSim.Viewer
     public sealed partial class MapView
     {
         /// <summary>Role colours (CharacterRole order: rebel, priest, prophet, ruler, general, merchant).</summary>
-        public static readonly Color[] RoleColors =
-        {
-            new Color(0.95f, 0.45f, 0.25f), // rebel
-            new Color(1f, 0.84f, 0.3f),     // priest
-            new Color(0.75f, 0.5f, 0.95f),  // prophet
-            new Color(0.95f, 0.95f, 0.98f), // ruler
-            new Color(0.45f, 0.65f, 0.95f), // general
-            new Color(0.4f, 0.85f, 0.7f),   // merchant
-        };
-        public static readonly Color SpouseTieColor = new Color(1f, 0.8f, 0.25f, 0.95f);
-        public static readonly Color PatronTieColor = new Color(0.72f, 0.74f, 0.78f, 0.95f);
-        public static readonly Color RivalTieColor = new Color(0.95f, 0.2f, 0.18f, 0.95f);
-        public static readonly Color FriendTieColor = new Color(0.35f, 0.88f, 0.4f, 0.95f);
-        public static readonly Color KinTieColor = new Color(0.6f, 0.8f, 1f, 0.8f);
-        static readonly Color[] MoodStops = { new Color(0.93f, 0.25f, 0.2f), new Color(0.62f, 0.63f, 0.66f), new Color(0.35f, 0.88f, 0.4f) };
-        static readonly Color[] PeopleStops = { new Color(0.24f, 0.26f, 0.3f), new Color(0.36f, 0.42f, 0.55f) };
+        public static Color[] RoleColors { get { return Skins.Palette.Roles; } }
+        public static Color SpouseTieColor { get { return Skins.Palette.SpouseTie; } }
+        public static Color PatronTieColor { get { return Skins.Palette.PatronTie; } }
+        public static Color RivalTieColor { get { return Skins.Palette.RivalTie; } }
+        public static Color FriendTieColor { get { return Skins.Palette.FriendTie; } }
+        public static Color KinTieColor { get { return Skins.Palette.KinTie; } }
+        static Color[] MoodStops { get { return Skins.Palette.MoodStops; } }
+        static Color[] PeopleStops { get { return Skins.Palette.PeopleStops; } }
 
         /// <summary>Markers drawn around one settlement; ties drawn world-wide with nothing selected.</summary>
         public const int MarkersPerSettlement = 12, MaxTiesShown = 60;

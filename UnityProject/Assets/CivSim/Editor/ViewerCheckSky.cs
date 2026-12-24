@@ -72,7 +72,7 @@ namespace CivSim.Editor
 
             ui.RefreshAll();
             var x = new StoryIndex(w);
-            var want = w.Chronicle.Where(e => e.Season >= 0 && SkyTimeline.KindOf(e.Type) != null && Timeline.Significance(x, e) >= ViewerUI.MarkSignificance).Select(e => e.Id).ToList();
+            var want = w.Chronicle.Where(e => e.Season >= 0 && SkinTimeline.KindOf(e.Type) != null && Timeline.Significance(x, e) >= ViewerUI.MarkSignificance).Select(e => e.Id).ToList();
             var strip = ui.DockTimeline;
             var have = strip.Marks.Select(m => m.Id).ToList();
             // An event is weighed when it is first seen, and an open famine or a young faith can still grow after that.
