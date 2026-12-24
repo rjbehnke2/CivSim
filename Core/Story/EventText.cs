@@ -654,6 +654,33 @@ namespace CivSim.Core.Story
             return noun;
         }
 
+        /// <summary>Outcomes (WorldEvent.Detail of a Decision) that say the deed itself was never done.</summary>
+        private static readonly HashSet<string> NeverDone = new HashSet<string>
+        {
+            "found no match", "was refused", "found no follower", "had nothing to invest", "found no land to settle", "found no temple to endow", "had no faith to preach",
+            "had already founded a way", "found no temple to rouse", "found no faith to take up", "found no one to raid", "found nowhere to go", "was caught", "found no ruler to back",
+        };
+
+        /// <summary>A deed that was never done is told as tried: someone refused did not marry.</summary>
+        private static void Tried(ActionKind kind, string whom, string side, string town, string place, ref string verb, ref string what)
+        {
+            switch (kind)
+            {
+                case ActionKind.BackRuler: verb = "looked for a ruler to back"; what = "search for a ruler to back"; break;
+                case ActionKind.Marry: verb = whom != null ? "asked to marry " + whom : "looked for a match"; what = whom != null ? "proposal to " + whom : "search for a match"; break;
+                case ActionKind.Recruit: verb = "looked for followers in " + town; what = "search for followers in " + town; break;
+                case ActionKind.Invest: verb = "hoped to invest in a trade venture"; what = "hope of a trade venture"; break;
+                case ActionKind.LeadSettlers: verb = "hoped to lead settlers out of " + place; what = "hope of leading settlers from " + place; break;
+                case ActionKind.FundTemple: verb = "hoped to endow a temple in " + town; what = "hope of endowing a temple in " + town; break;
+                case ActionKind.Preach: verb = "hoped to preach in " + town; what = "hope of preaching in " + town; break;
+                case ActionKind.FoundFaith: verb = "hoped to teach a new way in " + town; what = "hope of a new teaching in " + town; break;
+                case ActionKind.Persecute: verb = "tried to rouse " + town + " against unbelievers"; what = "call against unbelievers in " + town; break;
+                case ActionKind.Convert: verb = "looked for another faith in " + place; what = "search for another faith in " + place; break;
+                case ActionKind.LeadRaid: verb = "hoped to lead a raid"; what = "hope of a raid"; break;
+                case ActionKind.Defect: verb = "tried to go over to " + side; what = "attempt to go over to " + side; break;
+            }
+        }
+
         /// <summary>A notable's decision (M12): what they did and to whom, why (the reason as a fact of the
         /// sentence), and how it went (Detail).</summary>
         private static void Decision(StoryIndex x, WorldEvent e, int ctx, string agent, string place, out string noun, out string sentence, List<string> facts)
@@ -702,12 +729,15 @@ namespace CivSim.Core.Story
                 case ActionKind.Defect: verb = "went over to " + (tp ?? "the other side"); what = "defection to " + (tp ?? "the other side"); break;
                 default: verb = Actions.Of(kind).Verb; what = "decision"; break;
             }
+            if (NeverDone.Contains(e.Detail ?? "")) Tried(kind, tc, tp ?? "the other side", town, place, ref verb, ref what);
             noun = agent + "'s " + what;
             string why = Arcs.Reason(x, e);
             sentence = agent + " " + verb + (why.Length > 0 ? " " + why : "");
             switch (e.Detail)
             {
                 case null: break;
+                case "married": case "went over to a neighbouring polity": break; // the sentence has said so
+                case "went over to the enemy": facts.Add("the enemy in war"); break;
                 case "failed": facts.Add("it failed"); break;
                 case "succeeded": facts.Add("it worked"); break;
                 default: facts.Add(e.Detail); break;

@@ -67,6 +67,26 @@ namespace CivSim.Editor
                 "playtest: a broken peace names the war and the year it began: " + line);
             if (Skins.Current.Id != "atlas") return;
 
+            // A marriage decided on is chronicled twice, as the decision and as the bond; the town's page tells it once.
+            app.NewWorld(42);
+            string twice = null; int weddings = 0;
+            for (int year = 0; year < 80; year++)
+            {
+                app.StepSeasons(4);
+                w = app.World;
+                var bond = w.Chronicle.LastOrDefault(e => e.Type == WorldEventType.Bond && e.Detail == "married" && e.Settlement > 0 && e.Season >= w.Season - 4);
+                if (bond == null) continue;
+                app.Select(bond.Settlement);
+                ui.RefreshAll();
+                var rows = top.Query<Label>(null, "atlas-news-text").ToList().Select(l => l.text).Where(t => t.Contains(" married ")).ToList();
+                weddings += rows.Count;
+                foreach (var pair in new[] { new[] { bond.CharacterId, bond.OtherCharacter } })
+                {
+                    string one = Names.Character(w, pair[0]).Split(' ')[0], other = Names.Character(w, pair[1]).Split(' ')[0];
+                    if (rows.Count(t => t.Contains(one) && t.Contains(other)) > 1) twice = twice ?? "year " + w.Year + ": " + string.Join(" | ", rows);
+                }
+            }
+            Check(weddings > 0 && twice == null, "playtest: the atlas's town page tells a marriage once (" + weddings + " told)" + (twice != null ? ", but twice in " + twice : ""));
         }
     }
 }

@@ -426,7 +426,8 @@ namespace CivSim.Viewer
             if (latelyWorld != w || latelyOf != s.Id || c.Count < latelySeen) { latelyWorld = w; latelyOf = s.Id; latelySeen = 0; latelyEvents.Clear(); latelyRows.Clear(); lately.Clear(); }
             var found = new List<ulong>();
             for (int i = c.Count - 1; i >= latelySeen && found.Count < LatelyShown; i--)
-                if (c[i].Settlement == s.Id && c[i].Season >= 0 && c[i].Type != WorldEventType.Intervention) found.Add(c[i].Id); // the hand stays unseen
+                if (c[i].Settlement == s.Id && c[i].Season >= 0 && c[i].Type != WorldEventType.Intervention // the hand stays unseen
+                    && !(c[i].Type == WorldEventType.Bond && c[i].Detail == "married" && c[i].Causes.Count > 0)) found.Add(c[i].Id); // the decision to marry tells it, with the reason
             latelySeen = c.Count;
             latelyEvents.InsertRange(0, found);
             if (latelyEvents.Count > LatelyShown) latelyEvents.RemoveRange(LatelyShown, latelyEvents.Count - LatelyShown);
