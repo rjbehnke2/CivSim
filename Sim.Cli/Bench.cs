@@ -10,6 +10,11 @@ using CivSim.Core.Simulation;
 //
 //   civsim bench [--scales 50,100,200,400] [--seeds N] [--first-seed N] [--years Y] [--every K] [--systems on]
 //   civsim bench hashes        the two reference hashes (6.7 setup, groups reference world)
+//   civsim bench start [--seeds N] [--first-seed N]    what a new game costs: building the world, its 60 warm-up years,
+//                              and how many seeds each scenario has to try before one has a place for it
+//   civsim bench old [--seeds N] [--first-seed N] [--marks 100,500,1000] [--settlements 50]
+//                              what stalls a frame as a world grows old: single seasons (with the part that took the
+//                              time), the snapshot, the story index and the timeline; the size of the rewind snapshots, and the dearest rewind
 //
 // Each world runs on one thread, one after another, so the timings are comparable. Per run it prints seconds per
 // simulated year, managed allocation, the heap after a full collection, living notables, characters ever,
@@ -20,9 +25,12 @@ public static class Bench
     public static int Run(string[] args)
     {
         if (args.Length > 1 && args[1] == "hashes") return Hashes();
+        bool start = args.Length > 1 && args[1] == "start", old = args.Length > 1 && args[1] == "old";
         var o = new Dictionary<string, string>();
-        for (int a = 1; a + 1 < args.Length; a += 2) o[args[a].TrimStart('-')] = args[a + 1];
+        for (int a = start || old ? 2 : 1; a + 1 < args.Length; a += 2) o[args[a].TrimStart('-')] = args[a + 1];
         DataCommands.Use(o);
+        if (start) return Start(Int(o, "seeds", 100), Int(o, "first-seed", 1));
+        if (old) return Old(o);
         var scales = (o.TryGetValue("scales", out var sc) ? sc : "50,100,200,400").Split(',').Select(x => int.Parse(x, CultureInfo.InvariantCulture)).ToArray();
         int seeds = Int(o, "seeds", 3), first = Int(o, "first-seed", 1), years = Int(o, "years", 300), every = Int(o, "every", 0);
         bool systems = o.TryGetValue("systems", out var sy) && sy == "on";
@@ -83,6 +91,119 @@ public static class Bench
                 }
             }
             Console.WriteLine("  scale " + n + ": mean " + (sumSec / seeds / years).ToString("F4") + " s/year");
+        }
+        return 0;
+    }
+
+    /// <summary>One world a seed, played with a rewind snapshot every 20 years as the viewer takes them. The 20 years up
+    /// to each mark are timed season by season; at the mark the story and the snapshot are, five times each.</summary>
+    static int Old(Dictionary<string, string> o)
+    {
+        var marks = (o.TryGetValue("marks", out var ms) ? ms : "100,500,1000").Split(',').Select(x => int.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+        string F(double v) { return v.ToString("F0", CultureInfo.InvariantCulture).PadLeft(5); }
+        for (int i = 0, first = Int(o, "first-seed", 1); i < Int(o, "seeds", 1); i++)
+        {
+            var p = new SimParams { Settlements = Int(o, "settlements", 50) };
+            var w = World.Create(DataCommands.Defs(p), p, (ulong)(first + i));
+            var keeper = new CivSim.Core.Save.SnapshotKeeper(20);
+            foreach (int mark in marks)
+            {
+                var all = new List<double>(); double worst = 0; string where = "";
+                var parts = new Dictionary<string, double>(); var sums = new Dictionary<string, double>();
+                var lap = new Stopwatch();
+                while (w.Year < mark)
+                {
+                    keeper.Step(w);
+                    if (w.Year < mark - 20) { Simulator.Step(w); continue; }
+                    parts.Clear(); int gc = GC.CollectionCount(0), gc2 = GC.CollectionCount(GC.MaxGeneration);
+                    Simulator.Probe = name => { parts[name] = lap.Elapsed.TotalMilliseconds; lap.Restart(); };
+                    var sw = Stopwatch.StartNew(); lap.Restart();
+                    Simulator.Step(w);
+                    double t = sw.Elapsed.TotalMilliseconds; Simulator.Probe = null;
+                    all.Add(t);
+                    foreach (var kv in parts) { sums.TryGetValue(kv.Key, out double v); sums[kv.Key] = v + kv.Value; }
+                    if (t > worst)
+                    {
+                        worst = t;
+                        where = string.Join(", ", parts.OrderByDescending(kv => kv.Value).Take(3).Select(kv => kv.Key + F(kv.Value))) + "; collections " + (GC.CollectionCount(0) - gc) + "/" + (GC.CollectionCount(GC.MaxGeneration) - gc2);
+                    }
+                }
+                Console.WriteLine("seed " + w.Seed + " year " + mark + ": " + w.Chronicle.Count + " events, " + w.Characters.Count + " characters, " + w.Ideas.Count + " ideas; hash " + w.StateHash().ToString("x16"));
+                all.Sort();
+                Console.WriteLine("  season        median " + F(all[all.Count / 2]) + " ms, 95% " + F(all[(int)(0.95 * all.Count)]) + ", worst " + F(worst) + " (" + where + ")");
+                Console.WriteLine("                by part, ms a year: " + string.Join(", ", sums.OrderByDescending(kv => kv.Value).Take(6).Select(kv => kv.Key + F(kv.Value / 20))));
+                void Time(string name, Action a)
+                {
+                    var t = new List<double>();
+                    for (int k = 0; k < 5; k++) { var sw = Stopwatch.StartNew(); a(); t.Add(sw.Elapsed.TotalMilliseconds); }
+                    double once = t[0]; t.Sort();
+                    Console.WriteLine("  " + name.PadRight(13) + " median " + F(t[2]) + " ms, worst " + F(t[4]) + ", first " + F(once));
+                }
+                CivSim.Core.Story.StoryIndex x = null; CivSim.Core.Save.Snapshot snap = null;
+                Time("story index", () => x = new CivSim.Core.Story.StoryIndex(w));
+                Time("timeline", () => CivSim.Core.Story.Timeline.Build(x, new CivSim.Core.Story.TimelineOptions { MaxEntries = 60 }));
+                int town = w.Settlements.OrderByDescending(s => s.Population).First().Id;
+                Time("town's", () => CivSim.Core.Story.Timeline.Build(x, new CivSim.Core.Story.TimelineOptions { Settlement = town, MaxEntries = 60 }));
+                Time("state hash", () => w.StateHash());
+                Time("snapshot", () => snap = CivSim.Core.Save.Snapshot.Take(w));
+                var save = CivSim.Core.Save.SaveGame.Of(w, null, null, true, keeper.Taken);
+                var write = Stopwatch.StartNew(); int chars = save.Write().Length;
+                Console.WriteLine("  snapshots     " + save.Snapshots.Count + ", " + (save.Snapshots.Sum(s => (double)s.Data.Length) / 1048576).ToString("F1", CultureInfo.InvariantCulture) + " MB deflated (now " + (snap.RawBytes / 1048576.0).ToString("F1", CultureInfo.InvariantCulture)
+                    + " raw, " + (snap.Data.Length / 1048576.0).ToString("F1", CultureInfo.InvariantCulture) + " deflated); save " + (chars / 1048576.0).ToString("F1", CultureInfo.InvariantCulture) + " MB; written in" + F(write.Elapsed.TotalMilliseconds) + " ms");
+                // The dearest rewind: to the last season before the snapshot that ends the longest gap, latest of the equals.
+                int to = 0, gap = -1;
+                for (int k = 0; k < save.Snapshots.Count; k++)
+                {
+                    int end = k + 1 < save.Snapshots.Count ? save.Snapshots[k + 1].Season : w.Season, len = end - save.Snapshots[k].Season;
+                    if (len >= gap && len > 0) { gap = len; to = end - 1; }
+                }
+                var back = Stopwatch.StartNew();
+                var start = CivSim.Core.Save.Replay.Start(save, to); double restored = back.Elapsed.TotalMilliseconds; int from = start.Season;
+                CivSim.Core.Save.Replay.To(save, to, start, Simulator.Step);
+                Console.WriteLine("  rewind        to year " + World.YearOf(to) + ", " + (to - from) + " seasons past a snapshot:" + F(back.Elapsed.TotalMilliseconds) + " ms (" + F(restored).Trim() + " to restore it)");
+            }
+        }
+        return 0;
+    }
+
+    /// <summary>What the viewer's new game does (ViewerApp.BuildGame), timed: World.Create, then the warm-up, for each
+    /// seed; and from which seeds each scenario can start, so how many in a row a new game may have to build.</summary>
+    static int Start(int seeds, int first)
+    {
+        const int warmup = 60, tries = 12;
+        var create = new List<double>(); var warm = new List<double>();
+        var ids = CivSim.Core.Player.Scenarios.All.Select(d => d.Id).ToArray();
+        var can = ids.ToDictionary(id => id, id => new bool[seeds]);
+        for (int i = 0; i < seeds; i++)
+        {
+            var p = new SimParams();
+            var defs = DataCommands.Defs(p);
+            var sw = Stopwatch.StartNew();
+            var w = World.Create(defs, p, (ulong)(first + i));
+            create.Add(sw.Elapsed.TotalMilliseconds); sw.Restart();
+            Simulator.Run(w, 4 * warmup);
+            warm.Add(sw.Elapsed.TotalMilliseconds);
+            foreach (var id in ids) can[id][i] = CivSim.Core.Player.Scenarios.Available(w, id, out _);
+        }
+        void Row(string name, List<double> v)
+        {
+            int worst = v.IndexOf(v.Max()); var s = v.OrderBy(x => x).ToList();
+            Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,-22} median {1,6:F0} ms, 90% {2,6:F0} ms, worst {3,6:F0} ms (seed {4})", name, s[s.Count / 2], s[(int)(0.9 * (s.Count - 1))], v[worst], first + worst));
+        }
+        Row("World.Create", create);
+        Row("60 warm-up years", warm);
+        double one = create.Zip(warm, (a, b) => a + b).Average();
+        Console.WriteLine("scenario   has a place   worlds built: mean, worst   (at most " + tries + ")");
+        foreach (var id in ids)
+        {
+            double sum = 0; int worst = 0, n = 0;
+            for (int i = 0; i + tries <= seeds; i++)
+            {
+                int k = 0; while (k < tries && !can[id][i + k]) k++;
+                int built = Math.Min(tries, k + 1);
+                sum += built; worst = Math.Max(worst, built); n++;
+            }
+            Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,-10} {1,11:P0}   {2,18:F2}, {3,5}   {4,6:F1} s mean, {5:F1} s worst", id, (double)can[id].Count(x => x) / seeds, n > 0 ? sum / n : 0, worst, n > 0 ? sum / n * one / 1000 : 0, worst * one / 1000));
         }
         return 0;
     }

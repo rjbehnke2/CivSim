@@ -145,7 +145,7 @@ public static partial class Program
         try { SaveGame.Parse("{\"format\":\"something else\"}"); } catch (FormatException) { threw = true; }
         Check(threw, "another format is refused");
         threw = false;
-        try { SaveGame.Parse(g.Write().Replace("\"version\": 2", "\"version\": 99")); } catch (FormatException) { threw = true; }
+        try { SaveGame.Parse(g.Write().Replace("\"version\": " + SaveGame.FormatVersion, "\"version\": 99")); } catch (FormatException) { threw = true; }
         Check(threw, "a newer version is refused");
         var bad = SaveGame.Parse(g.Write()); bad.Hash ^= 1;
         threw = false;

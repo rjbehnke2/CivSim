@@ -170,7 +170,7 @@ namespace CivSim.Core.Simulation
             {
                 var s = w.Settlements[si];
                 share[si] = new double[nI + 1];
-                var here = present[si] = new List<int>();
+                var here = present[si] = new List<int>(Math.Min(nI, 64));
                 long pop = pops[si] = s.Population;
                 if (!s.Alive || pop <= 0) continue;
                 var row = share[si];
@@ -233,7 +233,7 @@ namespace CivSim.Core.Simulation
             }
 
             var held = new long[nI + 1]; // SpreadInCohort's snapshot, zeroed after each cohort
-            ResetResistance(nI + 1);
+            SetResistances(w);
             var touched = new List<int>();
             for (int si = 0; si < nS; si++)
             {
@@ -348,20 +348,14 @@ namespace CivSim.Core.Simulation
                 else
                 {
                     // Free people first; believers of other faiths at a lower rate, less from orthodox ones.
-                    double fromOthers = 0;
-                    for (int i = 0; i < c.Ideas.Count; i++)
-                    {
-                        int k = c.Ideas.IdAt(i);
-                        if (!c.Ideas.IsBeliefAt(i) || k == j) continue;
-                        fromOthers += c.Ideas.CountAt(i) * OrthodoxyResistance(w, k);
-                    }
+                    double fromOthers = c.Ideas.OtherBelievers(j, _resistance);
                     gain = Simulator.StochasticRound(rate * (Math.Max(0, n - believers) + p.BeliefSwitch * fromOthers), rng);
                 }
                 if (gain <= 0) continue;
                 var target = idea;
                 if (variant.TryGetValue(j, out int vid))
                 {
-                    if (vid < 0) { target = Variant(w, s, idea, rng); variant[j] = target.Id; }
+                    if (vid < 0) { target = Variant(w, s, idea, rng); variant[j] = target.Id; SetResistance(target); }
                     else target = w.IdeaById(vid);
                 }
                 long got = Convert(c, target, gain, rng);
@@ -374,29 +368,20 @@ namespace CivSim.Core.Simulation
 
         [ThreadStatic] private static List<int> _heldIds;
 
-        // M16 performance: exp(-max(0, orthodoxy)) per belief, memoized for one Spread pass (an idea's effects are fixed
-        // once it is made, and the same input gives the same bits).
+        // exp(-max(0, orthodoxy)) per idea, for one Spread pass (an idea's effects are fixed once it is made).
         [ThreadStatic] private static double[] _resistance;
 
-        private static void ResetResistance(int n)
+        private static void SetResistances(World w)
         {
-            if (_resistance == null || _resistance.Length < n) _resistance = new double[Math.Max(64, 2 * n)];
-            for (int i = 0; i < _resistance.Length; i++) _resistance[i] = double.NaN;
+            int n = w.Ideas.Count;
+            if (_resistance == null || _resistance.Length <= n) _resistance = new double[Math.Max(64, 2 * n)];
+            foreach (var idea in w.Ideas) SetResistance(idea);
         }
 
-        private static double OrthodoxyResistance(World w, int id)
+        private static void SetResistance(Idea idea)
         {
-            var r = _resistance;
-            if (id >= r.Length)
-            {
-                int old = r.Length;
-                Array.Resize(ref _resistance, Math.Max(2 * old, id + 1));
-                r = _resistance;
-                for (int i = old; i < r.Length; i++) r[i] = double.NaN;
-            }
-            double v = r[id];
-            if (double.IsNaN(v)) r[id] = v = Math.Exp(-Math.Max(0, w.IdeaById(id).Effects[DefaultDefs.Orthodoxy]));
-            return v;
+            if (idea.Id >= _resistance.Length) Array.Resize(ref _resistance, 2 * idea.Id);
+            _resistance[idea.Id] = Math.Exp(-Math.Max(0, idea.Effects[DefaultDefs.Orthodoxy]));
         }
 
         /// <summary>A variant arising as an idea reaches a new settlement (no founder): the parent's effects plus noise.</summary>

@@ -104,7 +104,7 @@ public static class SaveCommands
                     + sw.Elapsed.TotalMilliseconds.ToString("F0") + " ms; hash " + w.StateHash().ToString("x16") + " (matches the save); " + total.Elapsed.TotalMilliseconds.ToString("F0") + " ms in all");
                 int years = o.TryGetValue("years", out var y) ? int.Parse(y, CultureInfo.InvariantCulture) : 0;
                 int every = o.TryGetValue("snapshots", out var k) ? int.Parse(k, CultureInfo.InvariantCulture) : 0;
-                var keeper = new SnapshotKeeper(every);
+                var keeper = new SnapshotKeeper(every) { Thinning = false }; // as many as asked for
                 if (years > 0)
                 {
                     for (int i = 0; i < 4 * years; i++) { keeper.Step(w); Simulator.Step(w); }

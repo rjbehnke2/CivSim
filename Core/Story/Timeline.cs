@@ -111,7 +111,7 @@ namespace CivSim.Core.Story
                 case WorldEventType.Secession: return 1.6;
                 case WorldEventType.PolityEnded: return 1.5;
                 case WorldEventType.PolityJoined: return 0.7;
-                case WorldEventType.Succession: return e.Detail != null && e.Detail.StartsWith("disputed") ? 1.2 : 0.6;
+                case WorldEventType.Succession: return e.Detail != null && e.Detail.StartsWith("disputed", StringComparison.Ordinal) ? 1.2 : 0.6;
                 case WorldEventType.Law: return 0.6;
                 case WorldEventType.WarDeclared: return 1.8;
                 case WorldEventType.Conquest: return 2.0;
@@ -234,9 +234,13 @@ namespace CivSim.Core.Story
             int width = o.BucketYears > 0 ? o.BucketYears : span <= 150 ? 10 : 100;
             for (int y = from; y <= to; y += width) sections.Add(new TimelineSection { FromYear = y, ToYear = Math.Min(to, y + width - 1) });
 
-            // Candidates by section; counts for the summaries.
+            // Candidates by section and type; counts for the summaries. Candidates of a section and type share their
+            // diminishing factor, so a pick changes the standing of its own kind only: each kind keeps its best, and is
+            // looked through again only after a pick from it (6.39: an old world has tens of thousands of candidates, and
+            // looking through all of them for each pick stalled a frame).
             var cand = new List<(WorldEvent e, double score, int sec)>();
-            var counts = new Dictionary<(int, WorldEventType), (int n, long dead)>();
+            var kinds = new List<Kind>();
+            var kindAt = new Kind[sections.Count * TypeCount]; // by section and type; null where nothing happened
             var levers = new Dictionary<(int, LeverKind), int>();
             var hands = new Dictionary<(int, bool), int>();
             foreach (var e in w.Chronicle)
@@ -246,15 +250,16 @@ namespace CivSim.Core.Story
                 if (o.Settlement > 0 && e.Type == WorldEventType.Pandemic) continue;
                 int sec = (year - from) / width;
                 sections[sec].EventCount++;
-                counts.TryGetValue((sec, e.Type), out var c);
-                counts[(sec, e.Type)] = (c.n + 1, c.dead + e.Deaths);
+                var kind = kindAt[sec * TypeCount + (int)e.Type];
+                if (kind == null) kinds.Add(kind = kindAt[sec * TypeCount + (int)e.Type] = new Kind { Sec = sec });
+                kind.Count++; kind.Dead += e.Deaths;
                 if (e.Type == WorldEventType.Intervention)
                 {
                     if (EventText.TryLever(e, out var lk)) { levers.TryGetValue((sec, lk), out int ln); levers[(sec, lk)] = ln + 1; }
                     var hk = (sec, EventText.ByStoryteller(e)); hands.TryGetValue(hk, out int hn); hands[hk] = hn + 1;
                 }
                 double s = Significance(x, e);
-                if (s > 0) cand.Add((e, s, sec));
+                if (s > 0) { kind.Items.Add(cand.Count); cand.Add((e, s, sec)); }
             }
 
             // Pick: the best event of every section first, then greedily the best remaining with diminishing returns
@@ -263,26 +268,20 @@ namespace CivSim.Core.Story
             int cap = Math.Max(3, (int)Math.Ceiling(2.0 * budget / sections.Count));
             var taken = new bool[cand.Count];
             var perSection = new int[sections.Count];
-            var sameKind = new Dictionary<(int, WorldEventType), int>();
-            int picked = 0;
-            for (int sec = 0; sec < sections.Count && picked < budget; sec++)
+            var first = new Kind[sections.Count];
+            foreach (var kind in kinds)
             {
-                int best = -1;
-                for (int i = 0; i < cand.Count; i++)
-                    if (cand[i].sec == sec && (best < 0 || Better(cand[i], cand[best]))) best = i;
-                if (best >= 0) Take(best);
+                FindBest(kind);
+                if (kind.Best >= 0 && (first[kind.Sec] == null || Before(kind, first[kind.Sec]))) first[kind.Sec] = kind;
             }
+            int picked = 0;
+            for (int sec = 0; sec < sections.Count && picked < budget; sec++) if (first[sec] != null) Take(first[sec]);
             while (picked < budget)
             {
-                int best = -1; double bestScore = 0;
-                for (int i = 0; i < cand.Count; i++)
-                {
-                    if (taken[i] || perSection[cand[i].sec] >= cap) continue;
-                    sameKind.TryGetValue((cand[i].sec, cand[i].e.Type), out int k);
-                    double s = cand[i].score * Math.Pow(0.6, k);
-                    if (best < 0 || s > bestScore || (s == bestScore && cand[i].e.Id < cand[best].e.Id)) { best = i; bestScore = s; }
-                }
-                if (best < 0) break;
+                Kind best = null;
+                foreach (var kind in kinds)
+                    if (kind.Best >= 0 && perSection[kind.Sec] < cap && (best == null || Before(kind, best))) best = kind;
+                if (best == null) break;
                 Take(best);
             }
 
@@ -299,24 +298,51 @@ namespace CivSim.Core.Story
             for (int sec = 0; sec < sections.Count; sec++)
             {
                 sections[sec].Entries.Sort((a, b) => a.Event.Season != b.Event.Season ? a.Event.Season.CompareTo(b.Event.Season) : a.Event.Id.CompareTo(b.Event.Id));
-                sections[sec].Summary = Summary(counts, levers, hands, sec, o.PlayerView);
+                sections[sec].Summary = Summary(kindAt, levers, hands, sec, o.PlayerView);
             }
             return sections;
 
-            void Take(int i)
+            void Take(Kind kind)
             {
-                taken[i] = true; picked++;
-                perSection[cand[i].sec]++;
-                var key = (cand[i].sec, cand[i].e.Type);
-                sameKind.TryGetValue(key, out int k);
-                sameKind[key] = k + 1;
+                taken[kind.Best] = true; picked++;
+                perSection[kind.Sec]++;
+                kind.Taken++;
+                FindBest(kind);
+            }
+
+            // The kind's best candidate left: the highest score after the diminishing, the earliest event among equals.
+            void FindBest(Kind kind)
+            {
+                double factor = Math.Pow(0.6, kind.Taken);
+                kind.Best = -1;
+                Looked += kind.Items.Count;
+                foreach (int i in kind.Items)
+                {
+                    if (taken[i]) continue;
+                    double s = cand[i].score * factor;
+                    if (kind.Best < 0 || s > kind.Score || (s == kind.Score && cand[i].e.Id < kind.Id)) { kind.Best = i; kind.Score = s; kind.Id = cand[i].e.Id; }
+                }
             }
         }
 
-        private static bool Better((WorldEvent e, double score, int sec) a, (WorldEvent e, double score, int sec) b)
+        private static readonly int TypeCount = Enum.GetValues(typeof(WorldEventType)).Length; // 0, 1, 2, ...
+
+        /// <summary>The events of one section and type: how many, their deaths, those that may be picked, and the best of
+        /// those not picked yet (-1: none).</summary>
+        private sealed class Kind
         {
-            return a.score > b.score || (a.score == b.score && a.e.Id < b.e.Id);
+            public int Sec, Count, Taken, Best;
+            public long Dead;
+            public ulong Id;
+            public double Score;
+            public readonly List<int> Items = new List<int>();
         }
+
+        private static bool Before(Kind a, Kind b) { return a.Score > b.Score || (a.Score == b.Score && a.Id < b.Id); }
+
+        /// <summary>How many candidates Build has looked at on this thread while picking (tests bound it: a time limit
+        /// would fail on a busy machine).</summary>
+        [ThreadStatic] public static long Looked;
 
         private static readonly (WorldEventType type, string one, string many, bool dead)[] SummaryKinds =
         {
@@ -374,14 +400,15 @@ namespace CivSim.Core.Story
             (LeverKind.Raise, "rise from obscurity", "rises from obscurity"),
         };
 
-        private static string Summary(Dictionary<(int, WorldEventType), (int n, long dead)> counts, Dictionary<(int, LeverKind), int> levers,
+        private static string Summary(Kind[] kindAt, Dictionary<(int, LeverKind), int> levers,
             Dictionary<(int, bool), int> hands, int sec, bool playerView)
         {
             var parts = new List<string>();
             foreach (var k in SummaryKinds)
             {
-                if (!counts.TryGetValue((sec, k.type), out var c) || c.n == 0) continue;
-                parts.Add(Text.Num(c.n) + " " + (c.n == 1 ? k.one : k.many) + (k.dead && c.dead > 0 ? " (" + Text.Num(c.dead) + " dead)" : ""));
+                var c = kindAt[sec * TypeCount + (int)k.type];
+                if (c == null) continue;
+                parts.Add(Text.Num(c.Count) + " " + (c.Count == 1 ? k.one : k.many) + (k.dead && c.Dead > 0 ? " (" + Text.Num(c.Dead) + " dead)" : ""));
             }
             if (playerView)
             {

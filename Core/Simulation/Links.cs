@@ -308,7 +308,9 @@ namespace CivSim.Core.Simulation
         }
 
         /// <summary>A settlement too small to go on is abandoned: its groups dissolve, and everyone (notables too) moves
-        /// to the most attractive neighbour with the food and goods left.</summary>
+        /// to the most attractive neighbour with the food and goods left. One nobody lives in any more and no neighbour
+        /// is left to is abandoned too, and any notables still there die (nothing steps an empty town, so they would
+        /// otherwise live, and count against the notable budget, for ever; in older saves they do: World.OldEmptyTowns).</summary>
         public static void Abandon(World w)
         {
             var p = w.Params;
@@ -344,6 +346,8 @@ namespace CivSim.Core.Simulation
                     dest.MigrantsIn += pop; s.MigrantsOut += pop;
                     ev.OtherParty = dest.Id;
                 }
+                else if (!w.OldEmptyTowns) // no one is left and there is nowhere to go: the last notables die with the town
+                    foreach (var ch in s.Notables.ToArray()) Simulator.Kill(w, s, ch, ev, "died, the last of an abandoned town, aged " + ch.AgeYears);
                 s.FoodStores = 0; s.Goods = 0;
                 if (s.OpenFamine != null) { s.OpenFamine.IsOpen = false; s.OpenFamine.EndSeason = w.Season; s.OpenFamine = null; }
                 ev.Detail = "abandoned with " + pop + " people left";

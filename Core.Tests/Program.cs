@@ -15,6 +15,7 @@ using static CivSim.Core.Definitions.DefaultDefs;
 public static partial class Program
 {
     static int _checks, _failures;
+    static string _only;
 
     static void Check(bool ok, string what)
     {
@@ -28,8 +29,10 @@ public static partial class Program
             what + " (expected " + expected.ToString("F4") + " +/- " + tol + ", got " + actual.ToString("F4") + ")");
     }
 
-    public static int Main()
+    /// <summary>All the tests, or only those whose names hold the text given.</summary>
+    public static int Main(string[] args)
     {
+        _only = args.Length > 0 ? args[0] : null;
         Run("Pcg32 matches the reference implementation", Test_PcgReference);
         Run("Normal CDF / quantile / tail sampler", Test_NormalMath);
         Run("RunningStats add/remove", Test_RunningStats);
@@ -107,6 +110,8 @@ public static partial class Program
         ForecastTests();
         SnapshotTests();
         IdeaDeathTests();
+        FuzzTests();
+        OldWorldTests();
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
         return _failures == 0 ? 0 : 1;
@@ -114,6 +119,7 @@ public static partial class Program
 
     static void Run(string name, Action a)
     {
+        if (_only != null && name.IndexOf(_only, StringComparison.OrdinalIgnoreCase) < 0) return;
         Console.WriteLine("- " + name);
         try { a(); } catch (Exception e) { _failures++; Console.WriteLine("  EXCEPTION: " + e); }
     }

@@ -1128,6 +1128,42 @@ Reported as "I was playing the game and it froze on me". macOS's own logs show t
 - **Known gap:** the soak still fails its 250 ms limit, mostly in worlds past year 300: `Timeline.Build` scans every event once per entry picked (0.4-0.8 s), a snapshot's copy takes 0.2-0.4 s, and a few seasons take up to 0.5 s. All three are Core's.
 - **Tests:** 494 viewer checks; `ViewerCheck.RunStallBatch` runs the 14 new ones alone.
 
+### 6.38 After M19: hunting a freeze in Core
+
+The user's game froze. Core was played headless by a fuzzer to find anything that could stop, crash or poison it. **No freeze that ordinary play reaches was found in Core**; both of the user's saves load, replay to their hashes and play on. The viewer was looked at separately.
+
+- **`civsim fuzz`** (`Sim.Cli/FuzzGame.cs`, `Fuzz.cs`): each seed is one game with random settings (scenario, 1-50 towns, influence) and one of six kinds of player, making legal plans and garbage ones. It asks for forecasts and story text, saves, loads and rewinds as it goes. Every step has a time limit (`--limit`, 60 s; a watchdog reports what was running), every season is checked (`Invariants`, and `Finite`: no NaN or infinity anywhere in the world), a loaded world must match the played one in every field, and at the end the whole log is replayed from the start and must match too. A failure prints the command that repeats it and the last actions, and exits with 1. `--minutes 60 --threads 3` soaks; `--save file` plays on from a save.
+- **`civsim bench start`**: what a new game costs, and how many seeds in a row each scenario has to try.
+- **Fixed:** `NormalMath.Cdf(NaN)` never returned; a plan with a huge reach or span kept forecasts busy for 20 s; a NaN strength passed the checks; forecasting "raise a leader" with no town chosen threw; people forecasts left the name out; the notables of an emptied town with no neighbour lived for ever; its prices were 0/0; damaged JSON, saves and snapshots threw errors their readers don't expect (now `FormatException` and `SnapshotException`; JSON nests at most 200 deep). The viewer keeps plans in range, so a player meets few of these.
+- **Results:** the reference hashes are unchanged. Only a world where a town with no neighbour empties while notables still live there plays on differently, so saves are now version 3 and a game begun under an older version keeps the old rule (`World.OldEmptyTowns`), however it is loaded, rewound or played on. Builds from before this refuse version-3 saves.
+- **Cost under Unity's Mono, run on its own** (50 towns, the user's save at years 110-170): a season 8 ms on average and 72 ms at worst, a forecast 17 ms at worst, copying the world for a save 103 ms at worst; a new game 1.3-1.6 s, though the app logged 6.4 and 11.5 s for the same two seeds. World.Create is mostly its prehistory seasons, so it has no quick saving that keeps the results.
+- **Long games grow:** at year 1,060 a save with its snapshots is 167-190 MB and the fuzzer's heap 1.4 GB.
+- **Tests:** `Core.Tests/FuzzTests.cs`: five short fixed-seed games and one test for each bug, each seen to fail without its fix; 4,036 console checks.
+
+### 6.39 After M19: old worlds without the stalls
+
+A soak of the viewer found frames of 0.25-1 s in worlds past year 300 and put them down to Core code on the main thread. Each was measured first with **`civsim bench old`** (seasons one by one, snapshot, story, saves and the dearest rewind at given years). Medians over seeds 1-3, 50 towns, before and after:
+
+| | year 100 | year 500 | year 1,000 |
+|---|---|---|---|
+| Timeline, Mono | 7 → 2 ms | 85 → 13 ms | 146 → 29 ms |
+| Timeline, .NET | 7 → 1 ms | 71 → 5 ms | 67 → 8 ms |
+| Taking a snapshot, Mono | 35 → 18 ms | 96 → 45 ms | 142 → 69 ms |
+| Taking a snapshot, .NET | 25 → 14 ms | 37 → 17 ms | 41 → 31 ms |
+| Snapshots kept | 6 → 6 | 26 → 15 | 51 → 21 |
+| Save, .NET | 3.8 → 3.8 MB | 30.7 → 20.4 MB | 89.5 → 42.9 MB |
+| Dearest rewind, Mono | 0.5 → 0.5 s | 1.5 → 1.5 s | 2.1 → 3.4 s |
+| Dearest rewind, .NET | 0.3 → 0.3 s | 0.5 → 0.7 s | 0.6 → 1.5 s |
+
+- **Timeline:** every pick looked through every event. Events of one section and type share their diminishing factor, so each such group now keeps its best and only the group picked from is looked through again.
+- **Snapshots:** four table look-ups per object became one, and the bytes are copied once instead of three times. The bytes written are the same.
+- **Seasons:** not confirmed. Run alone under Mono, the longest of the 4,000 seasons of a 1,000-year game took 29 ms, garbage collections included. The same code took up to 373 ms with the machine at a load of 12, so the soak's 0.5-0.9 s is most likely the busy machine. No system stands out: springs run all the yearly ones. Some waste went (about 4%).
+- **Thinning** (`SnapshotKeeper.Thin`): with the viewer's 20 years between snapshots, all are kept for the last 100 years, one in 40 years up to 300 years back, and one in 80 before that. What stays doesn't depend on when it was thinned. A loaded save's snapshots are thinned at the next one taken. `Replay.AddSnapshots` and `--snapshots K` keep all they were asked for.
+- **On a worker:** `Snapshot.Take` only reads the world, so a viewer may run it on a worker while it draws, provided nothing steps or changes the world until it is done. The index of links, built when first asked for, is now published whole for this.
+- **Results unchanged:** worlds, 72 timelines each and snapshot bytes match the previous build's at every century of five 1,000-year games; the reference hashes are the same, and the save format is too.
+- **Known gap:** a save still grows with the length of the game (one snapshot more every 80 years, each larger).
+- **Tests:** `Core.Tests/OldWorldTests.cs`: picks against the old method on 64 timelines, looks per event, bytes allocated per snapshot, snapshots on a worker, thinning, and rewinds into thinned stretches; 4,048 console checks. Costs are counted, not timed, so a busy machine can't fail them.
+
 ### 6.19 M8: Technology (complete, first pass)
 
 - **What exists:**
@@ -1317,4 +1353,6 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-24 | Skins (6.36, D120): a picker in Settings, Night Sky moved onto the new base, then Atlas (the default) finished: its map, page, ruler, type and sounds |
 | 2026-12-24 | Greek Vase finished (6.36): its map, ring, layout, fonts and sounds |
 | 2026-12-24 | The freeze (6.37, D121): paced frames; loads, rewinds and saves on a worker; faults contained; a stall log; `tools/soak.sh`; 494 viewer checks |
+| 2026-12-24 | Hunting a freeze in Core (6.38): `civsim fuzz` and `bench start`, eight robustness fixes, save version 3; 4,036 checks; hashes unchanged |
+| 2026-12-24 | Old worlds without the stalls (6.39): faster timeline and snapshots, rewind snapshots thinned with age, `civsim bench old`; 4,048 checks; hashes and save format unchanged |
 | 2026-12-22 | Unity viewer, twelfth pass (6.27): fast Load and "Load with history", snapshots while playing for rewinds, added commodities' colours and deposit levers; 322 viewer checks |

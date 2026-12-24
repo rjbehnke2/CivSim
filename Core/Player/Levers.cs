@@ -434,7 +434,7 @@ namespace CivSim.Core.Player
             if (settlement == target || radius <= 0) return 0;
             var seen = new HashSet<int> { target };
             var frontier = new List<int> { target };
-            for (int r = 1; r <= radius; r++)
+            for (int r = 1; r <= radius && frontier.Count > 0; r++)
             {
                 var next = new List<int>();
                 foreach (int id in frontier)

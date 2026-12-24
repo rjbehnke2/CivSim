@@ -197,6 +197,7 @@ namespace CivSim.Core.Player
             var f = new Forecast();
             if (plan.Kind == LeverKind.Raise)
             {
+                if (plan.Settlement <= 0 || plan.Settlement > w.Settlements.Count) return f; // no town chosen yet
                 f.Notes.Add("an ordinary person rises to notice; they may lead the discontented");
                 var s = w.Settlements[plan.Settlement - 1];
                 f.UnrestRisk = Math.Min(1, Simulator.AdultGrievance(w, s) * (0.5 + plan.Strength));
@@ -205,23 +206,24 @@ namespace CivSim.Core.Player
             if (plan.Character <= 0 || plan.Character > w.Characters.Count) return f;
             var ch = w.CharacterById(plan.Character);
             var pol = PolitySystem.Of(w, w.Settlements[ch.Settlement - 1]);
+            string name = Story.Names.Character(w, ch.Id); // Character.Name is never set: names come from the seed
             switch (plan.Kind)
             {
                 case LeverKind.Vision:
-                    f.Notes.Add(ch.Name + " will pursue " + Dream(plan.Ambition) + (ch.Ambition != AmbitionKind.None && ch.AmbitionOutcome == 0 ? ", giving up " + Dream(ch.Ambition) : ""));
+                    f.Notes.Add(name + " will pursue " + Dream(plan.Ambition) + (ch.Ambition != AmbitionKind.None && ch.AmbitionOutcome == 0 ? ", giving up " + Dream(ch.Ambition) : ""));
                     if (plan.Ambition == AmbitionKind.Power && pol != null) { f.UnrestRisk = Math.Min(1, 0.3 * (1 - pol.Legitimacy) * (0.5 + ch.Standing)); f.Notes.Add("a plot against the ruler is possible"); }
                     if (plan.Ambition == AmbitionKind.Revenge) f.Notes.Add("violence is possible");
                     break;
                 case LeverKind.Whisper:
                     if (plan.GrudgeKind == GrudgeTarget.Character && plan.GrudgeTarget > 0 && plan.GrudgeTarget <= w.Characters.Count)
                     {
-                        f.Notes.Add(ch.Name + " will resent " + w.CharacterById(plan.GrudgeTarget).Name + "; a rivalry may follow" + (plan.Strength > 0.6 ? ", even violence" : ""));
+                        f.Notes.Add(name + " will resent " + Story.Names.Character(w, plan.GrudgeTarget) + "; a rivalry may follow" + (plan.Strength > 0.6 ? ", even violence" : ""));
                         if (pol != null && pol.Ruler == plan.GrudgeTarget) f.UnrestRisk = Math.Min(1, 0.4 * plan.Strength * (0.5 + ch.Standing));
                     }
-                    else if (plan.GrudgeTarget > 0 && plan.GrudgeTarget <= w.Polities.Count) f.Notes.Add(ch.Name + " will resent " + CivSim.Core.Story.Names.Polity(w, plan.GrudgeTarget) + " and may urge war on it");
+                    else if (plan.GrudgeTarget > 0 && plan.GrudgeTarget <= w.Polities.Count) f.Notes.Add(name + " will resent " + CivSim.Core.Story.Names.Polity(w, plan.GrudgeTarget) + " and may urge war on it");
                     break;
                 case LeverKind.Inspire:
-                    f.Notes.Add(plan.Idea > 0 && plan.Idea <= w.Ideas.Count ? ch.Name + " will take up " + w.IdeaById(plan.Idea).Name + " and preach it" : ch.Name + " will found a new faith");
+                    f.Notes.Add(plan.Idea > 0 && plan.Idea <= w.Ideas.Count ? name + " will take up " + w.IdeaById(plan.Idea).Name + " and preach it" : name + " will found a new faith");
                     break;
             }
             return f;
