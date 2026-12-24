@@ -22,7 +22,7 @@ public sealed class FuzzOptions
     /// <summary>Years to play after the warm-up.</summary>
     public int Years = 200;
     public int Warmup = 60;
-    /// <summary>A scenario id, "free", or null: the seed decides.</summary>
+    /// <summary>A scenario id, "free", or null: the seed decides, and it changes now and then. One given is started again once over.</summary>
     public string Scenario;
     /// <summary>Settlements at the start (0: the seed decides, usually the game's 50).</summary>
     public int Settlements;
@@ -176,7 +176,8 @@ public sealed class FuzzGame
         while (_w.Season < end && steps++ < 6 * _o.Years) // rewinds give some years back
         {
             Player(style, ref hot, spam);
-            if (Chance(0.01)) { var id = Pick(ids); if (id == "free") { Note("stop the scenario"); Scenarios.Stop(_w); } else StartScenario(id, Chance(0.3) ? _r.NextInt(80) - 3 : 0); }
+            if (_o.Scenario != null) { if (_w.Player.Scenario == null || _w.Player.Scenario.Outcome != 0 && Chance(0.05)) { if (scenario != "free") StartScenario(scenario, 0); } }
+            else if (Chance(0.01)) { var id = Pick(ids); if (id == "free") { Note("stop the scenario"); Scenarios.Stop(_w); } else StartScenario(id, Chance(0.3) ? _r.NextInt(80) - 3 : 0); }
             if (Chance(0.01)) { var m = (StorytellerMode)_r.NextInt(4); Note("storyteller " + m); PlayerSystem.SetStoryteller(_w, m); }
             if (Chance(0.05)) ReadStory();
             if (Chance(0.02)) { _last = Save(); if (Chance(0.6)) Load(); }
@@ -196,7 +197,7 @@ public sealed class FuzzGame
             Note("replay from the start");
             var w = Timed("replay begin", () => Replay.Begin(g));
             Replay.To(g, g.Season, w, x => Timed("replay season", () => Simulator.Step(x)));
-            if (w.StateHash() != g.Hash) throw new FuzzFailure("DIVERGED: replayed from the start " + w.StateHash().ToString("x16") + ", played through saves and loads " + g.Hash.ToString("x16") + FirstDifference(w, _w));
+            if (w.StateHash() != g.Hash || !Same(w, _w)) throw new FuzzFailure("DIVERGED: replayed from the start " + w.StateHash().ToString("x16") + ", played through saves and loads " + g.Hash.ToString("x16") + FirstDifference(w, _w));
         }
     }
 
@@ -345,10 +346,13 @@ public sealed class FuzzGame
         // Step both once: a restored world must also go on alike, not only hash alike.
         var twin = Timed("clone", () => Snapshot.Clone(_w));
         for (int i = 0; i < 5; i++) { Timed("season", () => Simulator.Step(w)); Timed("season", () => Simulator.Step(twin)); }
-        Must(w.StateHash() == twin.StateHash(), "five seasons after loading, the loaded world differs from the one played on" + FirstDifference(w, twin));
+        Must(w.StateHash() == twin.StateHash() && Same(w, twin), "five seasons after loading, the loaded world differs from the one played on" + FirstDifference(w, twin));
         _w = Timed("load", () => Replay.Load(g));
         _last = g; Loads++;
     }
+
+    /// <summary>Whether two worlds are alike in every field, not only those the hash covers (memos aside).</summary>
+    private static bool Same(World a, World b) { return Snapshot.Take(a).Data.AsSpan().SequenceEqual(Snapshot.Take(b).Data) || FirstField(a, b) == null; }
 
     private void Rewind()
     {
@@ -537,6 +541,36 @@ public sealed class FuzzGame
             if (a.Chronicle[i].ToString() != b.Chronicle[i].ToString()) return "\n  first different event: " + a.Chronicle[i] + "\n                    and: " + b.Chronicle[i];
         for (int i = 0; i < Math.Min(a.Settlements.Count, b.Settlements.Count); i++)
             if (a.Settlements[i].FoodStores != b.Settlements[i].FoodStores || a.Settlements[i].Population != b.Settlements[i].Population) return " (settlement " + (i + 1) + ")";
-        return " (chronicles alike: " + a.Chronicle.Count + " and " + b.Chronicle.Count + " events)";
+        return "\n  first different field: " + (FirstField(a, b) ?? "none (only how objects are shared)");
+    }
+
+    /// <summary>The first field in which two graphs differ, walking both alike; null if none does. Memos are passed over: they are built when first
+    /// asked for, which reading the story or a forecast may be the first to do.</summary>
+    private static string FirstField(object a, object b)
+    {
+        var seen = new HashSet<object>(ByRef.Instance);
+        var todo = new Stack<(object a, object b, string path)>();
+        todo.Push((a, b, "world"));
+        while (todo.Count > 0)
+        {
+            var (x, y, path) = todo.Pop();
+            if (x == null && y == null) continue;
+            if (x == null || y == null || x.GetType() != y.GetType()) return path + ": " + (x ?? "null") + " and " + (y ?? "null");
+            var t = x.GetType();
+            if (t.IsPrimitive || t.IsEnum || x is string) { if (!x.Equals(y)) return path + ": " + x + " and " + y; continue; }
+            if (x is Delegate || x is WorldDefs || !t.IsValueType && !seen.Add(x)) continue;
+            if (x is IEnumerable ex)
+            {
+                var p = new List<object>(); var q = new List<object>();
+                foreach (var v in ex) p.Add(v);
+                foreach (var v in (IEnumerable)y) q.Add(v);
+                if (p.Count != q.Count) return path + ": " + p.Count + " and " + q.Count + " items";
+                for (int i = p.Count - 1; i >= 0; i--) todo.Push((p[i], q[i], path + "[" + i + "]"));
+                continue;
+            }
+            for (var c = t; c != null && c != typeof(object); c = c.BaseType)
+                foreach (var f in c.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)) if (!f.IsNotSerialized && f.Name != "_edgeIndex") todo.Push((f.GetValue(x), f.GetValue(y), path + "." + f.Name));
+        }
+        return null;
     }
 }
