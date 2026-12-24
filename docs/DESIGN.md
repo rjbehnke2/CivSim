@@ -1064,7 +1064,7 @@ The user chose this look from three mockups. No feature was removed; what the te
 
 A skin is a whole look with its own sounds. There are three: **Atlas** (the default), **Night Sky** (6.34 and 6.35, unchanged) and **Greek Vase**. The picker is on the Settings page of the start and pause menus; it changes the skin at once with the game going on, and the choice is kept in PlayerPrefs (`kleio.skin`). `-kleioSkin <atlas|night|vase>` sets it for one scripted run. A skin only shows the world (D120): it is never in a save, and reads the world without touching it.
 
-**State.** The foundation, Night Sky and Atlas are complete. Greek Vase is a placeholder (`Unfinished`): its colours are its own, its map and timeline a simple beginning, its layout the usual one and its sounds Night Sky's.
+**State.** All three skins are complete.
 
 **Atlas.** A page of a hand-tinted printed atlas: paper, ink and one red, Libre Caslon for names and titles and Alegreya Sans for the rest.
 - The map lies in a frame lettered along the top and numbered down the side. The squares belong to the land (`AtlasMap.SquareOf`), so a town's square ("G4") stays the same in any window. `AtlasLand` paints the land and its washes on a worker (about 0.3-0.5 s at 1280 x 1280): realms, wars (faint at peace), faiths, learning and soil. Towns are blank where the land carries the colour, capitals black squares.
@@ -1072,6 +1072,13 @@ A skin is a whole look with its own sounds. There are three: **Atlas** (the defa
 - Along the foot runs a ruler of years with the weightiest events named and a red pointer at now.
 - Sounds: a lute's round in G in three-time with a recorder, 88 s; in trouble a clock, low strings and a viol; cues of plucked strings, recorder, pen, torn paper and stamp.
 - `ViewerCheckAtlas.cs` checks the squares, the inks of the sheet's own rules and the tabs.
+
+**Greek Vase.** Black glaze and fired clay, set in Josefin Sans and Cabin (OFL). The world lies in a round bowl; the band of keys round it is the timeline (`VaseRing`): in a scenario it runs from its start to its deadline, in free play from year 0 to the end of the present century, then again with room for another hundred. The bead is the present, the dots on the outer line the great events (point at one to read it, click to ask why; only the scenario's own while one is played, all of them on the Timeline page). At the left the date, the clock, the goal and the story so far, in whose place the book opens; at the right search, the town or person, the nine views and their legend; below, influence and the levers as sherds.
+
+- Names are black on clay, so the camera clears to clay (what the check reads names against) and the black is laid over it. Names stay inside the bowl (`LabelFits`).
+- There are only seven slips light enough for black names, so lands also have one of nine patterns and an outline (`VaseLand`). A realm or faith keeps its pattern while it has a town, and no two with the same slip wear the same one while a free one is left (`GreekVaseMap.Share`). Swatches in the legend show both. Towns stay black there; in the other views their hearts carry the colour.
+- The sounds are plucked strings (Karplus and Strong's model), a reed pipe, a frame drum, clay and bronze, in seven-beat bars in the Dorian mode on E; 98 s loops.
+- `ViewerCheckVase.cs` checks the patterns, the ring, black on every slip and that all places lie in the bowl.
 
 **Files.** A skin named `Xyz` owns these and nothing else, so skins can be worked on side by side:
 
@@ -1101,7 +1108,7 @@ A new skin is one more line in `Skins.All`. Shared by all: `Viewer.uxml` (the tr
   `Unity -batchmode -nographics -projectPath UnityProject -executeMethod CivSim.Editor.ViewerCheck.RunBatch -kleioSkin vase -logFile check.log` (add `-kleioSoundOut <folder>` for WAV files, a folder for each skin).
 - `Kleio.app/Contents/MacOS/Kleio -kleioSkinCapture <folder>/s.png [-kleioSkins atlas,vase] [-civsimSeed 7] [-civsimYears 80] -screen-width 1600 -screen-height 1000 -logFile <folder>/log.txt` takes twelve pictures of each skin (six views, three pages of the book, the guide, settings, the start menu), then changes skins again and again with sound, and logs how long frames took and whether anything was left behind ("[Kleio skins]").
 - `-kleioMenuCapture` and `-civsimCapture` take `-kleioSkin` too.
-- **Tests:** 560 viewer checks in Atlas and 558 in each of the other two, all passing. In the player a change of skin holds up one frame for about 0.1 s (the map is rebuilt), and the new music is ready about 6 s later.
+- **Tests:** the viewer check passes in all three skins (counts in the changelog). In the player a change of skin holds up one frame for about 0.1 s (the map is rebuilt), and the new music is ready about 6 s later.
 
 ### 6.19 M8: Technology (complete, first pass)
 
@@ -1290,4 +1297,5 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-23 | The night sky look (6.34, D118): full-window map, book, inspector, search, timeline, quick levers; 470 viewer checks |
 | 2026-12-24 | Sound and motion (6.35, D119): synthesised music and cues, event rings, trade lights, gliding camera and panels, a settings page; 480 viewer checks |
 | 2026-12-24 | Skins (6.36, D120): a picker in Settings, Night Sky moved onto the new base, Atlas (the default) and Greek Vase as placeholders; 552 viewer checks |
+| 2026-12-24 | Greek Vase finished (6.36): its map, ring, layout, fonts and sounds |
 | 2026-12-22 | Unity viewer, twelfth pass (6.27): fast Load and "Load with history", snapshots while playing for rewinds, added commodities' colours and deposit levers; 322 viewer checks |

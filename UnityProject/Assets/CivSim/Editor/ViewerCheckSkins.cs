@@ -54,6 +54,7 @@ namespace CivSim.Editor
             foreach (var s in Skins.All) { CheckPalette(s); CheckSheet(s, asked); }
             CheckOwnSounds();
             CheckAtlas(ui);
+            CheckVase(app);
             CheckSwitching(app, ui);
         }
 
