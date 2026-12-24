@@ -550,7 +550,7 @@ namespace CivSim.Core.Save
         {
             _r = new BinaryReader(new MemoryStream(data, offset, data.Length - offset, false), Encoding.UTF8);
             _ext = externals;
-            int n = (int)Var();
+            int n = Count();
             _types = new GraphCodec.Shape[n];
             for (int i = 0; i < n; i++)
             {
@@ -586,6 +586,14 @@ namespace CivSim.Core.Save
                 shift += 7;
                 if (shift > 63) throw new SnapshotException("a damaged snapshot (a number too long)");
             }
+        }
+        /// <summary>A length: every item takes a byte or more, so one longer than what is left is damage, refused before
+        /// anything that size is made.</summary>
+        private int Count()
+        {
+            ulong n = Var();
+            if (n > (ulong)(_r.BaseStream.Length - _r.BaseStream.Position)) throw new SnapshotException("a damaged snapshot (a length of " + n + ")");
+            return (int)n;
         }
         private long Zig() { ulong u = Var(); return (long)(u >> 1) ^ -(long)(u & 1); }
 
@@ -669,7 +677,7 @@ namespace CivSim.Core.Save
             {
                 case GraphCodec.Kind.Array1:
                 {
-                    int n = (int)Var();
+                    int n = Count();
                     var a = Array.CreateInstance(s.Elem, n);
                     _objs.Add(a);
                     if (a is double[] d) { for (int i = 0; i < n; i++) d[i] = _r.ReadDouble(); return a; }
@@ -683,7 +691,7 @@ namespace CivSim.Core.Save
                 }
                 case GraphCodec.Kind.Array2:
                 {
-                    int n0 = (int)Var(), n1 = (int)Var();
+                    int n0 = Count(), n1 = Count();
                     var a = Array.CreateInstance(s.Elem, n0, n1);
                     _objs.Add(a);
                     for (int i = 0; i < n0; i++) for (int j = 0; j < n1; j++) a.SetValue(Value(s.Elem), i, j);
@@ -691,7 +699,7 @@ namespace CivSim.Core.Save
                 }
                 case GraphCodec.Kind.List:
                 {
-                    int n = (int)Var();
+                    int n = Count();
                     var l = (IList)Activator.CreateInstance(s.Type, n);
                     _objs.Add(l);
                     for (int i = 0; i < n; i++) l.Add(Value(s.Elem));
@@ -717,7 +725,7 @@ namespace CivSim.Core.Save
         {
             var coll = Activator.CreateInstance(s.Type);
             _objs.Add(coll);
-            int slots = (int)Var();
+            int slots = Count();
             var keyType = dict ? s.Key : s.Elem;
             var keys = new object[slots]; var values = dict ? new object[slots] : null;
             var fill = new int[slots];

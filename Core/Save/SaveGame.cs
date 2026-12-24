@@ -149,7 +149,16 @@ namespace CivSim.Core.Save
             return Parse(text.ToString());
         }
 
+        /// <summary>A save from its JSON. Whatever is wrong with it (a field missing, of another type or out of range, an
+        /// unknown choice), it is refused with a FormatException, which is what callers look for.</summary>
         public static SaveGame FromJson(JsonValue o)
+        {
+            try { return Read(o); }
+            catch (Exception e) when (e is NullReferenceException || e is ArgumentException || e is InvalidOperationException || e is InvalidCastException || e is OverflowException)
+            { throw new FormatException("a damaged save (" + e.Message + ")", e); }
+        }
+
+        private static SaveGame Read(JsonValue o)
         {
             if (o.Get("format")?.AsString() != "civsim-save") throw new FormatException("not a CivSim save");
             foreach (var key in new[] { "version", "seed", "season", "hash" })

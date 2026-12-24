@@ -115,7 +115,7 @@ namespace CivSim.Core.Save
                 return w;
             }
             catch (EndOfStreamException) { throw new SnapshotException("a damaged snapshot (it ends early)"); }
-            catch (Exception e) when (e is InvalidCastException || e is ArgumentException || e is IndexOutOfRangeException || e is OverflowException || e is System.Reflection.TargetInvocationException)
+            catch (Exception e) when (!(e is SnapshotException)) // whatever the damage led to: loading falls back to the log
             { throw new SnapshotException("a damaged snapshot (" + e.Message + ")"); }
         }
 

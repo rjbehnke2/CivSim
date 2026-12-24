@@ -141,16 +141,21 @@ namespace CivSim.Core.Data
         public static JsonValue Parse(string text)
         {
             int i = 0;
-            var v = ParseValue(text, ref i);
+            var v = ParseValue(text, ref i, 0);
             Skip(text, ref i);
             if (i != text.Length) throw new FormatException("JSON: unexpected text at " + i);
             return v;
         }
 
+        /// <summary>How deep values may nest: far more than any save or pack needs, and far less than would overflow the
+        /// stack, which ends the program where an error would only refuse the file.</summary>
+        private const int MaxDepth = 200;
+
         private static void Skip(string t, ref int i) { while (i < t.Length && char.IsWhiteSpace(t[i])) i++; }
 
-        private static JsonValue ParseValue(string t, ref int i)
+        private static JsonValue ParseValue(string t, ref int i, int depth)
         {
+            if (depth > MaxDepth) throw new FormatException("JSON: nested too deeply at " + i);
             Skip(t, ref i);
             if (i >= t.Length) throw new FormatException("JSON: unexpected end");
             char c = t[i];
@@ -165,7 +170,7 @@ namespace CivSim.Core.Data
                     string key = ParseString(t, ref i);
                     Skip(t, ref i);
                     Expect(t, ref i, ':');
-                    o.Fields.Add(new KeyValuePair<string, JsonValue>(key, ParseValue(t, ref i)));
+                    o.Fields.Add(new KeyValuePair<string, JsonValue>(key, ParseValue(t, ref i, depth + 1)));
                     Skip(t, ref i);
                     if (i < t.Length && t[i] == ',') { i++; continue; }
                     Expect(t, ref i, '}');
@@ -179,7 +184,7 @@ namespace CivSim.Core.Data
                 if (i < t.Length && t[i] == ']') { i++; return a; }
                 while (true)
                 {
-                    a.Items.Add(ParseValue(t, ref i));
+                    a.Items.Add(ParseValue(t, ref i, depth + 1));
                     Skip(t, ref i);
                     if (i < t.Length && t[i] == ',') { i++; continue; }
                     Expect(t, ref i, ']');
@@ -220,6 +225,7 @@ namespace CivSim.Core.Data
                 char c = t[i++];
                 if (c == '"') return sb.ToString();
                 if (c != '\\') { sb.Append(c); continue; }
+                if (i >= t.Length) throw new FormatException("JSON: unterminated string");
                 char e = t[i++];
                 switch (e)
                 {
@@ -231,7 +237,9 @@ namespace CivSim.Core.Data
                     case 'n': sb.Append('\n'); break;
                     case 'r': sb.Append('\r'); break;
                     case 't': sb.Append('\t'); break;
-                    case 'u': sb.Append((char)Convert.ToInt32(t.Substring(i, 4), 16)); i += 4; break;
+                    case 'u':
+                        if (i + 4 > t.Length || !int.TryParse(t.Substring(i, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int code)) throw new FormatException("JSON: bad escape \\u at " + i);
+                        sb.Append((char)code); i += 4; break;
                     default: throw new FormatException("JSON: bad escape \\" + e);
                 }
             }
