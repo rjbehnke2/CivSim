@@ -1929,7 +1929,7 @@ namespace CivSim.Viewer
                     ? (app.SelectedSettlement > 0 ? Names.Settlement(w, app.SelectedSettlement) + ": " : "No settlement selected: ")
                     : "All settlements: ")
                 + N(matched) + " events" + (matched > chronicleItems.Count ? ", newest " + chronicleItems.Count + " shown" : "")
-                + ". Click an event to ask why; blue rows also open the person.";
+                + ". Click an event to ask why; coloured rows also open the person.";
             chronicleList.ClearSelection();
             chronicleList.RefreshItems();
         }
