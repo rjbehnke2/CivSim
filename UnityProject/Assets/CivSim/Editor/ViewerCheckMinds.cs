@@ -487,6 +487,7 @@ namespace CivSim.Editor
             CheckPeopleFilters(app, ui, living);
             CheckSky(app, ui);
             CheckSound(app, ui);
+            CheckStalls(app, ui); // nothing that freezes the game (6.36)
             ui.SelectTab(ViewerUI.Tab.Chronicle);
         }
 
