@@ -5,11 +5,13 @@ namespace CivSim.Core.Stats
 {
     public static class NormalMath
     {
-        /// <summary>Standard normal CDF (Marsaglia 2004 series; ~1e-15 absolute error).</summary>
+        /// <summary>Standard normal CDF (Marsaglia 2004 series; ~1e-15 absolute error). NaN gives NaN: the series ends when
+        /// a term no longer changes the sum, which a sum that is not a number never does (nor equals itself).</summary>
         public static double Cdf(double x)
         {
-            if (x < -38.0) return 0.0;
-            if (x > 38.0) return 1.0;
+            if (double.IsNaN(x)) return x;
+            if (x < -37.0) return 0.0; // the series overflows a little past 37.6
+            if (x > 37.0) return 1.0;
             double s = x, t = 0.0, b = x, q = x * x, i = 1.0;
             while (s != t)
             {
