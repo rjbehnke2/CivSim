@@ -11,7 +11,7 @@ The full design, decisions, progress, and open questions live in [docs/DESIGN.md
 | `Core/` | Engine-independent simulation library (netstandard2.1, C# 9). Also a Unity local package (`package.json` + `CivSim.Core.asmdef`). |
 | `Core.Tests/` | Dependency-free test runner. |
 | `docs/` | Design and progress document. |
-| `Sim.Cli/` | Headless runner: `civsim run`, `batch` (outcome distributions across seeds), `people` (biographies and causal chains), `analyze` (balance report: demography, event tolls, causes, variety). |
+| `Sim.Cli/` | Headless runner: `civsim run`, `batch` (outcome distributions across seeds), `people` (biographies and causal chains), `analyze` (balance report: demography, event tolls, causes, variety), `fuzz` (random and hostile play, looking for hangs, crashes and broken worlds). |
 | `UnityProject/` | Unity 6000.7.1f1 project (URP) that references `Core/` as a local package. Viewer not built yet. |
 
 ## Running the tests
