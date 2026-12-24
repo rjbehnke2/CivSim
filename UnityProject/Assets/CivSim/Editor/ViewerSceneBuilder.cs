@@ -106,7 +106,7 @@ namespace CivSim.Editor
             cam.orthographic = true;
             cam.orthographicSize = 6;
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.08f, 0.09f, 0.11f);
+            cam.backgroundColor = new Color(0.04f, 0.063f, 0.16f);
             cam.nearClipPlane = 0.3f;
             cam.farClipPlane = 100f;
             camGo.transform.position = new Vector3(4, 4, -10);

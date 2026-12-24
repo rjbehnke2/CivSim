@@ -38,17 +38,17 @@ namespace CivSim.Viewer
         [Tooltip("Optional sprite material (unlit). Left empty, sprites use Unity's default sprite material.")]
         public Material SpriteMaterial;
 
-        public static readonly Color EmptyColor = new Color(0.45f, 0.47f, 0.5f, 0.35f);
-        public static readonly Color NormalColor = new Color(0.42f, 0.78f, 0.45f);
-        public static readonly Color FamineColor = new Color(0.93f, 0.35f, 0.22f);
-        public static readonly Color RiotColor = new Color(0.98f, 0.8f, 0.2f);
-        public static readonly Color EdgeColor = new Color(0.55f, 0.6f, 0.68f, 0.35f);
+        public static readonly Color EmptyColor = new Color(0.56f, 0.63f, 0.9f, 0.4f);
+        public static readonly Color NormalColor = new Color(0.5f, 0.88f, 0.69f);
+        public static readonly Color FamineColor = new Color(1f, 0.42f, 0.36f);
+        public static readonly Color RiotColor = new Color(1f, 0.82f, 0.35f);
+        public static readonly Color EdgeColor = new Color(0.56f, 0.63f, 0.9f, 0.24f);
         public static readonly Color SelectionColor = Color.white;
         /// <summary>Faith mode: a settlement where no belief holds a majority.</summary>
-        public static readonly Color NoFaithColor = new Color(0.62f, 0.63f, 0.66f);
+        public static readonly Color NoFaithColor = new Color(0.72f, 0.75f, 0.86f);
         public static readonly Color HolySiteColor = new Color(1f, 0.84f, 0.3f);
         public static readonly Color RivalryColor = new Color(0.95f, 0.22f, 0.2f, 0.85f);
-        static readonly Color MarkerOutline = new Color(0.06f, 0.07f, 0.09f, 0.95f);
+        static readonly Color MarkerOutline = new Color(0.05f, 0.07f, 0.18f, 0.95f);
 
         public enum MapMode { State, Faith, Technology, Soil, Polity, Wars, Trade, Resources, People }
         /// <summary>What the disc colours show: settlement state (default), majority belief, known techniques, soil quality or polity.</summary>
@@ -57,10 +57,10 @@ namespace CivSim.Viewer
         /// <summary>The polity whose members are ringed (polity id), or 0 for none.</summary>
         public int HighlightPolity;
         /// <summary>Polity mode: a settlement in no polity.</summary>
-        public static readonly Color IndependentColor = new Color(0.55f, 0.56f, 0.6f);
+        public static readonly Color IndependentColor = new Color(0.87f, 0.9f, 1f);
         public static readonly Color PolityRingColor = new Color(1f, 1f, 1f, 0.9f);
         /// <summary>Realm lines (links inside a polity) in map units, and the capital marker's size.</summary>
-        public const float RealmWidth = 0.075f, CapitalSize = 0.17f;
+        public const float RealmWidth = 0.035f, CapitalSize = 0.14f;
 
         /// <summary>The war whose two sides are ringed and whose front is marked in any mode (war id), or 0 for none.</summary>
         public int HighlightWar;
@@ -71,7 +71,7 @@ namespace CivSim.Viewer
         public static readonly Color ConquestColor = new Color(0.62f, 0.05f, 0.1f);
         public static readonly Color TributeColor = new Color(1f, 0.82f, 0.32f, 0.95f);
         /// <summary>Wars mode: what peaceful discs are blended toward (they read as muted).</summary>
-        public static readonly Color MuteColor = new Color(0.2f, 0.22f, 0.26f);
+        public static readonly Color MuteColor = new Color(0.16f, 0.2f, 0.42f);
         public const float MuteAmount = 0.62f;
         /// <summary>A conquest this recent (years) is marked in Wars mode.</summary>
         public const int RecentConquestYears = 25;
@@ -88,7 +88,7 @@ namespace CivSim.Viewer
 
         /// <summary>A riot within this many seasons counts as recent.</summary>
         public const int RecentRiotSeasons = 4;
-        const float EmptyDiameter = 0.1f, MinDiameter = 0.12f, MaxDiameter = 0.6f, EdgeWidth = 0.025f;
+        const float EmptyDiameter = 0.05f, MinDiameter = 0.12f, MaxDiameter = 0.42f, EdgeWidth = 0.014f;
 
         /// <summary>Rivalry line width in map units: at least the minimum, plus the scale times the strength.</summary>
         public const float RivalryMinWidth = 0.035f, RivalryWidthScale = 0.12f;
@@ -111,9 +111,11 @@ namespace CivSim.Viewer
         Transform[] templeOutlines = Array.Empty<Transform>();
         SpriteRenderer[] holyMarks = Array.Empty<SpriteRenderer>();
         SpriteRenderer[] rivalryLines = Array.Empty<SpriteRenderer>();
-        Transform selection;
+        SpriteRenderer[] glows = Array.Empty<SpriteRenderer>(), cores = Array.Empty<SpriteRenderer>();
+        const float GlowSize = 5f, GlowAlpha = 0.36f, CoreSize = 0.5f;
+        Transform selection, glowRoot;
         float side = 1f;
-        static Sprite discSprite, squareSprite, ringSprite, starSprite, triangleSprite;
+        static Sprite discSprite, squareSprite, ringSprite, starSprite, triangleSprite, glowSprite, reticleSprite, skySprite;
 
         public int SiteObjectCount { get { return sitesRoot != null ? sitesRoot.childCount : 0; } }
         public int EdgeObjectCount { get { return edgesRoot != null ? edgesRoot.childCount : 0; } }
@@ -175,6 +177,7 @@ namespace CivSim.Viewer
         public void Build(World w)
         {
             DestroyChild(sitesRoot); DestroyChild(edgesRoot); DestroyChild(selection);
+            DestroyChild(glowRoot);
             DestroyChild(templesRoot); DestroyChild(holyRoot); DestroyChild(rivalryRoot); DestroyChild(techRoot);
             DestroyChild(realmRoot); DestroyChild(capitalRoot); DestroyChild(polityRingRoot);
             DestroyChild(warRingRoot); DestroyChild(frontRoot); DestroyChild(frontLineRoot); DestroyChild(conquestRoot); DestroyChild(tributeRoot);
@@ -235,13 +238,21 @@ namespace CivSim.Viewer
             }
 
             sitesRoot = NewChild("Sites", transform).transform;
+            glowRoot = NewChild("Glows", transform).transform;
             discs = new SpriteRenderer[w.Sites.Count];
+            glows = new SpriteRenderer[w.Sites.Count]; cores = new SpriteRenderer[w.Sites.Count];
             for (int i = 0; i < w.Sites.Count; i++)
             {
                 var s = w.Sites[i];
                 var sr = NewSprite("Site " + s.Id, sitesRoot, discSprite, 2);
                 sr.transform.localPosition = new Vector2((float)s.X, (float)s.Y);
                 discs[i] = sr;
+                glows[i] = NewSprite("Glow " + s.Id, glowRoot, glowSprite, -1);
+                glows[i].transform.localPosition = sr.transform.localPosition;
+                cores[i] = NewSprite("Heart", sr.transform, discSprite, 2);
+                cores[i].transform.localPosition = new Vector3(0, 0, -0.01f);
+                cores[i].transform.localScale = new Vector3(CoreSize, CoreSize, 1);
+                cores[i].color = new Color(1, 1, 1, 0.6f);
             }
 
             templesRoot = NewChild("Temples", transform).transform;
@@ -307,12 +318,13 @@ namespace CivSim.Viewer
             BuildPeopleLayers(w);
             BuildPlayerLayers(w);
 
-            var sel = NewSprite("Selection", transform, ringSprite, 3);
+            var sel = NewSprite("Selection", transform, reticleSprite, 3);
             sel.color = SelectionColor;
             selection = sel.transform;
             selection.gameObject.SetActive(false);
 
-            FitCamera();
+            EnsureSky();
+            FitCamera(viewport);
         }
 
         int edgeCountBuilt = -1;
@@ -346,11 +358,15 @@ namespace CivSim.Viewer
                 if (s == null) { d = EmptyDiameter; c = EmptyColor; }
                 else
                 {
-                    d = Mathf.Clamp(MinDiameter + 0.25f * Mathf.Sqrt((float)(s.Population / reference)), MinDiameter, MaxDiameter);
+                    d = Mathf.Clamp(MinDiameter + 0.13f * Mathf.Sqrt((float)(s.Population / reference)), MinDiameter, MaxDiameter);
                     c = ColorFor(w, s, Mode);
                 }
                 discs[i].transform.localScale = new Vector3(d, d, 1);
                 discs[i].color = c;
+                // A town shines: a glow in its colour and a pale heart.
+                glows[i].gameObject.SetActive(s != null);
+                cores[i].gameObject.SetActive(s != null);
+                if (s != null) { glows[i].transform.localScale = new Vector3(d * GlowSize, d * GlowSize, 1); glows[i].color = new Color(c.r, c.g, c.b, GlowAlpha); }
             }
             RefreshReligion(w);
             RefreshTechRings(w);
@@ -366,7 +382,7 @@ namespace CivSim.Viewer
             {
                 var disc = discs[sel.SiteId - 1].transform;
                 selection.localPosition = disc.localPosition;
-                float r = Mathf.Max(disc.localScale.x, MinDiameter) + 0.12f;
+                float r = Mathf.Max(disc.localScale.x, MinDiameter) + 0.45f;
                 selection.localScale = new Vector3(r, r, 1);
             }
         }
@@ -672,7 +688,7 @@ namespace CivSim.Viewer
         {
             if (polityId <= 0) return IndependentColor;
             float h = (float)((polityId * 0.6180339887 + 0.53) % 1.0);
-            float sat = polityId % 3 == 0 ? 0.5f : polityId % 3 == 1 ? 0.7f : 0.85f, val = polityId % 2 == 0 ? 0.92f : 0.78f;
+            float sat = polityId % 3 == 0 ? 0.42f : polityId % 3 == 1 ? 0.52f : 0.62f, val = polityId % 2 == 0 ? 1f : 0.92f;
             return Color.HSVToRGB(h, sat, val);
         }
 
@@ -796,7 +812,7 @@ namespace CivSim.Viewer
         {
             if (ideaId <= 0) return NoFaithColor;
             float h = (float)((ideaId * 0.6180339887 + 0.07) % 1.0);
-            float sat = ideaId % 3 == 1 ? 0.55f : 0.75f, val = ideaId % 2 == 0 ? 0.95f : 0.8f;
+            float sat = ideaId % 3 == 1 ? 0.42f : 0.58f, val = ideaId % 2 == 0 ? 1f : 0.9f;
             return Color.HSVToRGB(h, sat, val);
         }
 
@@ -820,23 +836,55 @@ namespace CivSim.Viewer
             {
                 var s = SettlementAt(w, w.Sites[i]);
                 if (s == null) continue;
-                float radius = Mathf.Max(discs[i].transform.localScale.x * 0.5f, 0.2f);
+                float radius = Mathf.Max(discs[i].transform.localScale.x * 0.5f, 0.24f);
                 float d = Vector2.Distance(mapPoint, discs[i].transform.localPosition);
                 if (d <= radius && d < bestD) { bestD = d; best = s.Id; }
             }
             return best;
         }
 
-        /// <summary>Centre the camera on the map and fit the whole square in its view, with a margin.</summary>
-        public void FitCamera()
+        Rect viewport = new Rect(0, 0, 1, 1);
+        Transform sky;
+
+        /// <summary>The camera fills the window; place it so that the whole map square, with a margin, fits the part of the
+        /// window that is free of cards (in normalized screen coordinates, origin bottom left).</summary>
+        public void FitCamera(Rect free)
         {
             if (MapCamera == null) return;
+            if (free.width <= 0.01f || free.height <= 0.01f) free = new Rect(0, 0, 1, 1);
+            viewport = free;
             MapCamera.orthographic = true;
-            float half = side * 0.5f + 0.6f;
+            float half = side * 0.5f + 0.35f;
             float aspect = Mathf.Max(0.1f, MapCamera.aspect);
-            MapCamera.orthographicSize = Mathf.Max(half, half / aspect);
-            MapCamera.transform.position = transform.position + new Vector3(side * 0.5f, side * 0.5f, -10f);
+            // Half the window's height in map units: large enough for the square in the free part both ways.
+            float size = Mathf.Max(half / free.height, half / (free.width * aspect));
+            MapCamera.orthographicSize = size;
+            var off = new Vector2((free.center.x - 0.5f) * 2 * size * aspect, (free.center.y - 0.5f) * 2 * size);
+            MapCamera.transform.position = transform.position + new Vector3(side * 0.5f - off.x, side * 0.5f - off.y, -10f);
             MapCamera.transform.rotation = Quaternion.identity;
+            if (sky != null)
+            {
+                sky.localPosition = new Vector3(side * 0.5f - off.x, side * 0.5f - off.y, 1);
+                sky.localScale = new Vector3(2 * size * aspect, 2 * size, 1);
+            }
+        }
+
+        /// <summary>The night behind the map: a deep blue sky, and small faint stars that never change (they are scenery).</summary>
+        void EnsureSky()
+        {
+            if (sky != null) return;
+            sky = NewChild("Sky", transform).transform;
+            var back = NewSprite("Night", sky, skySprite, -20);
+            back.transform.localScale = Vector3.one;
+            var rng = new System.Random(9);
+            for (int i = 0; i < 260; i++)
+            {
+                var star = NewSprite("Star", sky, discSprite, -19);
+                float d = 0.0012f + 0.0022f * (float)rng.NextDouble();
+                star.transform.localPosition = new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f, 0);
+                star.transform.localScale = new Vector3(d * 0.6f, d, 1);
+                star.color = new Color(0.85f, 0.9f, 1f, 0.12f + 0.4f * (float)rng.NextDouble());
+            }
         }
 
         /// <summary>A screen pixel position (origin bottom left) to map units.</summary>
@@ -876,6 +924,20 @@ namespace CivSim.Viewer
             if (ringSprite == null) ringSprite = MakeCircle("CivSim ring", 64, 0.78f);
             if (starSprite == null) starSprite = MakeStar("CivSim star", 64);
             if (triangleSprite == null) triangleSprite = MakeTriangle("CivSim triangle", 64);
+            if (glowSprite == null) glowSprite = MakeShade("CivSim glow", 128, 128, (x, y) => { float d = Mathf.Clamp01(1 - Mathf.Sqrt(x * x + y * y)); return new Color(1, 1, 1, d * d * d); });
+            if (skySprite == null) skySprite = MakeShade("CivSim sky", 256, 256, (x, y) =>
+            {
+                float d = Mathf.Clamp01(Mathf.Sqrt((x + 0.1f) * (x + 0.1f) + (y - 0.1f) * (y - 0.1f)) / 1.35f);
+                return Color.Lerp(new Color(0.105f, 0.15f, 0.375f), new Color(0.04f, 0.063f, 0.16f), d * d * (3 - 2 * d));
+            });
+            if (reticleSprite == null) reticleSprite = MakeShade("CivSim reticle", 256, 256, (x, y) =>
+            {
+                float d = Mathf.Sqrt(x * x + y * y), px = 1 / 128f;
+                float ring = Mathf.Clamp01((0.026f - Mathf.Abs(d - 0.66f)) / px + 0.5f);
+                float along = Mathf.Max(Mathf.Abs(x), Mathf.Abs(y)), across = Mathf.Min(Mathf.Abs(x), Mathf.Abs(y));
+                float tick = Mathf.Clamp01((0.026f - across) / px + 0.5f) * Mathf.Clamp01((along - 0.78f) / px + 0.5f) * Mathf.Clamp01((0.97f - along) / px + 0.5f);
+                return new Color(1, 1, 1, Mathf.Max(ring, tick));
+            });
             if (squareSprite == null)
             {
                 var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false) { name = "CivSim square", filterMode = FilterMode.Bilinear };
@@ -884,6 +946,23 @@ namespace CivSim.Viewer
                 tex.SetPixels32(px); tex.Apply();
                 squareSprite = Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
             }
+        }
+
+        /// <summary>A sprite one map unit across from a colour at each point (x and y from -1 to 1).</summary>
+        static Sprite MakeShade(string name, int width, int height, Func<float, float, Color> at)
+        {
+            var tex = new Texture2D(width, height, TextureFormat.RGBA32, false) { name = name, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[width * height];
+            var dither = new System.Random(1); // a slow gradient shows its steps without it
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                {
+                    var c = at((x + 0.5f) / width * 2 - 1, (y + 0.5f) / height * 2 - 1) * 255f;
+                    float n = (float)dither.NextDouble();
+                    px[y * width + x] = new Color32((byte)Mathf.Min(255, c.r + n), (byte)Mathf.Min(255, c.g + n), (byte)Mathf.Min(255, c.b + n), (byte)Mathf.Clamp(c.a, 0, 255));
+                }
+            tex.SetPixels32(px); tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), width);
         }
 
         /// <summary>A white five-pointed star one map unit across, with a dark rim, anti-aliased.</summary>

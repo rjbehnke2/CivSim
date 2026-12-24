@@ -24,8 +24,8 @@ namespace CivSim.Viewer
 
         const float Left = 46, Right = 8, Top = 18, Bottom = 16;
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-        static readonly Color AxisColor = new Color(0.55f, 0.58f, 0.64f);
-        static readonly Color GridColor = new Color(0.32f, 0.35f, 0.4f, 0.7f);
+        static readonly Color AxisColor = new Color(0.64f, 0.68f, 0.86f);
+        static readonly Color GridColor = new Color(0.22f, 0.27f, 0.5f);
         static readonly Color CursorColor = new Color(1f, 1f, 1f, 0.6f);
 
         readonly Label titleLabel, readoutLabel, yMaxLabel, yMidLabel, yMinLabel, xMinLabel, xMaxLabel;

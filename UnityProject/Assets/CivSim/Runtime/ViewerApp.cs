@@ -859,8 +859,8 @@ namespace CivSim.Viewer
         public void OnMapAreaResized()
         {
             if (Map.MapCamera == null) return;
-            if (UI != null) Map.MapCamera.rect = UI.MapViewport();
-            Map.FitCamera();
+            Map.MapCamera.rect = new Rect(0, 0, 1, 1); // the sky fills the window; the map fits the space between the cards
+            Map.FitCamera(UI != null ? UI.MapViewport() : new Rect(0, 0, 1, 1));
         }
 
         // ---------- verification hook ----------
@@ -1215,6 +1215,20 @@ namespace CivSim.Viewer
             }
             Debug.Log("[CivSim viewer] menu capture: saves [" + string.Join(" | ", UI.LoadRowTexts) + "]");
             UI.OnEscape();
+
+            // The night sky layout: a view with the book closed, the search list, a quick lever, the guide.
+            foreach (var shot in new[] { "game", "realms", "search", "lever", "guide" })
+            {
+                if (shot == "game") { StepSeasons(4); UI.CloseBook(); }
+                if (shot == "realms") UI.SetMapMode(MapView.MapMode.Polity);
+                if (shot == "search") UI.SearchText = "or";
+                if (shot == "lever") { UI.SearchText = ""; UI.SetMapMode(MapView.MapMode.State); UI.ClickQuickLever(LeverKind.Bounty, false); }
+                if (shot == "guide") { UI.CloseBook(); UI.ShowGuide("map"); }
+                for (int i = 0; i < 60; i++) yield return null;
+                ScreenCapture.CaptureScreenshot(stem + "-" + shot + ".png");
+                for (int i = 0; i < 10; i++) yield return null;
+            }
+            UI.HideGuide();
 
             var st = World.Player.Scenario;
             if (st != null && st.Outcome == 0) { st.Outcome = 1; st.OutcomeSeason = World.Season; st.Status = "it became a great city"; } // forced, for the picture

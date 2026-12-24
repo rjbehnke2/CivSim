@@ -1,49 +1,8 @@
 .viewer-root {
   flex-grow: 1;
-  color: rgb(225, 228, 232);
-  font-size: 13px;
-}
-
-.top-bar {
-  flex-direction: row;
-  flex-shrink: 0;
-  align-items: center;
-  height: 40px;
-  padding: 0 8px;
-  background-color: rgb(28, 31, 36);
-  border-bottom-width: 1px;
-  border-bottom-color: rgb(60, 64, 72);
-}
-
-.bar-button {
-  min-width: 64px;
-  height: 26px;
-  margin: 0 4px;
-}
-
-.speed-slider {
-  width: 240px;
-  margin: 0 4px 0 12px;
-}
-
-.speed-slider > .unity-label {
-  min-width: 70px;
-}
-
-.speed-label {
-  min-width: 26px;
-  -unity-text-align: middle-left;
-}
-
-.bar-toggle {
-  margin: 0 12px;
-}
-
-.date-label {
-  margin-left: 12px;
+  color: rgb(232, 236, 255);
   font-size: 15px;
-  -unity-font-style: bold;
-  min-width: 170px;
+  -unity-font-definition: url("Fonts/Jost-400-Book.ttf");
 }
 
 .bar-spacer {
@@ -58,30 +17,6 @@
   min-width: 36px;
 }
 
-.body {
-  flex-grow: 1;
-  flex-direction: row;
-  overflow: hidden;
-}
-
-.side-panel {
-  width: 340px;
-  padding: 8px;
-  background-color: rgb(34, 37, 43);
-}
-
-.chronicle-panel {
-  width: 460px;
-  border-left-width: 1px;
-  border-left-color: rgb(60, 64, 72);
-}
-
-.map-area {
-  flex-grow: 1;
-  justify-content: space-between;
-  padding: 6px 8px;
-}
-
 .map-labels {
   position: absolute;
   left: 0;
@@ -89,45 +24,6 @@
   right: 0;
   bottom: 0;
   overflow: hidden;
-}
-
-.map-label {
-  position: absolute;
-  font-size: 11px;
-  color: rgb(235, 238, 242);
-  -unity-text-outline-width: 1px;
-  -unity-text-outline-color: rgb(10, 12, 16);
-  -unity-font-style: bold;
-}
-
-.hover-label {
-  position: absolute;
-  padding: 3px 6px;
-  font-size: 12px;
-  background-color: rgba(20, 22, 26, 0.9);
-  border-width: 1px;
-  border-color: rgb(84, 90, 100);
-  border-radius: 3px;
-}
-
-.map-mode-bar {
-  flex-direction: row;
-  align-items: center;
-}
-
-.mode-button {
-  height: 22px;
-  min-width: 52px;
-  margin: 0 2px;
-}
-
-.faith-legend {
-  flex-direction: row;
-  flex-wrap: wrap;
-  margin-top: 4px;
-  padding: 2px 6px;
-  border-radius: 3px;
-  background-color: rgba(20, 22, 26, 0.82);
 }
 
 .faith-legend-item {
@@ -143,27 +39,10 @@
   margin-right: 4px;
 }
 
-.tab-bar {
-  flex-direction: row;
-  flex-shrink: 0;
-  margin-bottom: 4px;
-}
-
-.tab-button {
-  flex-grow: 1;
-  flex-shrink: 1;
-  min-width: 0;
-  height: 26px;
-  margin: 0 1px;
-  padding-left: 2px;
-  padding-right: 2px;
-  font-size: 11px;
-}
-
 .viewer-root .tab-button.selected,
 .viewer-root .mode-button.selected {
-  background-color: rgb(70, 110, 170);
-  border-color: rgb(110, 150, 210);
+  background-color: rgb(255, 210, 122);
+  border-color: rgb(255, 210, 122);
 }
 
 .tab-content {
@@ -176,25 +55,25 @@
 }
 
 .timeline-section {
-  -unity-font-style: bold;
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
   white-space: normal;
   margin-top: 6px;
-  color: rgb(200, 205, 214);
+  color: rgb(205, 213, 245);
 }
 
 .story-row {
   white-space: normal;
   padding: 2px 4px;
   border-bottom-width: 1px;
-  border-bottom-color: rgb(48, 52, 60);
+  border-bottom-color: rgb(40, 49, 93);
 }
 
 .story-row.link {
-  color: rgb(160, 200, 255);
+  color: rgb(160, 194, 255);
 }
 
 .story-row.link:hover {
-  background-color: rgb(50, 58, 72);
+  background-color: rgb(42, 52, 95);
 }
 
 .faith-row {
@@ -202,11 +81,11 @@
   align-items: center;
   padding: 2px 4px;
   border-bottom-width: 1px;
-  border-bottom-color: rgb(48, 52, 60);
+  border-bottom-color: rgb(40, 49, 93);
 }
 
 .faith-row:hover {
-  background-color: rgb(50, 58, 72);
+  background-color: rgb(42, 52, 95);
 }
 
 .faith-row-text {
@@ -219,9 +98,9 @@
   flex-basis: 0;
   margin-top: 6px;
   padding: 6px;
-  background-color: rgb(44, 48, 56);
+  background-color: rgb(36, 45, 89);
   border-width: 1px;
-  border-color: rgb(70, 76, 86);
+  border-color: rgb(47, 56, 100);
   border-radius: 4px;
 }
 
@@ -244,37 +123,28 @@
 }
 
 .why-line.link {
-  color: rgb(160, 200, 255);
+  color: rgb(160, 194, 255);
 }
 
 .why-line.link:hover {
-  background-color: rgb(56, 64, 80);
-}
-
-.settlement-scroll {
-  flex-shrink: 1;
-  max-height: 55%;
+  background-color: rgb(42, 52, 95);
 }
 
 .legend-label {
-  color: rgb(170, 176, 186);
-  font-size: 12px;
-}
-
-.world-stats {
-  color: rgb(170, 176, 186);
-  font-size: 12px;
   white-space: normal;
+  -unity-text-align: middle-center;
+  color: rgb(163, 174, 219);
+  font-size: 14px;
 }
 
 .panel-title {
   font-size: 15px;
-  -unity-font-style: bold;
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
   margin-bottom: 4px;
 }
 
 .section-title {
-  -unity-font-style: bold;
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
   margin-top: 8px;
   margin-bottom: 2px;
 }
@@ -285,15 +155,9 @@
 
 .panel-hint {
   white-space: normal;
-  color: rgb(150, 156, 166);
-  font-size: 11px;
+  color: rgb(163, 174, 219);
+  font-size: 13px;
   margin-bottom: 4px;
-}
-
-.notables-list {
-  flex-grow: 1;
-  flex-shrink: 1;
-  min-height: 80px;
 }
 
 .notable-button {
@@ -303,19 +167,7 @@
 }
 
 .notable-button.inactive {
-  color: rgb(150, 156, 166);
-}
-
-.character-panel {
-  flex-grow: 2;
-  flex-shrink: 1;
-  min-height: 160px;
-  margin-top: 8px;
-  padding: 6px;
-  background-color: rgb(44, 48, 56);
-  border-width: 1px;
-  border-color: rgb(70, 76, 86);
-  border-radius: 4px;
+  color: rgb(163, 174, 219);
 }
 
 .character-header {
@@ -353,38 +205,38 @@
   white-space: normal;
   padding: 2px 4px;
   border-bottom-width: 1px;
-  border-bottom-color: rgb(48, 52, 60);
+  border-bottom-color: rgb(40, 49, 93);
 }
 
 .chronicle-item.with-character {
-  color: rgb(160, 200, 255);
+  color: rgb(160, 194, 255);
 }
 
 .viewer-root .unity-button {
-  color: rgb(230, 232, 236);
-  background-color: rgb(58, 63, 72);
-  border-color: rgb(84, 90, 100);
+  color: rgb(232, 236, 255);
+  background-color: rgb(42, 52, 95);
+  border-color: rgb(52, 61, 104);
 }
 
 .viewer-root .unity-button:hover {
-  background-color: rgb(74, 80, 92);
+  background-color: rgb(59, 67, 111);
 }
 
 .viewer-root .unity-button:disabled {
-  color: rgb(130, 135, 145);
+  color: rgb(118, 130, 178);
 }
 
 .viewer-root .unity-base-text-field__input {
-  color: rgb(230, 232, 236);
-  background-color: rgb(20, 22, 26);
-  border-color: rgb(84, 90, 100);
+  color: rgb(232, 236, 255);
+  background-color: rgba(8, 13, 36, 0.6);
+  border-color: rgb(52, 61, 104);
 }
 
 .history-chart {
   height: 132px;
   flex-shrink: 0;
   margin-top: 8px;
-  background-color: rgb(28, 31, 36);
+  background-color: rgba(10, 16, 41, 0.45);
   border-radius: 3px;
 }
 
@@ -396,22 +248,22 @@
   position: absolute;
   left: 46px;
   top: 1px;
-  font-size: 11px;
-  -unity-font-style: bold;
-  color: rgb(205, 210, 218);
+  font-size: 13px;
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
+  color: rgb(205, 213, 245);
 }
 
 .history-chart-tick {
   position: absolute;
-  font-size: 10px;
-  color: rgb(150, 156, 166);
+  font-size: 12px;
+  color: rgb(163, 174, 219);
   padding: 0 2px;
 }
 
 .history-chart-readout {
-  font-size: 11px;
+  font-size: 13px;
   white-space: normal;
-  color: rgb(200, 205, 214);
+  color: rgb(205, 213, 245);
   margin: 1px 4px 0 46px;
 }
 
@@ -422,21 +274,21 @@
 }
 
 .history-section {
-  -unity-font-style: bold;
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
   margin-top: 10px;
-  color: rgb(200, 205, 214);
+  color: rgb(205, 213, 245);
 }
 
 .notable-group {
-  -unity-font-style: bold;
-  font-size: 11px;
-  color: rgb(150, 156, 166);
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
+  font-size: 13px;
+  color: rgb(163, 174, 219);
   margin-top: 4px;
 }
 
 .faith-tag {
-  font-size: 10px;
-  -unity-font-style: bold;
+  font-size: 12px;
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
   padding: 0 4px;
   margin-right: 4px;
   border-radius: 3px;
@@ -445,14 +297,14 @@
 }
 
 .faith-tag.belief {
-  background-color: rgb(60, 66, 78);
-  color: rgb(200, 205, 214);
+  background-color: rgb(47, 56, 100);
+  color: rgb(205, 213, 245);
 }
 
 .faith-group {
-  -unity-font-style: bold;
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
   margin-top: 6px;
-  color: rgb(200, 205, 214);
+  color: rgb(205, 213, 245);
 }
 
 .legend-mark {
@@ -465,7 +317,7 @@
   rotate: 45deg;
   border-width: 1px;
   border-color: rgb(16, 18, 22);
-  background-color: rgb(230, 232, 236);
+  background-color: rgb(232, 236, 255);
 }
 
 .legend-mark.holy {
@@ -480,9 +332,9 @@
 }
 
 .faith-legend-group {
-  color: rgb(200, 205, 214);
-  font-size: 12px;
-  -unity-font-style: bold;
+  color: rgb(205, 213, 245);
+  font-size: 14px;
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
   margin-right: 6px;
 }
 
@@ -498,9 +350,9 @@
 }
 
 .tech-domain {
-  -unity-font-style: bold;
-  font-size: 11px;
-  color: rgb(150, 156, 166);
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
+  font-size: 13px;
+  color: rgb(163, 174, 219);
   margin-top: 3px;
 }
 
@@ -510,41 +362,41 @@
 }
 
 .tech-row.link {
-  color: rgb(160, 200, 255);
+  color: rgb(160, 194, 255);
 }
 
 .tech-row.link:hover {
-  background-color: rgb(50, 58, 72);
+  background-color: rgb(42, 52, 95);
 }
 
 .tech-tab-row {
   white-space: normal;
   padding: 3px 4px 0 4px;
   border-top-width: 1px;
-  border-top-color: rgb(48, 52, 60);
+  border-top-color: rgb(40, 49, 93);
 }
 
 .tech-tab-row:hover {
-  background-color: rgb(50, 58, 72);
+  background-color: rgb(42, 52, 95);
 }
 
 .tech-tab-row.selected {
-  background-color: rgb(40, 70, 96);
+  background-color: rgb(61, 62, 85);
 }
 
 .tech-first {
   white-space: normal;
   padding: 0 4px 3px 14px;
-  font-size: 12px;
-  color: rgb(150, 156, 166);
+  font-size: 14px;
+  color: rgb(163, 174, 219);
 }
 
 .tech-first.link {
-  color: rgb(160, 200, 255);
+  color: rgb(160, 194, 255);
 }
 
 .tech-first.link:hover {
-  background-color: rgb(50, 58, 72);
+  background-color: rgb(42, 52, 95);
 }
 
 .legend-mark.knower {
@@ -564,37 +416,37 @@
   flex-basis: 0;
   margin: 2px 0 6px 0;
   padding: 6px;
-  background-color: rgb(44, 48, 56);
+  background-color: rgb(36, 45, 89);
   border-width: 1px;
-  border-color: rgb(70, 76, 86);
+  border-color: rgb(47, 56, 100);
   border-radius: 4px;
 }
 
 .polity-row.selected {
-  background-color: rgb(40, 70, 96);
+  background-color: rgb(61, 62, 85);
 }
 
 .polity-sub {
-  -unity-font-style: bold;
-  font-size: 11px;
-  color: rgb(150, 156, 166);
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
+  font-size: 13px;
+  color: rgb(163, 174, 219);
   margin-top: 4px;
 }
 
 .viewer-root .polity-link {
-  color: rgb(160, 200, 255);
+  color: rgb(160, 194, 255);
 }
 
 .legend-mark.capital {
   border-width: 1px;
   border-color: rgb(16, 18, 22);
-  background-color: rgb(230, 232, 236);
+  background-color: rgb(232, 236, 255);
 }
 
 .legend-mark.realm {
   width: 14px;
   height: 4px;
-  background-color: rgb(200, 205, 214);
+  background-color: rgb(205, 213, 245);
 }
 
 .legend-mark.member {
@@ -721,14 +573,14 @@
 
 .bar-label {
   width: 96px;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .bar-track {
   flex-grow: 1;
   height: 8px;
   border-radius: 2px;
-  background-color: rgb(30, 33, 39);
+  background-color: rgb(54, 63, 106);
   overflow: hidden;
 }
 
@@ -748,7 +600,7 @@
   top: 0;
   bottom: 0;
   width: 1px;
-  background-color: rgb(150, 156, 166);
+  background-color: rgb(163, 174, 219);
 }
 
 .tie-row {
@@ -758,18 +610,18 @@
 }
 
 .tie-row:hover {
-  background-color: rgb(50, 58, 72);
+  background-color: rgb(42, 52, 95);
 }
 
 .tie-text {
   flex-shrink: 1;
   flex-grow: 1;
   white-space: normal;
-  color: rgb(160, 200, 255);
+  color: rgb(160, 194, 255);
 }
 
 .tie-row.inactive .tie-text {
-  color: rgb(150, 156, 166);
+  color: rgb(163, 174, 219);
 }
 
 .viewer-root .tech-row.grudge {
@@ -777,7 +629,7 @@
 }
 
 .mind-note {
-  color: rgb(150, 156, 166);
+  color: rgb(163, 174, 219);
 }
 
 .sort-bar {
@@ -789,13 +641,13 @@
 
 /* Dropdowns: the theme's are light, and the text here is light too. */
 .viewer-root .unity-base-popup-field__input {
-  color: rgb(230, 232, 236);
-  background-color: rgb(20, 22, 26);
-  border-color: rgb(84, 90, 100);
+  color: rgb(232, 236, 255);
+  background-color: rgba(8, 13, 36, 0.6);
+  border-color: rgb(52, 61, 104);
 }
 
 .viewer-root .unity-base-popup-field__arrow {
-  -unity-background-image-tint-color: rgb(190, 196, 206);
+  -unity-background-image-tint-color: rgb(190, 199, 236);
 }
 
 /* The People tab's filters: town, role and name. */
@@ -863,16 +715,6 @@
   background-color: rgb(153, 204, 255);
 }
 
-/* Nine tabs: wrap onto a second row rather than overlap. */
-.viewer-root .tab-bar {
-  flex-wrap: wrap;
-}
-
-.viewer-root .tab-button {
-  min-width: 58px;
-  margin-bottom: 2px;
-}
-
 .viewer-root .character-header {
   flex-shrink: 0;
 }
@@ -899,7 +741,7 @@
 .viewer-root .why-line.your-hand,
 .viewer-root .tech-row.your-hand {
   border-left-width: 3px;
-  border-left-color: rgb(230, 190, 110);
+  border-left-color: rgb(255, 210, 122);
   padding-left: 4px;
 }
 
@@ -919,11 +761,11 @@
 }
 
 .viewer-root .notable-button.lever-row.selected {
-  background-color: rgb(70, 110, 170);
+  background-color: rgb(255, 210, 122);
 }
 
 .plan-title {
-  -unity-font-style: bold;
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
 }
 
 .plan-buttons {
@@ -965,11 +807,11 @@
 }
 
 .viewer-root .tech-row.intervention-row.inactive {
-  color: rgb(170, 176, 186);
+  color: rgb(163, 174, 219);
 }
 
 .viewer-root .tech-row.report-text {
-  color: rgb(170, 180, 196);
+  color: rgb(178, 189, 230);
   padding-left: 8px;
 }
 
@@ -984,10 +826,10 @@
    while it is open), so the backdrop world fills the rest of the window. */
 .viewer-root.menu-open .top-bar,
 .viewer-root.menu-open .side-panel,
-.viewer-root.menu-open .map-top,
-.viewer-root.menu-open .world-stats,
-.viewer-root.menu-open .outcome-banner,
-.viewer-root.menu-open .hint-bar {
+.viewer-root.menu-open .view-rail,
+.viewer-root.menu-open .dock,
+.viewer-root.menu-open .map-foot,
+.viewer-root.menu-open .outcome-banner {
   display: none;
 }
 
@@ -995,9 +837,9 @@
   width: 420px;
   flex-shrink: 0;
   padding: 36px 32px 20px 32px;
-  background-color: rgba(22, 24, 29, 0.97);
+  background-color: rgba(20, 29, 70, 0.94);
   border-right-width: 1px;
-  border-right-color: rgb(60, 64, 72);
+  border-right-color: rgb(52, 61, 104);
 }
 
 .menu-panel.wide {
@@ -1010,24 +852,23 @@
 
 .menu-title {
   font-size: 64px;
-  -unity-font-style: bold;
-  color: rgb(240, 226, 196);
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
+  color: rgb(255, 255, 255);
   margin-bottom: 2px;
   letter-spacing: 4px;
 }
 
 .menu-heading {
   font-size: 26px;
-  -unity-font-style: bold;
-  color: rgb(240, 226, 196);
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
+  color: rgb(255, 255, 255);
   margin-bottom: 4px;
 }
 
 .menu-tagline {
   font-size: 15px;
   white-space: normal;
-  -unity-font-style: italic;
-  color: rgb(190, 196, 206);
+  color: rgb(190, 199, 236);
   margin-bottom: 22px;
 }
 
@@ -1040,12 +881,12 @@
 }
 
 .viewer-root .menu-button.primary {
-  background-color: rgb(70, 110, 170);
-  border-color: rgb(110, 150, 210);
+  background-color: rgb(255, 210, 122);
+  border-color: rgb(255, 210, 122);
 }
 
 .viewer-root .menu-button.primary:hover {
-  background-color: rgb(84, 126, 188);
+  background-color: rgb(255, 222, 156);
 }
 
 .menu-row {
@@ -1061,28 +902,28 @@
 
 .menu-note {
   white-space: normal;
-  color: rgb(200, 205, 214);
+  color: rgb(205, 213, 245);
   margin: 2px 0 6px 0;
 }
 
 .continue-note {
   margin-top: -2px;
   padding-left: 16px;
-  font-size: 12px;
-  color: rgb(165, 172, 184);
+  font-size: 14px;
+  color: rgb(163, 174, 219);
 }
 
 .menu-hint {
   white-space: normal;
-  font-size: 12px;
-  color: rgb(150, 156, 166);
+  font-size: 14px;
+  color: rgb(163, 174, 219);
   margin-left: 8px;
 }
 
 .menu-status {
   white-space: normal;
   margin-top: 8px;
-  color: rgb(240, 210, 130);
+  color: rgb(255, 210, 122);
 }
 
 .menu-spacer {
@@ -1091,8 +932,8 @@
 
 .menu-foot {
   white-space: normal;
-  font-size: 12px;
-  color: rgb(140, 146, 156);
+  font-size: 14px;
+  color: rgb(163, 174, 219);
 }
 
 .menu-seed {
@@ -1121,39 +962,39 @@
   justify-content: flex-start;
   border-width: 1px;
   border-radius: 4px;
-  background-color: rgb(40, 44, 52);
-  border-color: rgb(84, 90, 100);
+  background-color: rgb(38, 47, 91);
+  border-color: rgb(52, 61, 104);
   white-space: normal;
 }
 
 .viewer-root .game-card:hover {
-  background-color: rgb(52, 57, 67);
+  background-color: rgb(49, 58, 101);
 }
 
 .viewer-root .game-card.selected {
-  background-color: rgb(46, 64, 94);
-  border-color: rgb(140, 175, 230);
+  background-color: rgb(52, 55, 83);
+  border-color: rgb(255, 210, 122);
   border-width: 2px;
 }
 
 .game-card-name {
   font-size: 15px;
-  -unity-font-style: bold;
-  color: rgb(240, 226, 196);
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
+  color: rgb(255, 255, 255);
   white-space: normal;
   margin-bottom: 4px;
 }
 
 .game-card-goal {
   white-space: normal;
-  font-size: 12px;
-  color: rgb(210, 214, 222);
+  font-size: 14px;
+  color: rgb(205, 213, 245);
   flex-grow: 1;
 }
 
 .game-card-difficulty {
-  -unity-font-style: bold;
-  font-size: 12px;
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
+  font-size: 14px;
   margin-top: 4px;
 }
 
@@ -1187,7 +1028,7 @@
   width: 64px;
   height: 28px;
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .viewer-root .load-row {
@@ -1211,7 +1052,7 @@
   bottom: 0;
   align-items: center;
   justify-content: center;
-  background-color: rgba(8, 9, 12, 0.6);
+  background-color: rgba(5, 9, 28, 0.66);
 }
 
 .pause-box {
@@ -1219,8 +1060,8 @@
   padding: 20px 24px;
   border-width: 1px;
   border-radius: 6px;
-  border-color: rgb(84, 90, 100);
-  background-color: rgb(28, 31, 36);
+  border-color: rgb(52, 61, 104);
+  background-color: rgba(10, 16, 41, 0.45);
 }
 
 .pause-box .seed-field {
@@ -1228,14 +1069,6 @@
 }
 
 /* The win/lose banner, across the top under the bar; time keeps running. */
-.outcome-banner {
-  flex-direction: row;
-  flex-shrink: 0;
-  align-items: center;
-  padding: 6px 12px;
-  border-bottom-width: 1px;
-}
-
 .outcome-banner.won {
   background-color: rgb(38, 74, 48);
   border-bottom-color: rgb(110, 190, 120);
@@ -1253,36 +1086,22 @@
 
 .outcome-title {
   font-size: 18px;
-  -unity-font-style: bold;
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
   color: rgb(250, 244, 230);
 }
 
 .outcome-text {
   white-space: normal;
-  color: rgb(230, 232, 236);
+  color: rgb(232, 236, 255);
 }
 
 /* The first hint and notes (an ended scenario in a loaded save), at the foot of the map. */
-.hint-bar {
-  position: absolute;
-  bottom: 30px;
-  left: 20%;
-  right: 20%;
-  flex-direction: row;
-  align-items: center;
-  padding: 6px 10px;
-  border-width: 1px;
-  border-radius: 4px;
-  border-color: rgb(110, 150, 210);
-  background-color: rgba(24, 30, 42, 0.94);
-}
-
 .hint-text {
   flex-grow: 1;
   flex-shrink: 1;
   white-space: normal;
-  font-size: 14px;
-  color: rgb(235, 238, 242);
+  font-size: 15px;
+  color: rgb(232, 236, 255);
 }
 
 /* ---- M19 guide ---- */
@@ -1294,7 +1113,7 @@
   bottom: 0;
   align-items: center;
   justify-content: center;
-  background-color: rgba(10, 12, 16, 0.72);
+  background-color: rgba(5, 9, 28, 0.72);
 }
 
 .guide-panel {
@@ -1302,9 +1121,9 @@
   max-width: 1040px;
   height: 84%;
   padding: 10px 12px;
-  background-color: rgb(34, 37, 43);
+  background-color: rgb(24, 34, 78);
   border-width: 1px;
-  border-color: rgb(84, 90, 100);
+  border-color: rgb(52, 61, 104);
   border-radius: 6px;
 }
 
@@ -1315,13 +1134,13 @@
   padding-bottom: 6px;
   margin-bottom: 8px;
   border-bottom-width: 1px;
-  border-bottom-color: rgb(60, 64, 72);
+  border-bottom-color: rgb(52, 61, 104);
 }
 
 .guide-title {
   flex-grow: 1;
   font-size: 18px;
-  -unity-font-style: bold;
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
 }
 
 .guide-header-hint {
@@ -1339,19 +1158,19 @@
   flex-shrink: 0;
   padding-right: 8px;
   border-right-width: 1px;
-  border-right-color: rgb(60, 64, 72);
+  border-right-color: rgb(52, 61, 104);
 }
 
 .viewer-root .guide-nav-button {
   height: 30px;
   margin: 1px 0;
-  font-size: 14px;
+  font-size: 15px;
   -unity-text-align: middle-left;
 }
 
 .viewer-root .guide-nav-button.selected {
-  background-color: rgb(70, 110, 170);
-  border-color: rgb(110, 150, 210);
+  background-color: rgb(255, 210, 122);
+  border-color: rgb(255, 210, 122);
 }
 
 .guide-scroll {
@@ -1362,24 +1181,24 @@
 
 .guide-page-title {
   font-size: 17px;
-  -unity-font-style: bold;
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
   margin-bottom: 8px;
 }
 
 .guide-p {
   white-space: normal;
-  font-size: 14px;
+  font-size: 15px;
   margin-bottom: 9px;
 }
 
 .guide-item {
   white-space: normal;
-  font-size: 14px;
+  font-size: 15px;
   margin: 0 0 5px 12px;
 }
 
 .guide-group {
-  -unity-font-style: bold;
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
   font-size: 15px;
   margin-top: 10px;
   margin-bottom: 5px;
@@ -1390,22 +1209,22 @@
   margin-bottom: 6px;
   border-left-width: 4px;
   border-radius: 3px;
-  background-color: rgb(40, 44, 51);
+  background-color: rgb(36, 45, 89);
 }
 
 .guide-lever.guide-focus {
-  background-color: rgb(52, 64, 86);
+  background-color: rgb(52, 55, 83);
   border-top-width: 1px;
   border-right-width: 1px;
   border-bottom-width: 1px;
-  border-top-color: rgb(110, 150, 210);
-  border-right-color: rgb(110, 150, 210);
-  border-bottom-color: rgb(110, 150, 210);
+  border-top-color: rgb(255, 210, 122);
+  border-right-color: rgb(255, 210, 122);
+  border-bottom-color: rgb(255, 210, 122);
 }
 
 .guide-lever-name {
-  font-size: 14px;
-  -unity-font-style: bold;
+  font-size: 15px;
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
   margin-bottom: 2px;
 }
 
@@ -1430,7 +1249,7 @@
   padding: 0;
   margin: 0 0 0 6px;
   border-radius: 11px;
-  -unity-font-style: bold;
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
 }
 
 .guide-tip {
@@ -1440,9 +1259,9 @@
   padding: 4px 6px;
   margin-bottom: 4px;
   border-left-width: 3px;
-  border-left-color: rgb(230, 190, 110);
+  border-left-color: rgb(255, 210, 122);
   border-radius: 4px;
-  background-color: rgb(52, 62, 82);
+  background-color: rgb(40, 49, 93);
 }
 
 .guide-tip-text {
@@ -1453,4 +1272,743 @@
 
 .viewer-root .guide-tip-button {
   margin-left: 4px;
+}
+
+/* ---- Night sky: the layout. The map fills the window; everything else floats over it on cards. ---- */
+.card {
+  background-color: rgba(24, 34, 78, 0.93);
+  border-radius: 16px;
+}
+
+.dim {
+  color: rgb(163, 174, 219);
+}
+
+.spread {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.top-bar {
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: flex-start;
+  min-height: 116px;
+  padding: 18px 20px 10px 20px;
+}
+
+.goal-card {
+  width: 312px;
+  padding: 10px 16px 10px 16px;
+}
+
+.goal-card .unity-label {
+  margin: 0;
+  padding: 0;
+}
+
+.goal-card:hover {
+  background-color: rgb(33, 45, 98);
+}
+
+.goal-title {
+  font-size: 18px;
+  -unity-font-definition: url("Fonts/Jost-500-Medium.ttf");
+}
+
+.goal-text {
+  color: rgb(163, 174, 219);
+  font-size: 14px;
+  white-space: normal;
+}
+
+.goal-track {
+  flex-grow: 0;
+  flex-shrink: 0;
+  margin: 8px 0 4px 0;
+}
+
+.goal-track > .bar-fill {
+  background-color: rgb(255, 210, 122);
+}
+
+.search-box {
+  width: 370px;
+  height: 42px;
+}
+
+.search-field {
+  margin: 0;
+  height: 42px;
+}
+
+.viewer-root .search-field > .unity-base-text-field__input {
+  background-color: rgba(24, 34, 78, 0.93);
+  border-width: 1px;
+  border-color: rgb(42, 52, 95);
+  border-radius: 21px;
+  padding: 0 20px;
+  font-size: 16px;
+}
+
+.viewer-root .search-field:focus > .unity-base-text-field__input {
+  border-color: rgb(255, 210, 122);
+}
+
+.search-hint {
+  position: absolute;
+  left: 20px;
+  top: 0;
+  height: 42px;
+  -unity-text-align: middle-left;
+  color: rgb(163, 174, 219);
+  font-size: 16px;
+}
+
+.search-results {
+  position: absolute;
+  padding: 8px;
+  background-color: rgb(30, 41, 92);
+}
+
+.viewer-root .search-results .search-row {
+  background-color: rgba(0, 0, 0, 0);
+  -unity-text-align: middle-left;
+  height: 32px;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 10px;
+}
+
+.viewer-root .search-row:hover,
+.viewer-root .search-row:focus {
+  background-color: rgb(52, 61, 104);
+}
+
+.viewer-root .top-bar .menu-pill {
+  height: 42px;
+  margin: 0 0 0 10px;
+  padding: 0 20px;
+  border-radius: 21px;
+  background-color: rgba(24, 34, 78, 0.93);
+}
+
+.viewer-root .menu-pill:hover {
+  background-color: rgb(44, 57, 116);
+}
+
+.top-right-space {
+  width: 312px;
+}
+
+.body {
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.view-rail {
+  width: 128px;
+  flex-shrink: 0;
+  margin-left: 20px;
+}
+
+.rail-card {
+  padding: 6px;
+  margin-bottom: 10px;
+}
+
+.rail-title {
+  color: rgb(163, 174, 219);
+  font-size: 13px;
+  padding: 2px 12px 2px 12px;
+}
+
+.viewer-root .rail-card .mode-button {
+  height: 30px;
+  margin: 1px 0;
+  padding: 0 12px;
+  font-size: 16px;
+  -unity-text-align: middle-left;
+  border-radius: 10px;
+  background-color: rgba(0, 0, 0, 0);
+  color: rgb(205, 213, 245);
+}
+
+.viewer-root .rail-card .mode-button:hover {
+  background-color: rgb(47, 56, 100);
+}
+
+.viewer-root .rail-card .mode-button.open {
+  background-color: rgb(56, 65, 109);
+}
+
+.side-panel {
+  padding: 14px 16px;
+}
+
+.book-panel {
+  width: 410px;
+  flex-shrink: 0;
+  margin: 0 0 12px 12px;
+}
+
+.book-head {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+  margin-bottom: 6px;
+}
+
+.book-title {
+  font-size: 24px;
+}
+
+.inspector {
+  width: 340px;
+  flex-shrink: 0;
+  margin: 0 20px 12px 0;
+  padding: 18px 20px 14px 20px;
+}
+
+.inspector.empty {
+  display: none;
+}
+
+.big-title {
+  font-size: 34px;
+  white-space: normal;
+  margin-bottom: 0;
+}
+
+.brief {
+  color: rgb(163, 174, 219);
+  white-space: normal;
+  margin-bottom: 8px;
+}
+
+.town-page {
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+}
+
+.settlement-scroll {
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+}
+
+.inspector.person-open .town-page {
+  display: none;
+}
+
+.spark {
+  height: 70px;
+  margin: 2px 0;
+}
+
+.glance-bars {
+  margin-top: 4px;
+}
+
+.glance-bar {
+  margin-top: 6px;
+}
+
+.glance-bar .bar-track {
+  flex-grow: 0;
+  margin-top: 2px;
+}
+
+.notables-list {
+  margin-bottom: 4px;
+}
+
+.quick-levers {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top-width: 1px;
+  border-top-color: rgb(52, 61, 104);
+}
+
+.quick-title {
+  font-size: 16px;
+}
+
+.quick-influence,
+.quick-cost {
+  color: rgb(255, 210, 122);
+}
+
+.viewer-root .quick-lever {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  height: 36px;
+  margin: 5px 0 0 0;
+  padding: 0 14px;
+  border-radius: 11px;
+}
+
+.viewer-root .quick-all {
+  margin: 6px 0 0 0;
+  padding: 2px 0;
+  background-color: rgba(0, 0, 0, 0);
+  color: rgb(163, 174, 219);
+  -unity-text-align: middle-left;
+}
+
+.viewer-root .quick-all:hover {
+  color: rgb(255, 255, 255);
+}
+
+.map-area {
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+  margin: 0 6px 6px 6px;
+  justify-content: flex-end;
+}
+
+.viewer-root.menu-open .map-area {
+  margin: 0;
+}
+
+.map-foot {
+  align-items: center;
+}
+
+.map-top {
+  align-self: stretch;
+  align-items: stretch;
+  flex-shrink: 0;
+}
+
+.map-foot,
+.faith-legend,
+.legend-line {
+  flex-shrink: 0;
+}
+
+.legend-line {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.faith-legend {
+  flex-direction: row;
+  flex-wrap: wrap;
+  padding: 4px 12px;
+  border-radius: 12px;
+  background-color: rgba(18, 27, 66, 0.8);
+}
+
+.map-label {
+  position: absolute;
+  font-size: 14px;
+  color: rgb(214, 221, 250);
+  padding: 0;
+  margin: 0;
+}
+
+.map-label.selected {
+  font-size: 19px;
+  color: rgb(255, 255, 255);
+  -unity-font-definition: url("Fonts/Jost-600-Semi.ttf");
+}
+
+.map-label.realm {
+  font-size: 14px;
+  letter-spacing: 4px;
+  -unity-font-definition: url("Fonts/Jost-500-Medium.ttf");
+}
+
+.hover-label {
+  position: absolute;
+  padding: 6px 12px;
+  font-size: 14px;
+  max-width: 340px;
+  white-space: normal;
+  background-color: rgb(33, 45, 98);
+  border-radius: 10px;
+}
+
+.hint-bar {
+  flex-direction: row;
+  align-items: center;
+  max-width: 560px;
+  margin-bottom: 8px;
+  padding: 8px 10px 8px 18px;
+  background-color: rgb(44, 57, 116);
+}
+
+.mode-button {
+  height: 26px;
+  min-width: 52px;
+  margin: 0 2px;
+}
+
+.tab-bar {
+  flex-direction: row;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  margin: 0 -2px 8px -2px;
+}
+
+.viewer-root .tab-bar .tab-button {
+  height: 26px;
+  margin: 2px;
+  padding: 0 9px;
+  font-size: 14px;
+  border-radius: 13px;
+}
+
+.viewer-root .tab-button.selected,
+.viewer-root .mode-button.selected,
+.viewer-root .rail-card .mode-button.selected,
+.viewer-root .guide-nav-button.selected,
+.viewer-root .menu-button.primary,
+.viewer-root .act-button {
+  background-color: rgb(255, 210, 122);
+  color: rgb(20, 28, 68);
+  -unity-font-definition: url("Fonts/Jost-500-Medium.ttf");
+}
+
+.viewer-root .menu-button.primary:hover,
+.viewer-root .act-button:hover {
+  background-color: rgb(255, 224, 160);
+}
+
+.viewer-root .act-button:disabled,
+.viewer-root .menu-button.primary:disabled {
+  background-color: rgb(82, 78, 89);
+  color: rgb(190, 199, 236);
+}
+
+.viewer-root .notable-button.lever-row.selected {
+  background-color: rgb(70, 69, 87);
+}
+
+.character-panel {
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+}
+
+.inspector .character-panel {
+  display: none;
+}
+
+.inspector.person-open .character-panel {
+  display: flex;
+}
+
+.dock {
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  height: 118px;
+  margin: 0 20px 18px 20px;
+  padding: 0 24px 0 20px;
+  border-radius: 20px;
+}
+
+/* The play and pause marks are drawn (ViewerUISky.cs); the text stays for reading out. */
+.viewer-root .dock .play-button {
+  width: 66px;
+  height: 66px;
+  margin: 0 18px 0 0;
+  border-radius: 33px;
+  background-color: rgb(255, 210, 122);
+  color: rgba(0, 0, 0, 0);
+}
+
+.viewer-root .dock .play-button:hover {
+  background-color: rgb(255, 224, 160);
+  color: rgba(0, 0, 0, 0);
+}
+
+.dock-time {
+  width: 200px;
+}
+
+.date-label {
+  font-size: 23px;
+}
+
+.world-stats {
+  color: rgb(163, 174, 219);
+  font-size: 14px;
+  white-space: normal;
+}
+
+.dock-speed {
+  width: 190px;
+  margin-right: 26px;
+}
+
+.speed-label {
+  color: rgb(255, 210, 122);
+}
+
+.speed-slider {
+  margin: 2px 0;
+}
+
+.bar-toggle {
+  margin: 0;
+}
+
+.bar-toggle > .unity-label {
+  min-width: 0;
+  flex-grow: 1;
+  font-size: 14px;
+  color: rgb(205, 213, 245);
+}
+
+.timeline-host {
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+  height: 100%;
+}
+
+.sky-timeline {
+  flex-grow: 1;
+}
+
+.timeline-tick,
+.timeline-key {
+  position: absolute;
+  font-size: 13px;
+  color: rgb(163, 174, 219);
+  padding: 0;
+  margin: 0;
+}
+
+.timeline-tip {
+  position: absolute;
+  bottom: 104px;
+  max-width: 420px;
+  white-space: normal;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background-color: rgb(44, 57, 116);
+}
+
+.bar-button {
+  min-width: 64px;
+  height: 30px;
+  margin: 0 4px;
+}
+
+.outcome-banner {
+  position: absolute;
+  top: 74px;
+  left: 28%;
+  right: 28%;
+  flex-direction: row;
+  align-items: center;
+  padding: 14px 18px;
+  border-radius: 16px;
+}
+
+/* ---- Night sky: controls. ---- */
+.viewer-root .unity-button {
+  border-width: 0;
+  border-radius: 9px;
+}
+
+.viewer-root .unity-button:focus {
+  border-width: 1px;
+  border-color: rgb(255, 210, 122);
+}
+
+.viewer-root .small-button {
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 13px;
+}
+
+.viewer-root .notable-button {
+  padding: 6px 12px;
+  margin: 2px 0;
+}
+
+.viewer-root .menu-button {
+  border-radius: 12px;
+}
+
+.viewer-root .game-card,
+.guide-panel,
+.pause-box,
+.why-panel,
+.polity-detail {
+  border-radius: 14px;
+}
+
+.why-panel,
+.polity-detail {
+  border-width: 0;
+  padding: 10px;
+}
+
+.pause-box,
+.guide-panel {
+  border-width: 0;
+  background-color: rgb(24, 34, 78);
+}
+
+.menu-panel {
+  margin: 20px;
+  border-width: 0;
+  border-radius: 20px;
+}
+
+.viewer-root .unity-base-text-field__input,
+.viewer-root .unity-base-popup-field__input {
+  border-radius: 9px;
+  min-height: 28px;
+  height: 30px;
+  padding: 0 10px;
+}
+
+.viewer-root .bar-track {
+  height: 6px;
+  border-radius: 3px;
+}
+
+.viewer-root .bar-fill {
+  border-radius: 3px;
+}
+
+.viewer-root .goal-track {
+  height: 7px;
+}
+
+.viewer-root .unity-foldout {
+  margin-top: 2px;
+  border-top-width: 1px;
+  border-top-color: rgb(45, 54, 98);
+}
+
+.viewer-root .unity-foldout__toggle {
+  margin: 0;
+  height: 34px;
+}
+
+.viewer-root .unity-foldout__toggle .unity-toggle__text {
+  font-size: 16px;
+  color: rgb(205, 213, 245);
+}
+
+.viewer-root .unity-foldout__toggle:hover .unity-toggle__text {
+  color: rgb(255, 255, 255);
+}
+
+.viewer-root .unity-foldout__checkmark {
+  -unity-background-image-tint-color: rgb(163, 174, 219);
+}
+
+.viewer-root .unity-foldout__content {
+  margin: 0 0 10px 0;
+}
+
+/* A switch in place of the tick box. */
+.viewer-root .unity-toggle__checkmark {
+  -unity-background-image-tint-color: rgb(255, 210, 122);
+  background-color: rgba(8, 13, 36, 0.6);
+  border-width: 1px;
+  border-color: rgb(82, 89, 132);
+  border-radius: 5px;
+  width: 18px;
+  height: 18px;
+}
+
+.viewer-root .unity-foldout__checkmark {
+  background-color: rgba(0, 0, 0, 0);
+  border-width: 0;
+}
+
+.viewer-root .unity-base-slider__tracker {
+  height: 4px;
+  border-width: 0;
+  border-radius: 2px;
+  background-color: rgb(70, 78, 121);
+}
+
+.viewer-root .unity-base-slider--horizontal .unity-base-slider__dragger {
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-width: 0;
+  border-radius: 8px;
+  background-color: rgb(255, 210, 122);
+}
+
+.viewer-root .unity-base-slider__dragger-border {
+  border-width: 0;
+  background-color: rgba(0, 0, 0, 0);
+}
+
+/* Slim scroll bars without arrows. */
+.viewer-root .unity-scroller--vertical {
+  width: 8px;
+  border-width: 0;
+  margin-left: 6px;
+  background-color: rgba(0, 0, 0, 0);
+}
+
+.viewer-root .unity-scroller--vertical > .unity-scroller__low-button,
+.viewer-root .unity-scroller--vertical > .unity-scroller__high-button {
+  display: none;
+}
+
+.viewer-root .unity-scroller--vertical > .unity-scroller__slider {
+  margin: 0;
+  width: 8px;
+}
+
+.viewer-root .unity-scroller--vertical .unity-base-slider__tracker {
+  width: 8px;
+  height: auto;
+  background-color: rgba(0, 0, 0, 0);
+}
+
+.viewer-root .unity-scroller--vertical .unity-base-slider__dragger {
+  left: 1px;
+  width: 6px;
+  border-radius: 3px;
+  background-color: rgba(163, 174, 219, 0.5);
+}
+
+/* The legend's keys: small and close together, as they take room from the map. */
+.viewer-root .faith-legend .unity-label {
+  margin: 0;
+  padding: 1px 0;
+  font-size: 13px;
+}
+
+.viewer-root .faith-legend .faith-legend-group {
+  margin-right: 8px;
+}
+
+.search-hint {
+  margin: 0;
+  padding: 0;
+}
+
+.inspector .character-title {
+  font-size: 28px;
+}
+
+.viewer-root .search-field > .unity-base-text-field__input {
+  height: 42px;
 }

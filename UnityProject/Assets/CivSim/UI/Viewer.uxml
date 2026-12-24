@@ -1,23 +1,27 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
   <ui:Style src="Viewer.uss" />
   <ui:VisualElement name="viewerRoot" class="viewer-root" picking-mode="Ignore">
-    <ui:VisualElement name="topBar" class="top-bar">
-      <ui:Button name="playButton" text="Play" class="bar-button" />
-      <ui:Button name="stepButton" text="Step" class="bar-button" />
-      <ui:SliderInt name="speedSlider" label="Seasons/s" low-value="1" high-value="40" value="4" class="speed-slider" />
-      <ui:Label name="speedLabel" text="4" class="speed-label" />
-      <ui:Toggle name="fastForwardToggle" label="Fast-forward" class="bar-toggle" />
-      <ui:Label name="dateLabel" text="Year 0, Spring" class="date-label" />
-      <ui:VisualElement class="bar-spacer" picking-mode="Ignore" />
-      <ui:Button name="menuButton" text="Menu (Esc)" class="bar-button" />
-    </ui:VisualElement>
-    <ui:VisualElement name="outcomeBanner" class="outcome-banner hidden">
-      <ui:VisualElement class="outcome-words">
-        <ui:Label name="outcomeTitle" text="" class="outcome-title" />
-        <ui:Label name="outcomeText" text="" class="outcome-text" />
+    <ui:VisualElement name="topBar" class="top-bar" picking-mode="Ignore">
+      <ui:VisualElement name="goalCard" class="card goal-card">
+        <ui:Label name="goalTitle" text="" class="goal-title" />
+        <ui:Label name="goalText" text="" class="goal-text" />
+        <ui:VisualElement name="goalTrack" class="bar-track goal-track">
+          <ui:VisualElement name="goalFill" class="bar-fill" />
+        </ui:VisualElement>
+        <ui:VisualElement name="goalFoot" class="spread">
+          <ui:Label name="goalNow" text="" />
+          <ui:Label name="goalEnd" text="" class="dim" />
+        </ui:VisualElement>
       </ui:VisualElement>
-      <ui:Button name="outcomeNewGameButton" text="New game" class="bar-button" />
-      <ui:Button name="outcomeDismissButton" text="Dismiss" class="bar-button" />
+      <ui:VisualElement class="bar-spacer" picking-mode="Ignore" />
+      <ui:VisualElement name="searchBox" class="search-box">
+        <ui:TextField name="searchField" class="search-field" />
+        <ui:Label name="searchHint" text="Find a person, town, realm or faith" class="search-hint" picking-mode="Ignore" />
+        <ui:VisualElement name="searchResults" class="card search-results hidden" />
+      </ui:VisualElement>
+      <ui:Button name="menuButton" text="Menu" class="card menu-pill" />
+      <ui:VisualElement class="bar-spacer" picking-mode="Ignore" />
+      <ui:VisualElement class="top-right-space" picking-mode="Ignore" />
     </ui:VisualElement>
     <ui:VisualElement name="body" class="body" picking-mode="Ignore">
       <ui:VisualElement name="menuPanel" class="menu-panel hidden">
@@ -56,88 +60,41 @@
           <ui:Label name="menuLoadStatus" text="" class="menu-status" />
         </ui:VisualElement>
       </ui:VisualElement>
-      <ui:VisualElement name="leftPanel" class="side-panel">
-        <ui:ScrollView name="settlementScroll" class="settlement-scroll">
-          <ui:Label name="settlementTitle" text="No settlement selected" class="panel-title" />
-          <ui:Label name="settlementNote" text="" class="panel-hint" />
-          <ui:Label name="settlementStats" text="Click a settlement on the map." class="panel-text" />
-          <ui:Label name="settlementPolityTitle" text="Polity" class="section-title" />
-          <ui:Button name="polityButton" text="" class="notable-button polity-link hidden" />
-          <ui:Label name="settlementPolity" text="" class="panel-text" />
-          <ui:Button name="rulerButton" text="" class="notable-button hidden" />
-          <ui:Label name="settlementWarTitle" text="War" class="section-title" />
-          <ui:Button name="warButton" text="" class="notable-button polity-link hidden" />
-          <ui:Label name="settlementWar" text="" class="panel-text" />
-          <ui:Button name="warGeneralButton" text="" class="notable-button hidden" />
-          <ui:VisualElement name="settlementBattleList" class="tech-list" />
-          <ui:Label name="settlementTradeTitle" text="Trade" class="section-title" />
-          <ui:Label name="settlementTrade" text="" class="panel-text" />
-          <ui:VisualElement name="settlementTradeList" class="tech-list" />
-          <ui:Label text="Beliefs and customs" class="section-title" />
-          <ui:Label name="settlementIdeas" text="" class="panel-text" />
-          <ui:Label text="Temple" class="section-title" />
-          <ui:Label name="settlementTemple" text="" class="panel-text" />
-          <ui:Button name="highPriestButton" text="" class="notable-button hidden" />
-          <ui:Label name="settlementRivals" text="" class="panel-text" />
-          <ui:Label name="settlementTechTitle" text="Technology" class="section-title" />
-          <ui:Label name="settlementTech" text="" class="panel-text" />
-          <ui:VisualElement name="settlementTechList" class="tech-list" />
-          <ui:Label name="settlementSoil" text="" class="panel-text" />
-        </ui:ScrollView>
-        <ui:Label text="Notables" class="section-title" />
-        <ui:ScrollView name="notablesList" class="notables-list" />
-        <ui:VisualElement name="characterPanel" class="character-panel hidden">
-          <ui:VisualElement class="character-header">
-            <ui:Label name="characterTitle" text="" class="panel-title character-title" />
-            <ui:Button name="closeCharacterButton" text="Close" class="small-button" />
-          </ui:VisualElement>
-          <ui:ScrollView class="character-scroll">
-            <ui:Label name="characterMindTitle" text="Mind" class="section-title" />
-            <ui:Label name="characterMind" text="" class="panel-text" />
-            <ui:VisualElement name="characterMindList" class="tech-list" />
-            <ui:Label name="characterTiesTitle" text="Relationships" class="section-title" />
-            <ui:VisualElement name="characterTiesList" class="tech-list" />
-            <ui:Label name="characterLifeTitle" text="Life" class="section-title" />
-            <ui:Label name="characterBody" text="" class="panel-text" />
-          </ui:ScrollView>
+      <ui:VisualElement name="viewRail" class="view-rail" picking-mode="Ignore">
+        <ui:VisualElement class="card rail-card">
+          <ui:Label text="Map" class="rail-title" />
+          <ui:Button name="stateModeButton" text="Welfare" class="mode-button selected" />
+          <ui:Button name="polityModeButton" text="Realms" class="mode-button" />
+          <ui:Button name="faithModeButton" text="Faiths" class="mode-button" />
+          <ui:Button name="techModeButton" text="Learning" class="mode-button" />
+          <ui:Button name="soilModeButton" text="Soil" class="mode-button" />
+          <ui:Button name="warModeButton" text="Wars" class="mode-button" />
+          <ui:Button name="tradeModeButton" text="Trade" class="mode-button" />
+          <ui:Button name="resourceModeButton" text="Goods" class="mode-button" />
+          <ui:Button name="peopleModeButton" text="People" class="mode-button" />
+        </ui:VisualElement>
+        <ui:VisualElement class="card rail-card">
+          <ui:Button name="chronicleBookButton" text="Chronicle" class="mode-button" />
+          <ui:Button name="handBookButton" text="Your hand" class="mode-button" />
+          <ui:Button name="chartsBookButton" text="Charts" class="mode-button" />
         </ui:VisualElement>
       </ui:VisualElement>
-      <ui:VisualElement name="mapArea" class="map-area">
-        <ui:VisualElement name="mapLabels" class="map-labels" picking-mode="Ignore" />
-        <ui:VisualElement name="mapTop" class="map-top" picking-mode="Ignore">
-          <ui:VisualElement class="map-mode-bar">
-            <ui:Button name="stateModeButton" text="State" class="mode-button selected" />
-            <ui:Button name="faithModeButton" text="Faith" class="mode-button" />
-            <ui:Button name="techModeButton" text="Technology" class="mode-button" />
-            <ui:Button name="soilModeButton" text="Soil" class="mode-button" />
-            <ui:Button name="polityModeButton" text="Polities" class="mode-button" />
-            <ui:Button name="warModeButton" text="Wars" class="mode-button" />
-            <ui:Button name="tradeModeButton" text="Trade" class="mode-button" />
-            <ui:Button name="resourceModeButton" text="Resources" class="mode-button" />
-            <ui:Button name="peopleModeButton" text="People" class="mode-button" />
-            <ui:Label name="legendLabel" text="green: normal   red: famine   yellow: recent riot   grey: empty site" class="legend-label" picking-mode="Ignore" />
-          </ui:VisualElement>
-          <ui:VisualElement name="faithLegend" class="faith-legend hidden" picking-mode="Ignore" />
+      <ui:VisualElement name="rightPanel" class="card side-panel book-panel hidden">
+        <ui:VisualElement class="book-head">
+          <ui:Label name="bookTitle" text="Chronicle" class="book-title" />
+          <ui:Button name="bookCloseButton" text="Close" class="small-button" />
         </ui:VisualElement>
-        <ui:Label name="hoverLabel" text="" class="hover-label hidden" picking-mode="Ignore" />
-        <ui:VisualElement name="hintBar" class="hint-bar hidden">
-          <ui:Label name="hintText" text="" class="hint-text" />
-          <ui:Button name="hintCloseButton" text="Got it" class="small-button" />
-        </ui:VisualElement>
-        <ui:Label name="worldStats" text="" class="world-stats" picking-mode="Ignore" />
-      </ui:VisualElement>
-      <ui:VisualElement name="rightPanel" class="side-panel chronicle-panel">
         <ui:VisualElement name="tabBar" class="tab-bar">
           <ui:Button name="chronicleTabButton" text="Chronicle" class="tab-button selected" />
           <ui:Button name="timelineTabButton" text="Timeline" class="tab-button" />
+          <ui:Button name="peopleTabButton" text="People" class="tab-button" />
+          <ui:Button name="polityTabButton" text="Realms" class="tab-button" />
           <ui:Button name="faithsTabButton" text="Faiths" class="tab-button" />
-          <ui:Button name="techTabButton" text="Tech" class="tab-button" />
-          <ui:Button name="polityTabButton" text="Polities" class="tab-button" />
+          <ui:Button name="techTabButton" text="Learning" class="tab-button" />
           <ui:Button name="warTabButton" text="Wars" class="tab-button" />
           <ui:Button name="tradeTabButton" text="Trade" class="tab-button" />
-          <ui:Button name="peopleTabButton" text="People" class="tab-button" />
-          <ui:Button name="playerTabButton" text="Player" class="tab-button" />
-          <ui:Button name="historyTabButton" text="History" class="tab-button" />
+          <ui:Button name="playerTabButton" text="Your hand" class="tab-button" />
+          <ui:Button name="historyTabButton" text="Charts" class="tab-button" />
         </ui:VisualElement>
         <ui:VisualElement name="filterBar" class="filter-bar">
           <ui:Toggle name="chronicleFilterToggle" label="Selected settlement only" class="filter-toggle" />
@@ -221,6 +178,117 @@
           <ui:ScrollView name="whyScroll" class="tab-scroll" />
         </ui:VisualElement>
       </ui:VisualElement>
+      <ui:VisualElement name="mapArea" class="map-area">
+        <ui:VisualElement name="mapLabels" class="map-labels" picking-mode="Ignore" />
+        <ui:Label name="hoverLabel" text="" class="hover-label hidden" picking-mode="Ignore" />
+        <ui:VisualElement name="mapFoot" class="map-foot" picking-mode="Ignore">
+          <ui:VisualElement name="hintBar" class="card hint-bar hidden">
+            <ui:Label name="hintText" text="" class="hint-text" />
+            <ui:Button name="hintCloseButton" text="Got it" class="small-button" />
+          </ui:VisualElement>
+          <ui:VisualElement name="mapTop" class="map-top" picking-mode="Ignore">
+            <ui:VisualElement class="legend-line" picking-mode="Ignore">
+              <ui:Label name="legendLabel" text="green: doing fine, red: famine, yellow: recent riot, small dots: empty sites" class="legend-label" picking-mode="Ignore" />
+              <ui:Button name="viewDetailsButton" text="Details" class="small-button" />
+            </ui:VisualElement>
+            <ui:VisualElement name="faithLegend" class="faith-legend hidden" picking-mode="Ignore" />
+          </ui:VisualElement>
+        </ui:VisualElement>
+      </ui:VisualElement>
+      <ui:VisualElement name="leftPanel" class="card side-panel inspector">
+        <ui:VisualElement name="townPage" class="town-page">
+          <ui:Label name="settlementTitle" text="No settlement selected" class="big-title" />
+          <ui:Label name="settlementBrief" text="" class="brief" />
+          <ui:ScrollView name="settlementScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="settlement-scroll">
+            <ui:VisualElement name="townGlance" class="hidden">
+              <ui:VisualElement name="townSpark" class="spark" />
+              <ui:VisualElement class="spread">
+                <ui:Label name="townPeople" text="" />
+                <ui:Label name="townPeak" text="" class="dim" />
+              </ui:VisualElement>
+              <ui:VisualElement name="townBars" class="glance-bars" />
+            </ui:VisualElement>
+            <ui:Label name="notablesTitle" text="Who matters here" class="section-title" />
+            <ui:VisualElement name="notablesList" class="notables-list" />
+            <ui:VisualElement name="townLevers" class="quick-levers hidden" />
+            <ui:Label name="settlementNote" text="" class="panel-hint" />
+            <ui:Foldout name="foodFold" text="Food and work" value="false">
+              <ui:Label name="settlementStats" text="Click a settlement on the map." class="panel-text" />
+            </ui:Foldout>
+            <ui:Foldout name="realmFold" text="Realm" value="false">
+              <ui:Label name="settlementPolityTitle" text="Realm" class="section-title hidden" />
+              <ui:Button name="polityButton" text="" class="notable-button polity-link hidden" />
+              <ui:Label name="settlementPolity" text="" class="panel-text" />
+              <ui:Button name="rulerButton" text="" class="notable-button hidden" />
+            </ui:Foldout>
+            <ui:Foldout name="warFold" text="War" value="false">
+              <ui:Label name="settlementWarTitle" text="War" class="section-title hidden" />
+              <ui:Button name="warButton" text="" class="notable-button polity-link hidden" />
+              <ui:Label name="settlementWar" text="" class="panel-text" />
+              <ui:Button name="warGeneralButton" text="" class="notable-button hidden" />
+              <ui:VisualElement name="settlementBattleList" class="tech-list" />
+            </ui:Foldout>
+            <ui:Foldout name="tradeFold" text="Trade" value="false">
+              <ui:Label name="settlementTradeTitle" text="Trade" class="section-title hidden" />
+              <ui:Label name="settlementTrade" text="" class="panel-text" />
+              <ui:VisualElement name="settlementTradeList" class="tech-list" />
+            </ui:Foldout>
+            <ui:Foldout name="faithFold" text="Faith and customs" value="false">
+              <ui:Label name="settlementIdeas" text="" class="panel-text" />
+              <ui:Label text="Temple" class="section-title" />
+              <ui:Label name="settlementTemple" text="" class="panel-text" />
+              <ui:Button name="highPriestButton" text="" class="notable-button hidden" />
+              <ui:Label name="settlementRivals" text="" class="panel-text" />
+            </ui:Foldout>
+            <ui:Foldout name="techFold" text="Learning and soil" value="false">
+              <ui:Label name="settlementTechTitle" text="Technology" class="section-title" />
+              <ui:Label name="settlementTech" text="" class="panel-text" />
+              <ui:VisualElement name="settlementTechList" class="tech-list" />
+              <ui:Label name="settlementSoil" text="" class="panel-text" />
+            </ui:Foldout>
+          </ui:ScrollView>
+        </ui:VisualElement>
+        <ui:VisualElement name="characterPanel" class="character-panel hidden">
+          <ui:VisualElement class="character-header">
+            <ui:Label name="characterTitle" text="" class="big-title character-title" />
+            <ui:Button name="closeCharacterButton" text="Back" class="small-button" />
+          </ui:VisualElement>
+          <ui:ScrollView mode="Vertical" horizontal-scroller-visibility="Hidden" class="character-scroll">
+            <ui:VisualElement name="personLevers" class="quick-levers" />
+            <ui:Label name="characterMindTitle" text="Mind" class="section-title" />
+            <ui:Label name="characterMind" text="" class="panel-text" />
+            <ui:VisualElement name="characterMindList" class="tech-list" />
+            <ui:Label name="characterTiesTitle" text="Relationships" class="section-title" />
+            <ui:VisualElement name="characterTiesList" class="tech-list" />
+            <ui:Label name="characterLifeTitle" text="Life" class="section-title" />
+            <ui:Label name="characterBody" text="" class="panel-text" />
+          </ui:ScrollView>
+        </ui:VisualElement>
+      </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="dock" class="card dock">
+      <ui:Button name="playButton" text="Play" class="play-button" />
+      <ui:VisualElement class="dock-time">
+        <ui:Label name="dateLabel" text="Year 0, Spring" class="date-label" />
+        <ui:Label name="worldStats" text="" class="world-stats" />
+      </ui:VisualElement>
+      <ui:VisualElement class="dock-speed">
+        <ui:VisualElement class="spread">
+          <ui:Label name="speedLabel" text="4" class="speed-label" />
+          <ui:Button name="stepButton" text="Step" class="small-button" />
+        </ui:VisualElement>
+        <ui:SliderInt name="speedSlider" low-value="1" high-value="40" value="4" class="speed-slider" />
+        <ui:Toggle name="fastForwardToggle" label="As fast as it can" class="bar-toggle" />
+      </ui:VisualElement>
+      <ui:VisualElement name="timelineHost" class="timeline-host" />
+    </ui:VisualElement>
+    <ui:VisualElement name="outcomeBanner" class="outcome-banner hidden">
+      <ui:VisualElement class="outcome-words">
+        <ui:Label name="outcomeTitle" text="" class="outcome-title" />
+        <ui:Label name="outcomeText" text="" class="outcome-text" />
+      </ui:VisualElement>
+      <ui:Button name="outcomeNewGameButton" text="New game" class="bar-button" />
+      <ui:Button name="outcomeDismissButton" text="Dismiss" class="bar-button" />
     </ui:VisualElement>
     <ui:VisualElement name="pauseLayer" class="pause-layer hidden">
       <ui:VisualElement class="pause-box">

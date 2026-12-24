@@ -166,6 +166,7 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D115 | **A guide inside the game** (M19): "How to play" is an overlay built in code, with eight pages. Its Levers and Scenarios pages are generated from Core's tables (PlayerSystem.Defs, Scenarios.All) and its numbers from SimParams, so it stays right when a pack or a tuning pass changes them; only each lever's "good for" line is written by hand, keyed by LeverKind. A "?" beside the lever choice opens its entry; a first-time tip points to the guide until dismissed. |
 | D116 | **Saving must not stall play**: a snapshot is copied from the world on the main thread, between seasons, by writers compiled per type (the same bytes as the reflection path, which stays as the reference and the fallback); deflating it, and an autosave's JSON and file, are a worker's. An autosave comes up to 2 years early or late to share a rewind snapshot's copy. Manual saves and the save on quitting still wait for the file. |
 | D117 | **Save slots**: every manual save is a file of its own (new, or replacing one picked); each game has an id, kept in its saves, and one autosave; the autosaves of the 5 games played last are kept, manual saves are never cleared. Leaving a game any way (another load, New world, a data pack) autosaves it first; leaving one untouched since a manual save or its load writes nothing. |
+| D118 | **Night sky**: the map fills the window (towns are stars, realms constellations) and everything else floats over it on cards. The ten tabs stay but live in a book that opens on demand; the card on the right shows one town or person at a glance and folds the rest; one search box finds towns, people, realms and faiths; the timeline marks only significant events. Quick levers open the plan aimed at their target, and never act by themselves. |
 | D77 | **Parallel core work** (the user's choice of "one extra agent" over three): the main session wrote a compiling skeleton (commodity data, event types, settings, route stubs with neutral defaults, empty test files) and gave a core agent sole ownership of `Routes.cs`, `SimParams.Routes.cs` and `RouteTests.cs`; `SimParams` became a partial class for that. A viewer agent built the trade display against the skeleton's API at the same time | No merge conflicts; the agent's requests outside its files (test tweaks, roads in transport loss) were applied at merge |
 
 ---
@@ -1036,6 +1037,18 @@ Reported as "every once in a while the game seems to freeze". Measured in the bu
 - "Selected settlement only" is hidden on the People tab, where it never did anything. Dropdowns are dark like the other fields (their text was light on light, on the Player tab too).
 - **Tests:** 452 viewer checks (8 new, each run on two worlds). `-civsimCapture` also makes `-people-town.png`.
 
+### 6.34 After M19: the night sky look
+
+The user chose this look from three mockups. No feature was removed; what the ten tabs and the settlement panel held is in new places.
+
+- **Layout** (D118, `Viewer.uxml`, `ViewerUISky.cs`): a goal card, a search box and Menu at the top; on the left the nine map views and Chronicle, Your hand and Charts; the **book** (the old right panel) beside them, closed until asked for; the **inspector** (the old left panel) on the right, showing the selected town, or a person over it; the **dock** at the bottom with the clock and the timeline. Clicking a view turns an open book to the matching tab, except while a plan is being made.
+- **Inspector**: population curve with its peak, food, soil and techniques bars, notables, "Lend a hand" (three levers with their cost for a town, three for a person); then folds for food and work, realm, war, trade, faith, learning and soil. Hidden when nothing is selected.
+- **Timeline** (`SkyTimeline.cs`): world population and events of `Timeline.Significance` 2 or more (famine or plague, faiths and customs, unrest, war), the weightiest where dots would overlap; hover to read, click for Why?. An event is weighed once, when first seen.
+- **Search**: names that start with the text first, then towns, realms, faiths, people; Enter opens the first, Esc clears.
+- **Map**: the camera covers the window and fits the map square into the space between the cards (`MapView.FitCamera(Rect)`); glows, a sky and faint stars drawn in code; names avoid each other, the towns and the edge, and are left out where there is no room; realm names in the Realms view.
+- **Look**: Jost (SIL Open Font License, `UI/Fonts/Jost-OFL.txt`). The project blends in linear colour, where translucent white turns grey, so controls use solid colours.
+- **Tests:** 470 viewer checks (9 new, each run on two worlds). `-kleioMenuCapture` also makes `-game`, `-realms`, `-search`, `-lever` and `-guide`.
+
 ### 6.19 M8: Technology (complete, first pass)
 
 - **What exists:**
@@ -1220,4 +1233,5 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-22 | Saving no longer stalls play (6.31, D116): compiled snapshot writers, autosaves written on a worker; the ruler's-fall forecast fixed for towns in no realm; 3,982 checks, 417 viewer checks |
 | 2026-12-23 | Save slots (6.32, D117): several manual saves, an autosave for each of the last 5 games, replace and delete; the instant-loss banner; 3,987 checks, 184 NUnit, 436 viewer checks |
 | 2026-12-23 | People tab filters: town, role, name (6.33); readable dropdowns; 452 viewer checks |
+| 2026-12-23 | The night sky look (6.34, D118): full-window map, book, inspector, search, timeline, quick levers; 470 viewer checks |
 | 2026-12-22 | Unity viewer, twelfth pass (6.27): fast Load and "Load with history", snapshots while playing for rewinds, added commodities' colours and deposit levers; 322 viewer checks |

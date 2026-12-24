@@ -196,7 +196,7 @@ namespace CivSim.Editor
             // A new world replaces the map rather than adding to it.
             app.NewWorld(2025);
             CheckMap(app, "after new world (seed 2025)");
-            Check(app.Map.transform.childCount == 27 && app.Map.ReachShown.Count == 0 && ui.Plan.Settlement == 0 && ui.InterventionIds.Count == 0 && app.Map.HighlightCharacter == 0 && app.SelectedSettlement == 0 && app.Map.HighlightTech == -1 && app.Map.HighlightPolity == 0 && ui.SelectedPolity == 0
+            Check(app.Map.transform.childCount == 29 && app.Map.ReachShown.Count == 0 && ui.Plan.Settlement == 0 && ui.InterventionIds.Count == 0 && app.Map.HighlightCharacter == 0 && app.SelectedSettlement == 0 && app.Map.HighlightTech == -1 && app.Map.HighlightPolity == 0 && ui.SelectedPolity == 0
                   && app.Map.HighlightWar == 0 && ui.SelectedWar == 0 && !ui.WarDetailVisible,
                 "new world leaves only Edges, Rivalries, Realms, Sites, Temples, HolySites, TechRings, Capitals, PolityRings, WarRings, FrontLines, Fronts, Conquests, Tributes, TradeLinks, Roads, Dangers, Accords, Markets, Deposits, Ties, People, Interventions, Reach, ScenarioRegion, ClosedPasses and Selection under the map and clears the selection, highlights, the plan's reach and target");
             Check(app.History.Count == 0 && app.History.StartYear == app.World.Year && app.History.IdeaHolders.Count == 0 && app.History.SettlementPopulation.Count == 0,
@@ -1084,13 +1084,13 @@ namespace CivSim.Editor
                 "realm lines on " + realm + " links = links between two live members of the same polity, in its colour and wider than plain links ("
                 + realmWrong + " wrong); rivalry lines hidden in this mode (" + rivalShown + " shown)");
 
-            // Legend: standing polities by members, with government, members and legitimacy; then the independents.
+            // Legend: standing polities by members, with government and towns; then the independents.
             var order = standing.OrderByDescending(p => p.Members.Count).ThenByDescending(p => PolitySystem.Population(w, p)).ThenBy(p => p.Id).ToList();
             var legend = ui.LegendItemTexts.ToList();
             bool legendOk = ui.LegendPolities.SequenceEqual(order.Take(ViewerUI.LegendPolityCount).Select(p => p.Id))
                 && order.Take(ViewerUI.LegendPolityCount).All(p => legend.Contains(CapS(Names.Polity(w, p.Id)) + " (" + Gov(p.Government) + ", " + p.Members.Count
-                    + (p.Members.Count == 1 ? " member" : " members") + ", legitimacy " + Pc(p.Legitimacy) + ")"))
-                && legend.Contains("independent (" + (live.Count - inside) + ")") && ui.LegendText.Contains("polity");
+                    + (p.Members.Count == 1 ? " town" : " towns") + ")"))
+                && legend.Contains("independent (" + (live.Count - inside) + ")") && ui.LegendText.StartsWith("colour = realm");
             Check(legendOk, "Polity legend: '" + ui.LegendText + "' " + string.Join(", ", legend.Take(6)) + (legend.Count > 6 ? ", ..." : ""));
             CheckMap(app, "in polity mode");
             ui.SetMapMode(MapView.MapMode.State);

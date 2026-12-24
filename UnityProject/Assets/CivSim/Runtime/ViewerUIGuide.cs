@@ -18,7 +18,7 @@ namespace CivSim.Viewer
     /// lever and scenario pages are generated from Core's tables (PlayerSystem.Defs, Scenarios.All), so they follow a
     /// data pack; each lever's hand-written "good for" line and aiming note live in LeverHints, keyed by LeverKind, and a
     /// lever without one still gets its generated entry. ShowLeverHelp opens the Levers page at one lever; a "?" button
-    /// beside the Player tab's lever title does that for the selected lever. A one-line tip at the top of the Player tab
+    /// beside Your hand's lever title does that for the selected lever. A one-line tip at the top of Your hand
     /// ("New here? ...") shows while the world has no interventions until it is dismissed (or the guide is opened);
     /// the dismissal is kept in PlayerPrefs (GuideTipKey).
     /// Hook: InitGuide() at the end of the constructor (after InitPlayer). Everything else builds lazily.
@@ -101,7 +101,7 @@ namespace CivSim.Viewer
         public bool GuideTipShown { get { return guideTip != null && !guideTip.ClassListContains("hidden"); } }
         public string GuideTipLabelText { get { return guideTipLabel != null ? guideTipLabel.text : ""; } }
         public static bool GuideTipDismissed { get { return PlayerPrefs.GetInt(GuideTipKey, 0) == 1; } }
-        /// <summary>The "?" beside the Player tab's lever title (null before InitGuide), and whether it sits beside that title.</summary>
+        /// <summary>The "?" beside Your hand's lever title (null before InitGuide), and whether it sits beside that title.</summary>
         public bool LeverHelpButtonBesidePlanTitle { get { return leverHelpButton != null && leverHelpButton.parent != null && leverHelpButton.parent == planTitle.parent; } }
 
         // ---------- building ----------
@@ -123,7 +123,7 @@ namespace CivSim.Viewer
                 leverHelpButton.AddToClassList("guide-help-button");
                 row.Add(leverHelpButton);
             }
-            // The first-time tip, at the top of the Player tab.
+            // The first-time tip, at the top of Your hand.
             if (playerTab != null && guideTip == null)
             {
                 guideTip = new VisualElement();
@@ -330,8 +330,8 @@ namespace CivSim.Viewer
         {
             return new[]
             {
-                "A lever is one way to nudge the world. To pull one: open the Player tab, click a lever in the list, aim it, set its strength (and its years or reach, where it has them), read the cost and the forecast, then press Act.",
-                "The ? beside the lever's name in the Player tab opens its entry here. Costs below are for half strength, one year and no reach. The more natural a lever looks, the cheaper it is.",
+                "A lever is one way to nudge the world. To pull one: open Your hand, click a lever in the list, aim it, set its strength (and its years or reach, where it has them), read the cost and the forecast, then press Act.",
+                "The ? beside the lever's name in Your hand opens its entry here. Costs below are for half strength, one year and no reach. The more natural a lever looks, the cheaper it is.",
             };
         }
 
@@ -358,14 +358,14 @@ namespace CivSim.Viewer
         /// <summary>What a lever is aimed at and how to aim it in the viewer.</summary>
         public static string LeverAim(LeverDef d)
         {
-            if (d.Kind == LeverKind.Mutiny) return "a general leading an army in a war: open them from a town's War section or the Wars tab.";
-            if (d.Kind == LeverKind.Provoke) return "two neighbouring realms: with the Player tab open, click a town of one on the map, then a town of the other.";
+            if (d.Kind == LeverKind.Mutiny) return "a general leading an army in a war: open them from the War heading on a town's card or the Wars page.";
+            if (d.Kind == LeverKind.Provoke) return "two neighbouring realms: with Your hand open, click a town of one on the map, then a town of the other.";
             if (d.Kind == LeverKind.Raise) return "a town: click it on the map. Someone ordinary there rises.";
             switch (d.Target)
             {
                 case LeverTarget.Settlement: return "a town: click it on the map.";
-                case LeverTarget.Link: return "two towns: with the Player tab open, click one on the map, then the other.";
-                case LeverTarget.Character: return "a notable: open them from the Notables list or the People tab.";
+                case LeverTarget.Link: return "two towns: with Your hand open, click one on the map, then the other.";
+                case LeverTarget.Character: return "a notable: open them from a town's card, the search box or the People page.";
                 case LeverTarget.Polity: return "a realm: click any of its towns on the map.";
                 case LeverTarget.House: return "a house: open one of its members.";
                 default: return "its target.";
@@ -381,30 +381,30 @@ namespace CivSim.Viewer
                 case "about":
                     l.Add("Kleio is a world that runs itself. Towns grow and starve, faiths spread, realms rise and fall, and people scheme, trade and fight. All of it happens whether you act or not.");
                     l.Add("You are an unseen force. You cannot give orders or build anything. Instead you nudge the world: a dry year here, a whisper in someone's ear there. Each nudge costs influence, which comes back slowly.");
-                    l.Add("Nobody in the world knows you exist. In the chronicle, what you do reads as weather, luck or fate. Tick Show your hand, above the chronicle, to see which events trace back to you.");
+                    l.Add("Nobody in the world knows you exist. In the chronicle, what you do reads as weather, luck or fate. Tick Show your hand, at the top of the book, to see which events trace back to you.");
                     l.Add("Play a scenario, with a goal and a score, or play freely and watch what your nudges lead to. Press ? at any time to open this guide.");
                     break;
                 case "map":
-                    l.Add("Each dot is a place where people can live. A bright dot is a town; a small dim dot is an empty site. The bigger the dot, the more people live there. The thin grey lines are the ways between places: people, trade, ideas and armies travel along them.");
-                    l.Add("The buttons along the top of the map change what the colours show:");
-                    l.Add("- State: green is a town doing fine, red a town in famine, yellow a town that rioted lately.");
-                    l.Add("- Faith: each town's main belief; grey where none holds most people. Diamonds mark temples, gold stars holy sites, red lines rival temples.");
-                    l.Add("- Technology: how many techniques each town knows.");
+                    l.Add("Each dot is a place where people can live. A bright dot is a town; a small dim dot is an empty site. The bigger the dot, the more people live there. The thin lines are the ways between places: people, trade, ideas and armies travel along them.");
+                    l.Add("The list on the left changes what the colours show:");
+                    l.Add("- Welfare: green is a town doing fine, red a town in famine, yellow a town that rioted lately.");
+                    l.Add("- Faiths: each town's main belief; pale where none holds most people. Diamonds mark temples, gold stars holy sites, red lines rival temples.");
+                    l.Add("- Learning: how many techniques each town knows.");
                     l.Add("- Soil: how rich the fields are. Worn land yields less.");
-                    l.Add("- Polities: which realm each town belongs to; grey towns stand alone. Squares mark capitals, thick lines join a realm's towns.");
+                    l.Add("- Realms: which realm each town belongs to; pale towns stand alone. Squares mark capitals, bright lines join a realm's towns.");
                     l.Add("- Wars: realms at war stand out bright. Red rings mark attackers, blue rings defenders, red crosses the fronts.");
                     l.Add("- Trade: how much a town lives by trade. Thicker lines carry more; small dots under a town are its deposits of salt or metal.");
-                    l.Add("- Resources: whether a town has the goods it wants: green is fine, red is short.");
+                    l.Add("- Goods: whether a town has the goods it wants: green is fine, red is short.");
                     l.Add("- People: the notables around their town, coloured by role, with lines for their ties.");
-                    l.Add("Some marks show in every view. A white ring is the town you selected. A small coloured square at a dot's lower left means one of your levers touches it. Yellow rings show where the plan you are making would reach (grey if it can't be done now). Teal rings mark a scenario's region. A dark red line with a bar across it is a closed pass.");
-                    l.Add("Hover over a dot for a short summary. Click it to select it: the left panel shows that town (people, food, faith, realm, war, trade, technology) and, below, its notables. Click a notable to read about them.");
-                    l.Add("The right panel has tabs: Chronicle (everything that happens, newest first; click an event to ask Why?), Timeline, Faiths, Tech, Polities, Wars, Trade, People, Player (your influence, levers and scenario) and History (charts).");
-                    l.Add("To find someone, open the People tab and pick a town, a role, or type part of a name. Choose \"Town selected on the map\" and the list follows the town you click.");
+                    l.Add("Some marks show in every view. A white ring with four ticks is the town you selected. A small coloured square at a dot's lower left means one of your levers touches it. Yellow rings show where the plan you are making would reach (grey if it can't be done now). Teal rings mark a scenario's region. A dark red line with a bar across it is a closed pass.");
+                    l.Add("Hover over a dot for a short summary. Click it to select it: its card opens on the right, with its people, its notables and a few ways to lend a hand; the headings below open to tell more. Click a notable to read about them.");
+                    l.Add("The book opens beside the list on the left. Its pages are Chronicle (everything that happens, newest first; click an event to ask Why?), Timeline, People, Realms, Faiths, Learning, Wars, Trade, Your hand (your influence, levers and scenario) and Charts. The timeline at the bottom marks the great events: point at a dot to read it, click it to ask why.");
+                    l.Add("To find a person, town, realm or faith by name, type in the box at the top. To look through people, open the People page and pick a town, a role, or type part of a name. Choose \"Town selected on the map\" and the list follows the town you click.");
                     break;
                 case "time":
-                    l.Add("The world moves in seasons: spring, summer, autumn and winter. Four seasons make a year. The date at the top shows the year and the season.");
-                    l.Add("Play starts time; the same button then reads Pause. Step moves on by exactly one season, which is handy while paused.");
-                    l.Add("The Seasons/s slider sets how fast time runs, from 1 to 40 seasons a second. Fast-forward runs as fast as your computer can.");
+                    l.Add("The world moves in seasons: spring, summer, autumn and winter. Four seasons make a year. The date at the bottom shows the year and the season.");
+                    l.Add("The round button starts and stops time. Step moves on by exactly one season, which is handy while paused.");
+                    l.Add("The slider sets how fast time runs, from 1 to 40 seasons a second. Tick As fast as it can to run as fast as your computer allows.");
                     l.Add("The harvest comes in " + SeasonNames[Math.Max(0, Math.Min(3, p.HarvestSeason))].ToLowerInvariant() + ", so a bad year shows up as hunger in the seasons after. Your influence refills each spring.");
                     l.Add("You can act at any moment, even while paused.");
                     break;
@@ -415,11 +415,11 @@ namespace CivSim.Viewer
                     l.Add("- Reach: each link of reach adds " + Pct(p.PlayerRadiusCost) + " of the cost.");
                     l.Add("- Years: a longer span costs more, but less than pulling the lever again each year.");
                     l.Add("- How plain it is: a lever that looks natural, like a dry year, is cheap. One that is plainly unnatural, like a vision, costs up to " + (1 + p.PlayerBlatant).ToString("0.#", Inv) + " times as much.");
-                    l.Add("The Player tab shows a plan's cost before you act, whether it can be done (and if not, why), and a forecast of what it is likely to do.");
+                    l.Add("Your hand shows a plan's cost before you act, whether it can be done (and if not, why), and a forecast of what it is likely to do.");
                     l.Add("In a scenario, influence you leave unspent adds to your score: winning with a light hand scores higher.");
                     break;
                 case "storyteller":
-                    l.Add("The storyteller is an optional helper that pulls levers by itself, from its own pool of influence. It never spends yours. Choose its mode in the Player tab, which also shows what it is thinking of doing.");
+                    l.Add("The storyteller is an optional helper that pulls levers by itself, from its own pool of influence. It never spends yours. Choose its mode in Your hand, which also shows what it is thinking of doing.");
                     l.Add("- Off: only you act. This is how a world starts.");
                     l.Add("- Calm: softens crises. It eases plagues, brings good years where hunger looms and restores worn-out soil. It acts at most once every " + GuideYears(p.StorytellerYears[1]) + ".");
                     l.Add("- Drama: raises the stakes where tension is already rising: whispers between rivals, visions for the ambitious, a drought on a proud realm, border incidents between old enemies. At most once every " + GuideYears(p.StorytellerYears[2]) + ".");
@@ -427,7 +427,7 @@ namespace CivSim.Viewer
                     l.Add("A scenario played with the storyteller on is marked as helped.");
                     break;
                 case "scenarios":
-                    l.Add("A scenario gives you a goal in this world. Pick one on the start screen or in the Player tab's Scenario section. Free play has no goal: the world simply runs.");
+                    l.Add("A scenario gives you a goal in this world. Pick one on the start screen or in Your hand's Scenario section. Free play has no goal: the world simply runs.");
                     l.Add("Each spring the game checks the goal. Progress, from 0 to 100%, says how well it would do if judged now. The score is out of " + F0(p.ScenarioGoalPoints + p.ScenarioThriftPoints) + ": up to " + F0(p.ScenarioGoalPoints) + " for progress, and up to " + F0(p.ScenarioThriftPoints) + " more for influence left unspent.");
                     l.Add("A goal you must keep (a faith, peace, a ruling house) is won when its time runs out with the goal still kept, and lost the moment it fails. A goal you must reach (one land, a great city) is won the moment you reach it, and lost if time runs out first.");
                     l.Add("When a scenario is won or lost, a banner says so and time keeps running. The result is final. Some scenarios watch a region, a realm's towns, ringed in teal on the map.");
@@ -438,7 +438,7 @@ namespace CivSim.Viewer
                     l.Add("Press Esc to open the menu, where you can save your game and load it again. Save adds a new entry, or replaces an earlier one; Load lists them all, newest first.");
                     l.Add("Each game also saves itself every " + ViewerApp.AutosaveYears + " years or so, and when you leave it. The autosaves of your last " + ViewerApp.AutosavesKept + " games are kept.");
                     l.Add("A save holds the world's seed and every choice you made. Loading replays them, so you get the same world back, exactly as you left it.");
-                    l.Add("The Player tab has a Saves section too. Load is quick; Load with history also rebuilds the charts from the very start, which takes longer. Rewind takes you back to an earlier year: what you do from there is a new branch of history.");
+                    l.Add("Your hand has a Saves section too. Load is quick; Load with history also rebuilds the charts from the very start, which takes longer. Rewind takes you back to an earlier year: what you do from there is a new branch of history.");
                     l.Add("Saves are kept in " + HomeShort(Application.persistentDataPath) + ".");
                     break;
             }

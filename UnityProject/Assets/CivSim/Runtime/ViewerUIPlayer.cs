@@ -422,7 +422,7 @@ namespace CivSim.Viewer
             string S(int id) { return SettlementInRange(w, id) ? Names.Settlement(w, id) : "?"; }
             if (d.Target == LeverTarget.Character)
                 return CharacterInRange(w, p.Character) ? "Person: " + Names.Character(w, p.Character) + " in " + S(w.CharacterById(p.Character).Settlement)
-                    : "Person: none (open someone from the notables or the People tab)";
+                    : "Person: none (open someone from a town's card, the search box or the People page)";
             if (d.Target == LeverTarget.Link)
                 return "Between " + (SettlementInRange(w, p.Settlement) ? S(p.Settlement) : "(click a settlement)") + " and "
                     + (SettlementInRange(w, p.Other) ? S(p.Other) : "(click another)");
@@ -829,7 +829,7 @@ namespace CivSim.Viewer
         {
             var map = app.Map;
             if (map == null || app.World == null) return;
-            var want = tab == Tab.Player ? planReach : (IReadOnlyList<int>)Array.Empty<int>();
+            var want = tab == Tab.Player && BookOpen ? planReach : (IReadOnlyList<int>)Array.Empty<int>();
             if (map.ReachShown.SequenceEqual(want) && map.ReachAllowed == planOk) return;
             map.ReachShown.Clear();
             map.ReachShown.AddRange(want);
@@ -1003,8 +1003,8 @@ namespace CivSim.Viewer
         public void ClickInterventionRow(int i) { ((Action)interventionRows[i].userData)(); }
         public void ClickReportEvent(int i) { ((Action)reportEventRows[i].userData)(); }
 
-        public void ScrollToInterventions() { playerScroll.ScrollTo(interventionList.childCount > 0 ? interventionList[0] : (VisualElement)interventionList); }
-        public void ScrollToPlan() { playerScroll.ScrollTo(planTitle); }
+        public void ScrollToInterventions() { Reveal(playerScroll, interventionList.childCount > 0 ? interventionList[0] : (VisualElement)interventionList); }
+        public void ScrollToPlan() { Reveal(playerScroll, planTitle); }
 
         // ---------- history ----------
 
@@ -1045,6 +1045,6 @@ namespace CivSim.Viewer
             }
         }
 
-        public void ScrollHistoryToPlayer() { historyScroll.ScrollTo(scenarioChart.ReadoutLabel); }
+        public void ScrollHistoryToPlayer() { Reveal(historyScroll, scenarioChart.ReadoutLabel); }
     }
 }

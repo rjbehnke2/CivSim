@@ -485,6 +485,7 @@ namespace CivSim.Editor
             }
             else Check(true, "no decisions, ambitions, bonds or assassinations yet (nothing to click)");
             CheckPeopleFilters(app, ui, living);
+            CheckSky(app, ui);
             ui.SelectTab(ViewerUI.Tab.Chronicle);
         }
 

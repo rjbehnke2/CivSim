@@ -48,7 +48,7 @@ namespace CivSim.Viewer
         /// <summary>Ideas listed in the Faiths tab.</summary>
         public const int FaithsShown = 20;
         /// <summary>Settlements named on the map (the largest), besides the selected one.</summary>
-        public const int MapLabelCount = 10;
+        public const int MapLabelCount = 22;
 
         public enum Tab { Chronicle, Timeline, Faiths, Technology, History, Polities, Wars, Trade, People, Player }
         /// <summary>Ended polities listed in the Polities tab (most recently ended first), and chronicle events in the
@@ -67,12 +67,12 @@ namespace CivSim.Viewer
         static readonly string[] SeasonNames = { "Spring", "Summer", "Autumn", "Winter" };
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         static readonly Regex EventIdPattern = new Regex(@"#(\d+)", RegexOptions.Compiled);
-        const string StateLegend = "green: normal   red: famine   yellow: recent riot   grey: empty site";
-        const string FaithLegend = "colour = majority belief, grey = no majority; markers beside discs:";
-        const string TechLegend = "colour = techniques known (of " + "{0}" + "); settlements at each level:";
-        const string SoilLegend = "colour = soil quality (worn land yields less); settlements in each band:";
-        const string PolityLegend = "colour = polity, grey = independent; squares mark capitals, thick lines join members:";
-        const string WarLegend = "colour = polity, bright when at war and muted at peace; rings mark the sides:";
+        const string StateLegend = "green: doing fine, red: famine, yellow: recent riot, small dots: empty sites";
+        const string FaithLegend = "colour = majority belief, pale = no majority";
+        const string TechLegend = "colour = techniques known (of " + "{0}" + "); towns at each level";
+        const string SoilLegend = "colour = soil quality (worn land yields less); towns in each band";
+        const string PolityLegend = "colour = realm, pale = independent; squares mark capitals, bright lines join a realm's towns";
+        const string WarLegend = "colour = realm, bright when at war and muted at peace; rings mark the sides";
 
         readonly ViewerApp app;
         readonly VisualElement root, mapArea, mapLabels, faithLegend, notablesList, characterPanel,
@@ -440,6 +440,7 @@ namespace CivSim.Viewer
             InitTrade();
             InitMinds();
             InitPlayer();
+            InitSky(); // the night sky layout (ViewerUISky.cs)
             InitGuide(); // M19: the How to play guide (ViewerUIGuide.cs)
             BuildHistoryCharts();
             whyBackButton.clicked += WhyBack;
@@ -509,6 +510,7 @@ namespace CivSim.Viewer
             RefreshTab(false);
             RefreshLegend();
             RefreshMapLabels();
+            RefreshSky();
             // A periodic refresh keeps the Mind rows unless the world moved on, so a click in progress is not lost.
             if (shownCharacter >= 0) { mindLazy = true; ShowCharacter(shownCharacter); mindLazy = false; }
         }
@@ -546,28 +548,27 @@ namespace CivSim.Viewer
         public void OnSelectionChanged()
         {
             notablesKey = null;
+            personFront = false;
             PlayerOnSelection();
             RefreshSettlement();
             RefreshChronicle(false);
             RefreshTab(false);
             RefreshMapLabels();
+            RefreshSky();
         }
 
         void RefreshControls()
         {
             var w = app.World;
             playButton.text = app.Clock.Playing ? "Pause" : "Play";
-            speedLabel.text = app.Clock.FastForward ? "max" : app.Clock.SeasonsPerSecond.ToString("0", Inv);
+            speedLabel.text = app.Clock.FastForward ? "As fast as it can" : app.Clock.SeasonsPerSecond.ToString("0", Inv) + (app.Clock.SeasonsPerSecond < 1.5f ? " season a second" : " seasons a second");
+            playButton.MarkDirtyRepaint(); // its mark
             if (app.Generating) { dateLabel.text = "Building world " + seedField.value + "..."; return; }
             if (w == null) return;
             dateLabel.text = "Year " + w.Year + ", " + SeasonNames[World.SeasonOfYear(w.Season)];
             int alive = 0;
             foreach (var s in w.Settlements) if (s.Alive) alive++;
-            int ideas = 0;
-            foreach (var i in w.Ideas) if (!i.Extinct) ideas++;
-            worldStats.text = "Population " + N(w.Population) + " in " + alive + " settlements (" + w.Sites.Count + " sites)   "
-                + "notables " + w.LivingNotables + "   ideas " + ideas + "   events " + N(w.Chronicle.Count) + "   last step "
-                + app.Clock.LastStepMs.ToString("0.0", Inv) + " ms";
+            worldStats.text = N(w.Population) + " people in " + alive + (alive == 1 ? " town" : " towns");
         }
 
         // ---------- settlement ----------
@@ -706,25 +707,25 @@ namespace CivSim.Viewer
         public void ClickHighPriest() { if (highPriestShown > 0) ShowCharacter(highPriestShown); }
 
         /// <summary>Scroll the settlement panel so the temple section is in view.</summary>
-        public void ScrollToTemple() { settlementScroll.ScrollTo(settlementRivals); }
+        public void ScrollToTemple() { Reveal(settlementScroll, settlementRivals); }
 
         /// <summary>Scroll the History tab down to the selected settlement's charts.</summary>
-        public void ScrollHistoryToSettlement() { historyScroll.ScrollTo(sFaithChart.ReadoutLabel); }
+        public void ScrollHistoryToSettlement() { Reveal(historyScroll, sFaithChart.ReadoutLabel); }
 
         /// <summary>Scroll the History tab to the polity charts.</summary>
-        public void ScrollHistoryToPolities() { historyScroll.ScrollTo(polityShareChart.ReadoutLabel); }
+        public void ScrollHistoryToPolities() { Reveal(historyScroll, polityShareChart.ReadoutLabel); }
 
         /// <summary>Scroll the settlement panel so the Polity section is in view.</summary>
-        public void ScrollToPolity() { settlementScroll.ScrollTo(rulerButton.ClassListContains("hidden") ? (VisualElement)settlementPolity : rulerButton); }
+        public void ScrollToPolity() { Reveal(settlementScroll, rulerButton.ClassListContains("hidden") ? (VisualElement)settlementPolity : rulerButton); }
 
         /// <summary>Scroll the History tab to the war charts.</summary>
-        public void ScrollHistoryToWars() { historyScroll.ScrollTo(battlesChart.ReadoutLabel); }
+        public void ScrollHistoryToWars() { Reveal(historyScroll, battlesChart.ReadoutLabel); }
 
         /// <summary>Scroll the settlement panel so the War section is in view.</summary>
-        public void ScrollToWar() { settlementScroll.ScrollTo(settlementBattleList); }
+        public void ScrollToWar() { Reveal(settlementScroll, settlementBattleList); }
 
         /// <summary>Scroll the History tab to the technology and soil charts.</summary>
-        public void ScrollHistoryToTechnology() { historyScroll.ScrollTo(techEventsChart.ReadoutLabel); }
+        public void ScrollHistoryToTechnology() { Reveal(historyScroll, techEventsChart.ReadoutLabel); }
 
         /// <summary>The beliefs and customs held in a settlement, largest share first, with the majority belief.</summary>
         string IdeasHere(World w, Settlement s)
@@ -969,7 +970,7 @@ namespace CivSim.Viewer
         public static string RatePct(double r) { return r < 0.0001 ? "<0.01%" : (100 * r).ToString(r < 0.01 ? "0.00" : "0.0", Inv) + "%"; }
 
         /// <summary>Scroll the settlement panel so the Technology section is in view.</summary>
-        public void ScrollToTechnology() { settlementScroll.ScrollTo(settlementTechTitle); }
+        public void ScrollToTechnology() { Reveal(settlementScroll, settlementTechTitle); }
 
         /// <summary>The Technology tab: every technique with tier, prerequisites, effects, first inventor, counts and reach.</summary>
         void RefreshTechTab(bool force)
@@ -1430,11 +1431,11 @@ namespace CivSim.Viewer
         {
             var markers = LegendRow(null);
             AddMarker(markers, "capital", "capital (square)");
-            AddMarker(markers, "realm", "link within a polity");
+            AddMarker(markers, "realm", "link within a realm");
             var standing = StandingPolities(w);
             if (standing.Count > 0)
             {
-                var row = LegendRow("Polities:");
+                var row = LegendRow("Realms:");
                 for (int k = 0; k < standing.Count && k < LegendPolityCount; k++)
                 {
                     var pol = standing[k];
@@ -1448,11 +1449,10 @@ namespace CivSim.Viewer
             AddLegendItem(MapView.IndependentColor, "independent (" + independent + ")", LegendRow(null));
         }
 
-        /// <summary>"The kingdom of Ulby (chiefdom, 5 members, legitimacy 47%)".</summary>
+        /// <summary>"The kingdom of Ulby (chiefdom, 5 towns)".</summary>
         public static string PolityLegendText(World w, Polity pol)
         {
-            return Cap(Names.Polity(w, pol.Id)) + " (" + GovernmentName(pol.Government) + ", " + pol.Members.Count + (pol.Members.Count == 1 ? " member" : " members")
-                + ", legitimacy " + Pct(pol.Legitimacy) + ")";
+            return Cap(Names.Polity(w, pol.Id)) + " (" + GovernmentName(pol.Government) + ", " + pol.Members.Count + (pol.Members.Count == 1 ? " town)" : " towns)");
         }
 
         // ---------- wars ----------
@@ -1955,6 +1955,7 @@ namespace CivSim.Viewer
         public void SelectTab(Tab t)
         {
             tab = t;
+            OpenBook();
             chronicleTab.EnableInClassList("hidden", t != Tab.Chronicle);
             timelineTab.EnableInClassList("hidden", t != Tab.Timeline);
             faithsTab.EnableInClassList("hidden", t != Tab.Faiths);
@@ -2311,6 +2312,7 @@ namespace CivSim.Viewer
         {
             if (app.World == null) return;
             if (WhyVisible && whyEvent != 0 && whyEvent != eventId) whyHistory.Push(whyEvent);
+            OpenBook(); // Why? is a page of it
             RenderWhy(eventId);
         }
 
@@ -2388,9 +2390,12 @@ namespace CivSim.Viewer
                 characterPanel.AddToClassList("hidden");
                 RefreshCharacterMind(w, null);
                 SetMapCharacter(0);
+                ShowPage();
                 return;
             }
+            bool another = shownCharacter != id;
             shownCharacter = id;
+            if (!mindLazy) personFront = true;
             characterPanel.RemoveFromClassList("hidden");
             var ch = w.CharacterById(id);
             characterTitle.text = Names.Character(w, id);
@@ -2409,6 +2414,8 @@ namespace CivSim.Viewer
             RefreshCharacterMind(w, ch);
             SetMapCharacter(id);
             PlayerOnCharacter(id);
+            if (another) FillQuickLevers(personLevers, PersonLevers, true);
+            ShowPage();
         }
 
         // ---------- map ----------
@@ -2426,6 +2433,7 @@ namespace CivSim.Viewer
             resourceModeButton.EnableInClassList("selected", mode == MapView.MapMode.Resources);
             peopleModeButton.EnableInClassList("selected", mode == MapView.MapMode.People);
             RefreshLegend();
+            RefreshMapLabels(); // realm names come and go
         }
 
         /// <summary>In faith mode, a swatch for each belief holding a majority somewhere (most settlements first).</summary>
@@ -2612,22 +2620,64 @@ namespace CivSim.Viewer
             var sel = app.SelectedSettlementObject;
             if (sel != null && sel.Alive && !named.Contains(sel)) named.Add(sel);
             bool placeable = CanPlace();
+            var taken = new List<Rect>();
+            if (placeable) foreach (var s in live) { float r = app.Map.DiscDiameter(s.SiteId - 1) * 0.5f; var a = MapToLocal(app.Map.DiscCentre(s.SiteId - 1) + new Vector2(-r, r)); var b = MapToLocal(app.Map.DiscCentre(s.SiteId - 1) + new Vector2(r, -r)); taken.Add(Rect.MinMaxRect(a.x, a.y, b.x, b.y)); }
+            if (sel != null && named.Remove(sel)) named.Insert(0, sel); // it has first pick of a place
+            if (app.Map.Mode == MapView.MapMode.Polity && placeable)
+                foreach (var pol in w.Polities.Where(p => !p.Ended && p.Members.Count > 1).OrderByDescending(p => p.Members.Count))
+                {
+                    string name = Names.Polity(w, pol.Id);
+                    name = (name.StartsWith("the ", StringComparison.Ordinal) ? name.Substring(4) : name).ToUpperInvariant();
+                    foreach (int m in pol.Members) // beside the first of its towns with room
+                    {
+                        int site = w.Settlements[m - 1].SiteId - 1;
+                        var l = AddMapLabel(name, "realm", true, app.Map.DiscCentre(site), app.Map.DiscDiameter(site) * 0.5f + 0.08f, new Vector2(name.Length * 12.5f, 20), taken, false);
+                        if (l == null) continue;
+                        l.style.color = MapView.PolityColor(pol.Id);
+                        break;
+                    }
+                }
             foreach (var s in named)
             {
                 string name = Names.Settlement(w, s.Id);
                 mapLabelTexts.Add(name);
-                var l = new Label(name) { pickingMode = PickingMode.Ignore };
-                l.AddToClassList("map-label");
-                if (placeable)
-                {
-                    int site = s.SiteId - 1;
-                    float r = app.Map.DiscDiameter(site) * 0.5f;
-                    var p = MapToLocal(app.Map.DiscCentre(site) + new Vector2(r + 0.05f, r * 0.3f));
-                    l.style.left = p.x;
-                    l.style.top = p.y - 8;
-                }
-                mapLabels.Add(l);
+                int site = s.SiteId - 1;
+                bool chosen = s == sel;
+                var size = chosen ? new Vector2(name.Length * 10.5f, 24) : new Vector2(name.Length * 7.4f, 18);
+                AddMapLabel(name, chosen ? "selected" : null, placeable, app.Map.DiscCentre(site), app.Map.DiscDiameter(site) * 0.5f + (chosen ? 0.24f : 0.03f), size, taken, chosen);
             }
+        }
+
+        /// <summary>Put a name beside a map point: right, left, below or above it, the first that is clear of the discs and
+        /// the names placed so far. With no clear place it is left out, unless it must be shown.</summary>
+        Label AddMapLabel(string text, string cls, bool placeable, Vector2 at, float radius, Vector2 size, List<Rect> taken, bool must)
+        {
+            var l = new Label(text) { pickingMode = PickingMode.Ignore };
+            l.AddToClassList("map-label");
+            if (cls != null) l.AddToClassList(cls);
+            if (placeable)
+            {
+                var c = MapToLocal(at);
+                float r = Mathf.Abs(MapToLocal(at + new Vector2(radius, 0)).x - c.x) + 3;
+                var spots = new[]
+                {
+                    new Rect(c.x + r, c.y - size.y / 2, size.x, size.y), new Rect(c.x - r - size.x, c.y - size.y / 2, size.x, size.y),
+                    new Rect(c.x - size.x / 2, c.y + r, size.x, size.y), new Rect(c.x - size.x / 2, c.y - r - size.y, size.x, size.y),
+                };
+                float wide = mapLabels.layout.width, tall = mapLabels.layout.height;
+                Func<Rect, bool> inside = q => q.xMin >= 0 && q.yMin >= 0 && q.xMax <= wide && q.yMax <= tall;
+                int k = Array.FindIndex(spots, q => inside(q) && !taken.Any(t => t.Overlaps(q)));
+                if (k < 0 && !must) return null;
+                if (k < 0) k = Array.FindIndex(spots, q => inside(q));
+                var spot = spots[Math.Max(0, k)];
+                taken.Add(spot);
+                l.style.left = spot.x; l.style.top = spot.y;
+                l.style.width = size.x; l.style.height = size.y;
+                l.style.unityTextAlign = k == 1 ? TextAnchor.MiddleRight : k > 1 ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
+                l.style.overflow = Overflow.Visible; l.style.whiteSpace = WhiteSpace.NoWrap;
+            }
+            mapLabels.Add(l);
+            return l;
         }
 
         bool CanPlace()
@@ -2710,7 +2760,9 @@ namespace CivSim.Viewer
             var rb = root.worldBound;
             var mb = mapArea.worldBound;
             if (rb.width <= 0 || rb.height <= 0 || mb.width <= 0 || mb.height <= 0) return new Rect(0, 0, 1, 1);
-            return new Rect((mb.x - rb.x) / rb.width, 1 - (mb.yMax - rb.y) / rb.height, mb.width / rb.width, mb.height / rb.height);
+            float foot = mapFoot.worldBound.height; // the legend and hint keep the foot of it
+            float free = foot > 0 && foot < mb.height * 0.6f && !PanelsHidden ? mb.height - foot : mb.height;
+            return new Rect((mb.x - rb.x) / rb.width, 1 - (mb.y + free - rb.y) / rb.height, mb.width / rb.width, free / rb.height);
         }
 
         // ---------- formatting ----------

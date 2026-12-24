@@ -257,7 +257,7 @@ namespace CivSim.Viewer
         public void ClickTradeSupplier(int k) { if (settlementCommodityRows[k].userData is Action a) a(); }
         public void ClickTradeLink(int i) { ((Action)settlementLinkRows[i].userData)(); }
         public void ClickMarketEvent() { if (marketEventRow != null) ((Action)marketEventRow.userData)(); }
-        public void ScrollToTrade() { settlementScroll.ScrollTo(settlementTradeList); }
+        public void ScrollToTrade() { Reveal(settlementScroll, settlementTradeList); }
 
         // ---------- Trade tab ----------
 
@@ -584,6 +584,6 @@ namespace CivSim.Viewer
             sMarketChart.SetStrip(n, year, i => MarketStripColor(market[i], pop[i]), i => MarketStripText(market[i], pop[i]));
         }
 
-        public void ScrollHistoryToTrade() { historyScroll.ScrollTo(banditryChart.ReadoutLabel); }
+        public void ScrollHistoryToTrade() { Reveal(historyScroll, banditryChart.ReadoutLabel); }
     }
 }

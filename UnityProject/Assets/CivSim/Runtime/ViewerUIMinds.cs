@@ -654,7 +654,7 @@ namespace CivSim.Viewer
             {
                 var ch = people[i];
                 int id = ch.Id;
-                Action open = () => ShowCharacter(id);
+                Action open = () => GoToPerson(id);
                 var b = new Button(open) { text = PersonLine(w, ch) };
                 b.userData = open;
                 b.AddToClassList("notable-button");
@@ -760,6 +760,6 @@ namespace CivSim.Viewer
             });
         }
 
-        public void ScrollHistoryToMinds() { historyScroll.ScrollTo(mindEventsChart.ReadoutLabel); }
+        public void ScrollHistoryToMinds() { Reveal(historyScroll, mindEventsChart.ReadoutLabel); }
     }
 }

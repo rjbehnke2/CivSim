@@ -36,7 +36,7 @@ namespace CivSim.Viewer
 
         /// <summary>The Free play card's id (no scenario).</summary>
         public const string FreePlayId = "free";
-        public const string FirstHint = "Pick a lever on the right, click a town on the map, then Act.";
+        public const string FirstHint = "Click a town on the map, choose a way to lend a hand on its card, then Act.";
         public const string ShapingText = "Shaping the world...";
 
         VisualElement viewerRoot, menuPanel, menuMain, menuNewGame, menuLoad, menuLoadList, pauseLayer, pauseMain, pauseLoad, pauseLoadList, pauseSave, pauseSaveList, outcomeBanner, hintBar;
@@ -288,6 +288,7 @@ namespace CivSim.Viewer
             SetMapMode(ScenarioMapMode(st != null ? st.Id : null));
             if (st != null) scenarioDropdown.SetValueWithoutNotify(Scenarios.Def(st.Id).Name); // the Player tab's picker shows the goal being played
             SelectTab(Tab.Player);
+            CloseBook(); // the map first: the town's card has a few levers, and the way to the rest
             int focus = ViewerApp.ScenarioFocus(w, st);
             if (focus > 0) app.Select(focus);
             SyncClockControls();
@@ -313,6 +314,7 @@ namespace CivSim.Viewer
             var loaded = app.World.Player.Scenario;
             if (loaded != null && Scenarios.Def(loaded.Id) != null) scenarioDropdown.SetValueWithoutNotify(Scenarios.Def(loaded.Id).Name);
             SelectTab(Tab.Player);
+            CloseBook();
             SyncClockControls();
             CheckOutcome(); // an ended scenario gets its note here
             if (!HintShown) ShowHint("Loaded " + SaveKind(path).ToLowerInvariant() + ": year " + app.World.Year + ". Press Esc for the menu.", false);
@@ -529,6 +531,7 @@ namespace CivSim.Viewer
                 else HidePause();
                 return;
             }
+            if (ClearSearch()) return;
             ShowPause();
         }
 
