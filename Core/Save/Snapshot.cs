@@ -50,11 +50,12 @@ namespace CivSim.Core.Save
         private sealed class Bytes
         {
             public byte[] Raw, Deflated;
+            public int Length; // of Raw, which may have room to spare
             public byte[] Packed()
             {
                 lock (this)
                 {
-                    if (Raw != null) { Deflated = Deflate(Raw); Raw = null; }
+                    if (Raw != null) { Deflated = Deflate(Raw, Length); Raw = null; }
                     return Deflated;
                 }
             }
@@ -64,24 +65,27 @@ namespace CivSim.Core.Save
         /// <summary>Taken by this process, not read from a file: known to restore in this build.</summary>
         internal bool TakenHere;
 
+        [ThreadStatic] private static int _bytesHint, _objectsHint;
+
         /// <summary>A snapshot of the world as it stands. The world is not changed. The data pack the world was made
         /// with must be the one installed (as it is while it runs). Compiled: false writes it by reflection alone, much
         /// slower and the same bytes (the reference the tests compare with).</summary>
         public static Snapshot Take(World w, bool compiled = true)
         {
             var ext = Externals(w.Defs, out ulong fingerprint);
-            var g = new GraphWriter(ext, compiled);
+            var g = new GraphWriter(ext, compiled, _bytesHint, _objectsHint);
             g.Ref(w);
-            var graph = g.Finish();
-            var ms = new MemoryStream();
+            // The next is likely of this world, a little older.
+            _bytesHint = g.Length + g.Length / 8; _objectsHint = g.Objects + g.Objects / 8;
+            var ms = new MemoryStream(g.Length + (1 << 15));
             var o = new BinaryWriter(ms, Encoding.UTF8);
             ulong hash = w.StateHash();
             o.Write(Magic); o.Write(FormatVersion); o.Write(w.Season); o.Write(hash); o.Write(w.Player.Log.Count);
             o.Write(ext.Count); o.Write(fingerprint);
-            o.Write(graph);
+            g.Finish(o);
             o.Flush();
-            var raw = ms.ToArray();
-            var s = new Snapshot { Season = w.Season, Hash = hash, LogCount = w.Player.Log.Count, RawBytes = raw.Length, _bytes = new Bytes { Raw = raw }, TakenHere = true };
+            int length = (int)ms.Length;
+            var s = new Snapshot { Season = w.Season, Hash = hash, LogCount = w.Player.Log.Count, RawBytes = length, _bytes = new Bytes { Raw = ms.GetBuffer(), Length = length }, TakenHere = true };
             return s;
         }
 
@@ -162,10 +166,10 @@ namespace CivSim.Core.Save
             return h;
         }
 
-        private static byte[] Deflate(byte[] raw)
+        private static byte[] Deflate(byte[] raw, int length)
         {
             var ms = new MemoryStream();
-            using (var z = new DeflateStream(ms, CompressionLevel.Optimal, true)) z.Write(raw, 0, raw.Length);
+            using (var z = new DeflateStream(ms, CompressionLevel.Optimal, true)) z.Write(raw, 0, length);
             return ms.ToArray();
         }
 
@@ -235,7 +239,6 @@ namespace CivSim.Core.Save
             Snapshot s;
             try { s = Snapshot.Take(w); }
             catch (SnapshotException) { EveryYears = 0; return null; } // the codec can't read this runtime's collections: stop trying
-
             Taken.Add(s);
             return s;
         }

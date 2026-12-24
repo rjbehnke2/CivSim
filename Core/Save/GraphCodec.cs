@@ -40,6 +40,7 @@ namespace CivSim.Core.Save
         internal sealed class Shape
         {
             public Type Type;
+            public int Number; // of the shapes this process has built, from 0 (GraphWriter finds its type ids by it)
             public Kind Kind;
             public Kind Under; // an enum's underlying primitive
             public Type Elem, Key, Value; // arrays, lists and sets: Elem; dictionaries: Key, Value; nullables: Elem
@@ -64,6 +65,7 @@ namespace CivSim.Core.Save
             {
                 if (_shapes.TryGetValue(t, out var s)) return s;
                 s = Build(t);
+                s.Number = _shapes.Count;
                 _shapes[t] = s;
                 return s;
             }
@@ -324,48 +326,96 @@ namespace CivSim.Core.Save
         // Tags for references.
         internal const byte Null = 0, Back = 1, External = 2, New = 3, Str = 4, Boxed = 5, Empty = 6;
 
-        private byte[] _buf = new byte[1 << 16];
+        private byte[] _buf;
         private int _n;
-        private readonly Dictionary<object, int> _ids = new Dictionary<object, int>(RefEq.Instance);
-        private readonly Dictionary<object, int> _ext;
-        private readonly Dictionary<Type, int> _typeIds = new Dictionary<Type, int>();
+        // The objects met, by identity: open addressing, one probe to find an object or the place for it (6.37: with a
+        // dictionary each for these, the externals and the types, looking things up took most of a snapshot's time).
+        // Ids: 0 and up for objects written, ~number for externals.
+        private object[] _keys;
+        private int[] _vals;
+        private int _used, _objects;
+        private int[] _typeIds = new int[64]; // by Shape.Number: the type's id here + 1, or 0
         private readonly List<GraphCodec.Shape> _types = new List<GraphCodec.Shape>();
         private readonly bool _compiled;
 
         /// <summary>Compiled: write each type with code compiled for it (GraphCompiler), several times faster than
         /// reflection and byte for byte the same; false keeps to reflection (the reference, for tests).</summary>
-        public GraphWriter(Dictionary<object, int> externals = null, bool compiled = true)
+        /// <param name="bytes">About how many bytes to expect, and <paramref name="objects"/> how many objects: room
+        /// made at once rather than by doubling (more or fewer do no harm).</param>
+        public GraphWriter(Dictionary<object, int> externals = null, bool compiled = true, int bytes = 0, int objects = 0)
         {
-            _ext = externals;
             _compiled = compiled;
+            _buf = new byte[Math.Max(1 << 12, bytes)];
+            int size = 1 << 8, need = objects + (externals == null ? 0 : externals.Count);
+            while (size < 2L * need && size < 1 << 28) size <<= 1;
+            _keys = new object[size]; _vals = new int[size];
+            if (externals != null) foreach (var kv in externals) Add(Slot(kv.Key), kv.Key, ~kv.Value);
+        }
+
+        /// <summary>Where an object is in the table, or the free place where it belongs.</summary>
+        private int Slot(object v)
+        {
+            var keys = _keys;
+            int mask = keys.Length - 1;
+            int i = (int)(((uint)System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(v) * 2654435769u) >> 7) & mask;
+            while (true)
+            {
+                var k = keys[i];
+                if (k == null || ReferenceEquals(k, v)) return i;
+                i = (i + 1) & mask;
+            }
+        }
+
+        private void Add(int slot, object v, int id)
+        {
+            _keys[slot] = v; _vals[slot] = id;
+            if (2 * ++_used <= _keys.Length) return;
+            var keys = _keys; var vals = _vals;
+            _keys = new object[2 * keys.Length]; _vals = new int[2 * keys.Length];
+            for (int i = 0; i < keys.Length; i++)
+                if (keys[i] != null) { int j = Slot(keys[i]); _keys[j] = keys[i]; _vals[j] = vals[i]; }
         }
 
         /// <summary>Every object written, by the number it was given (in the order first met).</summary>
-        public Dictionary<object, int> Ids { get { return _ids; } }
-        public int Objects { get { return _ids.Count; } }
+        public Dictionary<object, int> Ids
+        {
+            get
+            {
+                var ids = new Dictionary<object, int>(_objects, RefEq.Instance);
+                for (int i = 0; i < _keys.Length; i++) if (_keys[i] != null && _vals[i] >= 0) ids[_keys[i]] = _vals[i];
+                return ids;
+            }
+        }
+        public int Objects { get { return _objects; } }
+        /// <summary>How many bytes the body has.</summary>
+        public int Length { get { return _n; } }
 
         /// <summary>The type table followed by the body.</summary>
         public byte[] Finish()
         {
             var ms = new MemoryStream();
-            var o = new BinaryWriter(ms, Encoding.UTF8);
+            using (var o = new BinaryWriter(ms, Encoding.UTF8, true)) Finish(o);
+            return ms.ToArray();
+        }
+
+        /// <summary>As Finish, written to `o`.</summary>
+        public void Finish(BinaryWriter o)
+        {
             Var(o, (ulong)_types.Count);
             foreach (var s in _types)
             {
                 o.Write(s.Name);
                 o.Write(s.Schema ?? "");
             }
-            o.Flush();
-            ms.Write(_buf, 0, _n);
-            return ms.ToArray();
+            o.Write(_buf, 0, _n);
         }
 
-        private int TypeId(Type t)
+        private int TypeId(GraphCodec.Shape s)
         {
-            if (_typeIds.TryGetValue(t, out int id)) return id;
-            var s = GraphCodec.ShapeOf(t);
-            id = _types.Count; _types.Add(s); _typeIds[t] = id;
-            return id;
+            if (s.Number >= _typeIds.Length) Array.Resize(ref _typeIds, Math.Max(2 * _typeIds.Length, s.Number + 1));
+            int id = _typeIds[s.Number];
+            if (id == 0) { _types.Add(s); _typeIds[s.Number] = id = _types.Count; }
+            return id - 1;
         }
 
         public static void Var(BinaryWriter w, ulong v)
@@ -384,15 +434,21 @@ namespace CivSim.Core.Save
         internal void Var(ulong v)
         {
             if (_n + 10 > _buf.Length) Room(10);
-            while (v >= 0x80) { _buf[_n++] = (byte)(v | 0x80); v >>= 7; }
-            _buf[_n++] = (byte)v;
+            var b = _buf; int n = _n;
+            while (v >= 0x80) { b[n++] = (byte)(v | 0x80); v >>= 7; }
+            b[n++] = (byte)v;
+            _n = n;
         }
         internal void Zig(long v) { Var((ulong)((v << 1) ^ (v >> 63))); }
         internal void F64(double v)
         {
             if (_n + 8 > _buf.Length) Room(8);
             long x = BitConverter.DoubleToInt64Bits(v);
-            for (int i = 0; i < 8; i++) { _buf[_n++] = (byte)x; x >>= 8; }
+            var b = _buf; int n = _n;
+            uint lo = (uint)x, hi = (uint)(x >> 32);
+            b[n + 7] = (byte)(hi >> 24); b[n + 6] = (byte)(hi >> 16); b[n + 5] = (byte)(hi >> 8); b[n + 4] = (byte)hi;
+            b[n + 3] = (byte)(lo >> 24); b[n + 2] = (byte)(lo >> 16); b[n + 1] = (byte)(lo >> 8); b[n] = (byte)lo;
+            _n = n + 8;
         }
         internal void F32(float v)
         {
@@ -448,20 +504,29 @@ namespace CivSim.Core.Save
             for (int i = 0; i < f.Length; i++) Value(s.FieldTypes[i], f[i].GetValue(v));
         }
 
-        public void Ref(object v)
+        public void Ref(object v) { Ref(v, null); }
+
+        /// <summary>As Ref; Likely: the shape of the type the object probably has (its field's), or null. It saves
+        /// looking the type up, and may be wrong.</summary>
+        internal void Ref(object v, GraphCodec.Shape likely)
         {
             if (v == null) { Raw(Null); return; }
             if (v is string str) { Raw(Str); Text(str); return; }
-            if (_ext != null && _ext.TryGetValue(v, out int x)) { Raw(External); Var((ulong)x); return; }
-            if (_ids.TryGetValue(v, out int id)) { Raw(Back); Var((ulong)id); return; }
+            int slot = Slot(v);
+            if (_keys[slot] != null)
+            {
+                int id = _vals[slot];
+                if (id < 0) { Raw(External); Var((ulong)~id); } else { Raw(Back); Var((ulong)id); }
+                return;
+            }
             var t = v.GetType();
+            var s = likely != null && likely.Type == t ? likely : GraphCodec.ShapeOf(t);
             // An empty array has no identity worth keeping (List.ToArray shares Array.Empty on .NET, not on Mono):
             // it is written as its type, and read as Array.Empty, so worlds compare alike whichever made them.
-            if (v is Array ea && ea.Rank == 1 && ea.Length == 0) { Raw(Empty); Var((ulong)TypeId(t)); return; }
-            if (t.IsValueType) { Raw(Boxed); Var((ulong)TypeId(t)); Value(t, v); return; }
-            var s = GraphCodec.ShapeOf(t);
-            Raw(New); Var((ulong)TypeId(t));
-            _ids.Add(v, _ids.Count);
+            if (v is Array ea && ea.Rank == 1 && ea.Length == 0) { Raw(Empty); Var((ulong)TypeId(s)); return; }
+            if (s.Type.IsValueType) { Raw(Boxed); Var((ulong)TypeId(s)); Value(t, v); return; }
+            Raw(New); Var((ulong)TypeId(s));
+            Add(slot, v, _objects++);
             if (_compiled)
             {
                 if (s.Body == null) s.Body = GraphCompiler.Body(s);

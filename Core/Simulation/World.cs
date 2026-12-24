@@ -65,8 +65,9 @@ namespace CivSim.Core.Simulation
         {
             if (_edgeIndex == null)
             {
-                _edgeIndex = new Dictionary<long, int>();
-                for (int i = 0; i < Edges.Count; i++) _edgeIndex[(long)Edges[i].A * 1_000_000 + Edges[i].B] = i;
+                var index = new Dictionary<long, int>();
+                for (int i = 0; i < Edges.Count; i++) index[(long)Edges[i].A * 1_000_000 + Edges[i].B] = i;
+                _edgeIndex = index; // whole: a snapshot may be reading the world on another thread
             }
             long key = (long)Math.Min(siteA, siteB) * 1_000_000 + Math.Max(siteA, siteB);
             return _edgeIndex.TryGetValue(key, out int ix) ? ix : -1;

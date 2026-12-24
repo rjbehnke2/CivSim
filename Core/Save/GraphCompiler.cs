@@ -47,7 +47,8 @@ namespace CivSim.Core.Save
         /// <summary>The call that writes `v`, a field or variable declared as `t` (it may be read more than once).</summary>
         private static Expression Write(Type t, Expression v)
         {
-            if (!t.IsValueType) return Call(nameof(GraphWriter.Ref), Expression.Convert(v, typeof(object)));
+            if (!t.IsValueType)
+                return Expression.Call(W, RefMethod, Expression.Convert(v, typeof(object)), Expression.Constant(Likely(t), typeof(GraphCodec.Shape)));
             var s = GraphCodec.ShapeOf(t);
             switch (s.Kind)
             {
@@ -77,6 +78,17 @@ namespace CivSim.Core.Save
                 case GraphCodec.Kind.Double: return Call(nameof(GraphWriter.F64), v);
             }
             throw new SnapshotException("can't snapshot a " + s.Name);
+        }
+
+        private static readonly MethodInfo RefMethod = typeof(GraphWriter).GetMethod(nameof(GraphWriter.Ref), BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(object), typeof(GraphCodec.Shape) }, null);
+
+        /// <summary>The shape an object in a field of this type probably has: the field's own. Null for strings, and for
+        /// types no object has or the codec refuses (the object's own type decides).</summary>
+        private static GraphCodec.Shape Likely(Type t)
+        {
+            if (t == typeof(string) || t == typeof(object) || t.IsAbstract || t.IsInterface) return null;
+            try { return GraphCodec.ShapeOf(t); }
+            catch (SnapshotException) { return null; }
         }
 
         private static Expression Call(string method, Expression arg)
