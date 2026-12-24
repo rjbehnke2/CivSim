@@ -1125,7 +1125,7 @@ Reported as "I was playing the game and it froze on me". macOS's own logs show t
   `-kleioSoakYears N` plays one long game instead.
 - **Starting up:** a world takes 0.7-1 s to build alone, about 0.4 s more while the music is being computed, and several times longer on a busy machine. The old log line also counted the wait for the first frame; the two are now logged apart.
 - **Long games:** to year 1,101 without an error or a stall; the process then held about 950 MB, and the save was 104 MB, most of it rewind snapshots.
-- **Known gap:** the soak still fails its 250 ms limit, mostly in worlds past year 300: `Timeline.Build` scans every event once per entry picked (0.4-0.8 s), a snapshot's copy takes 0.2-0.4 s, and a few seasons take up to 0.5 s. All three are Core's.
+- **Soak result:** it failed at first, mostly in worlds past year 300, from Core code on the main thread (fixed in 6.39) and a machine shared with other work. With everything merged it passes: seed 1, 7 minutes, to year 1,015, no ordinary frame over 250 ms and none over 1 s where a world is replaced (worst 528 ms, leaving a game), no errors or stalls, memory back after repeated games.
 - **Tests:** 494 viewer checks; `ViewerCheck.RunStallBatch` runs the 14 new ones alone.
 
 ### 6.38 After M19: hunting a freeze in Core
@@ -1355,4 +1355,5 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-24 | The freeze (6.37, D121): paced frames; loads, rewinds and saves on a worker; faults contained; a stall log; `tools/soak.sh`; 494 viewer checks |
 | 2026-12-24 | Hunting a freeze in Core (6.38): `civsim fuzz` and `bench start`, eight robustness fixes, save version 3; 4,036 checks; hashes unchanged |
 | 2026-12-24 | Old worlds without the stalls (6.39): faster timeline and snapshots, rewind snapshots thinned with age, `civsim bench old`; 4,048 checks; hashes and save format unchanged |
+| 2026-12-24 | Skins, freeze fixes and core fixes merged: 4,048 core checks, 202 NUnit, viewer checks 584 (Atlas), 582 (Night Sky), 586 (Greek Vase), and the soak passes |
 | 2026-12-22 | Unity viewer, twelfth pass (6.27): fast Load and "Load with history", snapshots while playing for rewinds, added commodities' colours and deposit levers; 322 viewer checks |
