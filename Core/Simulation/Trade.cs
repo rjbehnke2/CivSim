@@ -120,7 +120,7 @@ namespace CivSim.Core.Simulation
         {
             var p = w.Params;
             double need = Need(w, s, k, pop);
-            double ratio = need / Math.Max(need * 0.02, s.Stock[k]);
+            double ratio = need > 0 ? need / Math.Max(need * 0.02, s.Stock[k]) : 0; // nobody left, nothing wanted (not 0/0)
             return Commodities.All[k].Value * Math.Max(0.05, s.Wanted[k]) * Math.Max(p.PriceFloor, Math.Min(p.PriceCap, Math.Pow(ratio, p.CommodityElasticity)));
         }
 
