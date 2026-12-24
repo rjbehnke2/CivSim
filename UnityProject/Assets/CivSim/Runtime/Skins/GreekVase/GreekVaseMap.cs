@@ -12,7 +12,7 @@ namespace CivSim.Viewer
         const float Spread = 1.12f; // the radius the sites reach, against the square's half side
         const float Inset = 0.905f; // the same against the bowl's radius: names and discs keep off its edge
         const float HeartSize = 0.64f, CapitalSize = 0.6f;
-        const string Ware = "ware", Key = "key", Edged = "edged", Cased = "cased", Band = "band", Glaze = "glaze";
+        const string Ware = "ware", Key = "key", Edged = "edged", Cased = "cased", Glaze = "glaze";
         const float KeyWidth = 43, KeyTall = 35; // what the key's strokes are drawn in
 
         static readonly Color Black = SkinPalette.Rgb(0x17110e), Clay = SkinPalette.Rgb(0xdd7a44), Waiting = SkinPalette.Rgb(0x5a3524);
@@ -57,8 +57,8 @@ namespace CivSim.Viewer
 
             // The camera clears to the clay (what names are read against); the black of the vase is laid over all of it.
             var sr = New("Glaze", Root, Glaze, -20); backdrop = sr.transform;
-            sr = New("Rim", Root, Band, -18); Put(sr, 2 * Bowl * (VaseRing.Rim + VaseRing.RimWidth / 2)); sr.color = SkinPalette.Rgb(0xd9743f);
-            sr = New("Bowl", Root, Ware, -17); Put(sr, 2 * Bowl * WareEdge);
+            sr = New("Bowl", Root, Ware, -17);
+            sr.transform.localPosition = new Vector3(Middle.x, Middle.y, 1); sr.transform.localScale = new Vector3(2 * Bowl * WareEdge, 2 * Bowl * WareEdge, 1);
 
             var sites = new Vector2[n];
             for (int i = 0; i < n; i++) sites[i] = View.At(w.Sites[i]) - Middle;
@@ -68,9 +68,7 @@ namespace CivSim.Viewer
             keys = new SpriteRenderer[0]; span = default(VaseRing.Span); newest = null;
         }
 
-        const float WareEdge = 1.01f; // the picture against the bowl
-
-        void Put(SpriteRenderer sr, float across) { sr.transform.localPosition = new Vector3(Middle.x, Middle.y, 1); sr.transform.localScale = new Vector3(across, across, 1); }
+        const float WareEdge = VaseRing.Rim + VaseRing.RimWidth / 2 + 0.003f; // the picture, which has the outer line in it too, against the bowl
 
         public override void Place(MapSpace space)
         {
@@ -243,12 +241,14 @@ namespace CivSim.Viewer
         protected override void DrawSprites()
         {
             base.DrawSprites();
-            // The bowl: fired clay, a little darker toward its edge, with a fine line of glaze just inside it.
-            const int N = 1400;
-            var inner = SkinPalette.Rgb(0xdf7d47); var outer = SkinPalette.Rgb(0xcf6a36); var line = SkinPalette.Rgb(0x17110e);
+            // The bowl: fired clay, a little darker toward its edge, with a fine line of glaze just inside it; and
+            // the line round the band of keys. One picture: each large one costs time on a big window.
+            const int N = 1600;
+            var inner = SkinPalette.Rgb(0xdf7d47); var outer = SkinPalette.Rgb(0xcf6a36); var line = SkinPalette.Rgb(0x17110e); var rim = SkinPalette.Rgb(0xd9743f);
             Draw(Ware, N, N, (x, y) =>
             {
                 float d = Mathf.Sqrt(x * x + y * y) * WareEdge, px = 2 * WareEdge / N;
+                if (d > 1.05f) { rim.a = Soft((VaseRing.RimWidth / 2 - Mathf.Abs(d - VaseRing.Rim)) / px); return rim; }
                 var c = Color.Lerp(inner, outer, Mathf.Clamp01((d - 0.6f) / 0.4f));
                 c *= 1 + 0.005f * Mathf.Sin(d * 190 + 3 * Mathf.Sin(x * 3 + y * 2)); // the wheel's marks
                 c = Color.Lerp(c, line, 0.75f * Soft((0.0022f - Mathf.Abs(d - 0.984f)) / px));
@@ -256,12 +256,6 @@ namespace CivSim.Viewer
                 return c;
             });
             Plot(Glaze, 4, (x, y) => Black); // as a picture: a tint this dark is rounded to a redder black
-            Draw(Band, N, N, (x, y) =>
-            {
-                float d = Mathf.Sqrt(x * x + y * y), px = 2f / N;
-                float wide = VaseRing.RimWidth / (VaseRing.Rim + VaseRing.RimWidth / 2);
-                return new Color(1, 1, 1, Soft((1 - d) / px - 1) * Soft((d - (1 - wide)) / px));
-            });
             // One key of the band: up, over, down, back and into itself.
             var turn = new[] { new Vector2(2.5f, 34), new Vector2(2.5f, 5), new Vector2(40.5f, 5), new Vector2(40.5f, 27), new Vector2(16.5f, 27), new Vector2(16.5f, 16), new Vector2(29, 16) };
             Draw(Key, (int)KeyWidth * 2, (int)KeyTall * 2, (x, y) =>
@@ -279,7 +273,7 @@ namespace CivSim.Viewer
             });
             // White with a black edge, so that any tint stands off the clay (a tint leaves black black).
             Color Mixed(float white, float all) { return new Color(white, white, white, all); }
-            Draw(Edged, 64, 64, (x, y) => { float d = Mathf.Sqrt(x * x + y * y); return Mixed(Soft((0.7f - d) * 32), Soft((0.97f - d) * 32)); });
+            Draw(Edged, 64, 64, (x, y) => { float d = Mathf.Sqrt(x * x + y * y); return Mixed(Soft((0.8f - d) * 32), Soft((0.98f - d) * 32)); });
             Draw(Ring, 128, 128, (x, y) =>
             {
                 float d = Mathf.Sqrt(x * x + y * y);

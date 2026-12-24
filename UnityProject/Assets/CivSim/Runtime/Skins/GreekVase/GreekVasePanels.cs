@@ -20,7 +20,7 @@ namespace CivSim.Viewer
         const int SlowSpeed = 2, FastSpeed = 12;
 
         VisualElement left, right, dock, story, mapArea, book, legend;
-        Label year, season, influence, influenceFor;
+        Label dateLabel, year, season, influence, influenceFor;
         Button slow, fast;
         GreekVaseTimeline ring;
         string dateShown;
@@ -198,7 +198,8 @@ namespace CivSim.Viewer
         public override void Tick(float dt)
         {
             if (Ui == null) return;
-            string date = Find<Label>("dateLabel").text;
+            if (dateLabel == null) dateLabel = Find<Label>("dateLabel");
+            string date = dateLabel.text;
             if (date != dateShown)
             {
                 dateShown = date;

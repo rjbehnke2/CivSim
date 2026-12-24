@@ -59,7 +59,7 @@ namespace CivSim.Viewer
         {
             if (view != viewShown) { viewShown = view; viewNew = true; face.enabled = false; }
             var now = wanted ?? shown;
-            if (now != null && Same(now, land)) { if (painting == null && viewNew) { viewNew = false; face.enabled = true; } return; }
+            if (now != null && Same(now, land)) { if (painting == null && viewNew) { viewNew = false; face.enabled = !Array.TrueForAll(shown, p => p.Area == 0); } return; }
             wanted = (Paint[])land.Clone();
             Start();
         }
@@ -84,7 +84,7 @@ namespace CivSim.Viewer
             if (painting == null || !painting.IsCompleted) return;
             var done = painting; painting = null;
             if (done.IsFaulted) Debug.LogException(done.Exception);
-            else if (!disposed) { texture.SetPixels32(pixels); texture.Apply(false); if (wanted == null) viewNew = false; face.enabled = !viewNew; }
+            else if (!disposed) { texture.SetPixels32(pixels); texture.Apply(false); if (wanted == null) viewNew = false; face.enabled = !viewNew && !Array.TrueForAll(shown, p => p.Area == 0); }
             Start();
         }
 
@@ -151,7 +151,8 @@ namespace CivSim.Viewer
             const float Bare = 1.6f, Line = 3.2f;
             Color ink = new Color(0.09f, 0.067f, 0.055f);
             float c = Size / 2f;
-            for (int y = y0; y <= y1; y++)
+            Parallel.For(y0, y1 + 1, y =>
+            {
                 for (int x = x0; x <= x1; x++)
                 {
                     if (mask[y * Size + x] < 0.4f) continue;
@@ -164,6 +165,7 @@ namespace CivSim.Viewer
                     col.a = a * p.Color.a;
                     pixels[y * Size + x] = col;
                 }
+            });
         }
 
         static float Stripe(float v, float period, float width) { float f = Mathf.Abs(Mathf.Repeat(v, period) - period / 2); return Mathf.Clamp01(width / 2 - f + 0.5f); }
@@ -199,7 +201,7 @@ namespace CivSim.Viewer
         static void Blur(float[] from, float[] to, int a0, int a1, int b0, int b1, int da, int db, int r)
         {
             float k = 1f / (2 * r + 1);
-            for (int b = b0; b <= b1; b++)
+            Parallel.For(b0, b1 + 1, b =>
             {
                 int row = b * db; float sum = 0;
                 for (int a = a0; a <= Mathf.Min(a1, a0 + r); a++) sum += from[row + a * da];
@@ -209,7 +211,7 @@ namespace CivSim.Viewer
                     if (a + r + 1 <= a1) sum += from[row + (a + r + 1) * da];
                     if (a - r >= a0) sum -= from[row + (a - r) * da];
                 }
-            }
+            });
         }
 
         /// <summary>A sherd of a land for the legend: its colour with its pattern and edge, drawn small.</summary>
