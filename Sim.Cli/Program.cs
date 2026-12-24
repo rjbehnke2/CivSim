@@ -16,6 +16,7 @@ using CivSim.Core.Simulation;
 //   civsim people [--seed N] [--years Y] [--settlements S] [--count K]
 //   civsim analyze [--seeds N] [--first-seed N] [--years Y] [--settlements S]
 //   civsim play   (Play.cs: the bot playtester)
+//   civsim fuzz   (Fuzz.cs: random and hostile games, to find hangs and crashes)
 //   civsim why <eventId> | bio [characterId] | timeline [--settlement N] [--by decade|century] [--entries K]  (StoryCommands.cs)
 public static class Program
 {
@@ -26,6 +27,7 @@ public static class Program
         if (args.Length == 0 || args[0] == "-h" || args[0] == "--help") { Usage(); return 0; }
         if (args[0] == "data") return DataCommands.Run(args);
         if (args[0] == "bench") return Bench.Run(args);
+        if (args[0] == "fuzz") return Fuzz.Run(args);
         Dictionary<string, string> opt;
         int optStart = StoryCommands.TakesId(args) || SaveCommands.TakesFile(args) ? 2 : 1;
         try { opt = ParseOptions(args, optStart); }
@@ -57,6 +59,7 @@ public static class Program
         StoryCommands.Usage();
         SaveCommands.Usage();
         DataCommands.Usage();
+        Fuzz.Usage();
         Console.WriteLine("Defaults: seed 1, years 300, settlements 50, seeds 100 (analyze: 30), chronicle 0, count 5.");
     }
 

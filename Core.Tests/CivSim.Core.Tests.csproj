@@ -6,6 +6,7 @@
     <RootNamespace>CivSim.Core.Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Sim.Cli/FuzzGame.cs" Link="FuzzGame.cs" />
     <ProjectReference Include="../Core/CivSim.Core.csproj" />
   </ItemGroup>
 </Project>

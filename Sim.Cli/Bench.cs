@@ -10,6 +10,8 @@ using CivSim.Core.Simulation;
 //
 //   civsim bench [--scales 50,100,200,400] [--seeds N] [--first-seed N] [--years Y] [--every K] [--systems on]
 //   civsim bench hashes        the two reference hashes (6.7 setup, groups reference world)
+//   civsim bench start [--seeds N] [--first-seed N]    what a new game costs: building the world, its 60 warm-up years,
+//                              and how many seeds each scenario has to try before one has a place for it
 //
 // Each world runs on one thread, one after another, so the timings are comparable. Per run it prints seconds per
 // simulated year, managed allocation, the heap after a full collection, living notables, characters ever,
@@ -20,9 +22,11 @@ public static class Bench
     public static int Run(string[] args)
     {
         if (args.Length > 1 && args[1] == "hashes") return Hashes();
+        bool start = args.Length > 1 && args[1] == "start";
         var o = new Dictionary<string, string>();
-        for (int a = 1; a + 1 < args.Length; a += 2) o[args[a].TrimStart('-')] = args[a + 1];
+        for (int a = start ? 2 : 1; a + 1 < args.Length; a += 2) o[args[a].TrimStart('-')] = args[a + 1];
         DataCommands.Use(o);
+        if (start) return Start(Int(o, "seeds", 100), Int(o, "first-seed", 1));
         var scales = (o.TryGetValue("scales", out var sc) ? sc : "50,100,200,400").Split(',').Select(x => int.Parse(x, CultureInfo.InvariantCulture)).ToArray();
         int seeds = Int(o, "seeds", 3), first = Int(o, "first-seed", 1), years = Int(o, "years", 300), every = Int(o, "every", 0);
         bool systems = o.TryGetValue("systems", out var sy) && sy == "on";
@@ -83,6 +87,48 @@ public static class Bench
                 }
             }
             Console.WriteLine("  scale " + n + ": mean " + (sumSec / seeds / years).ToString("F4") + " s/year");
+        }
+        return 0;
+    }
+
+    /// <summary>What the viewer's new game does (ViewerApp.BuildGame), timed: World.Create, then the warm-up, for each
+    /// seed; and from which seeds each scenario can start, so how many in a row a new game may have to build.</summary>
+    static int Start(int seeds, int first)
+    {
+        const int warmup = 60, tries = 12;
+        var create = new List<double>(); var warm = new List<double>();
+        var ids = CivSim.Core.Player.Scenarios.All.Select(d => d.Id).ToArray();
+        var can = ids.ToDictionary(id => id, id => new bool[seeds]);
+        for (int i = 0; i < seeds; i++)
+        {
+            var p = new SimParams();
+            var defs = DataCommands.Defs(p);
+            var sw = Stopwatch.StartNew();
+            var w = World.Create(defs, p, (ulong)(first + i));
+            create.Add(sw.Elapsed.TotalMilliseconds); sw.Restart();
+            Simulator.Run(w, 4 * warmup);
+            warm.Add(sw.Elapsed.TotalMilliseconds);
+            foreach (var id in ids) can[id][i] = CivSim.Core.Player.Scenarios.Available(w, id, out _);
+        }
+        void Row(string name, List<double> v)
+        {
+            int worst = v.IndexOf(v.Max()); var s = v.OrderBy(x => x).ToList();
+            Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,-22} median {1,6:F0} ms, 90% {2,6:F0} ms, worst {3,6:F0} ms (seed {4})", name, s[s.Count / 2], s[(int)(0.9 * (s.Count - 1))], v[worst], first + worst));
+        }
+        Row("World.Create", create);
+        Row("60 warm-up years", warm);
+        double one = create.Zip(warm, (a, b) => a + b).Average();
+        Console.WriteLine("scenario   has a place   worlds built: mean, worst   (at most " + tries + ")");
+        foreach (var id in ids)
+        {
+            double sum = 0; int worst = 0, n = 0;
+            for (int i = 0; i + tries <= seeds; i++)
+            {
+                int k = 0; while (k < tries && !can[id][i + k]) k++;
+                int built = Math.Min(tries, k + 1);
+                sum += built; worst = Math.Max(worst, built); n++;
+            }
+            Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "{0,-10} {1,11:P0}   {2,18:F2}, {3,5}   {4,6:F1} s mean, {5:F1} s worst", id, (double)can[id].Count(x => x) / seeds, n > 0 ? sum / n : 0, worst, n > 0 ? sum / n * one / 1000 : 0, worst * one / 1000));
         }
         return 0;
     }
