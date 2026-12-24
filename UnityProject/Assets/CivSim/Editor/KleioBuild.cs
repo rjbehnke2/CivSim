@@ -13,7 +13,7 @@ namespace CivSim.Editor
     /// <summary>
     /// M19: the Mac build of Kleio.
     ///
-    /// Batch: <c>unity run UnityProject -- -nographics -executeMethod CivSim.Editor.KleioBuild.BuildMac [-kleioOut &lt;dir or .app&gt;]</c>
+    /// Batch: <c>unity run UnityProject -- -nographics -executeMethod CivSim.Editor.KleioBuild.BuildMac [-kleioOut &lt;dir or .app&gt;] [-kleioName &lt;name&gt;]</c>
     /// applies the player settings (ApplySettings), builds a StandaloneOSX player of the Viewer scene to -kleioOut
     /// (default &lt;repo&gt;/Builds/Kleio.app, which git ignores), logs its size and the build time and exits 0, or 1 on
     /// failure. IL2CPP is used when the editor has the Mac IL2CPP player variations installed, else Mono.
@@ -64,6 +64,7 @@ namespace CivSim.Editor
             PlayerSettings.defaultIsNativeResolution = false;
             PlayerSettings.resizableWindow = true;
             PlayerSettings.allowFullscreenSwitch = true;
+            QualitySettings.vSyncCount = 1; // never present unsynchronised (ViewerApp.PaceFrames, DESIGN 6.36)
             PlayerSettings.runInBackground = false;
             PlayerSettings.usePlayerLog = true;
             PlayerSettings.macRetinaSupport = true;
@@ -114,7 +115,16 @@ namespace CivSim.Editor
                 targetGroup = BuildTargetGroup.Standalone,
                 options = BuildOptions.None,
             };
+            // A test build under another name keeps its settings, saves and logs apart from the player's own. The project's
+            // settings file is put back after.
+            string name = Arg("-kleioName"), settings = Path.Combine(RepoRoot, "UnityProject", "ProjectSettings", "ProjectSettings.asset"), kept = File.ReadAllText(settings);
+            if (name != null)
+            {
+                PlayerSettings.productName = PlayerSettings.companyName = name;
+                PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, "com.kleio." + name.ToLowerInvariant());
+            }
             BuildReport report = BuildPipeline.BuildPlayer(options);
+            if (name != null) { ApplySettings(); File.WriteAllText(settings, kept); }
             var s = report.summary;
             double seconds = watch.Elapsed.TotalSeconds;
             if (s.result != BuildResult.Succeeded || !Directory.Exists(output))
@@ -137,10 +147,12 @@ namespace CivSim.Editor
                 + ", scenes [" + string.Join(", ", EditorBuildSettings.scenes.Select(x => x.path)) + "]";
         }
 
-        static string OutArg()
+        static string OutArg() { return Arg("-kleioOut"); }
+
+        static string Arg(string name)
         {
             var args = Environment.GetCommandLineArgs();
-            for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-kleioOut") return args[i + 1];
+            for (int i = 0; i < args.Length - 1; i++) if (args[i] == name) return args[i + 1];
             return null;
         }
     }
