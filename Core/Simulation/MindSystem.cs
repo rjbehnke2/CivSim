@@ -318,9 +318,10 @@ namespace CivSim.Core.Simulation
             if (ch.AmbitionSince > 0 && w.Season - ch.AmbitionSince < 4 * p.AmbitionRestYears) return;
             if (ch.AgeYears > p.AmbitionMaxAge) return;
             var c = Home(w, ch);
-            var eff = ch.EffectiveAxes(w.Defs);
-            double amb = Z(c, DefaultDefs.Ambition, eff), emp = Z(c, DefaultDefs.Empathy, eff), orth = Z(c, DefaultDefs.Orthodoxy, eff), agg = Z(c, DefaultDefs.Aggression, eff);
+            double amb = Z(c, DefaultDefs.Ambition, ch.EffectiveAxis(w.Defs, DefaultDefs.Ambition));
             if (uTake >= p.AmbitionRate * (1 + 0.3 * Math.Max(0, amb))) return;
+            var eff = ch.EffectiveAxes(w.Defs);
+            double emp = Z(c, DefaultDefs.Empathy, eff), orth = Z(c, DefaultDefs.Orthodoxy, eff), agg = Z(c, DefaultDefs.Aggression, eff);
             var s = w.Settlements[ch.Settlement - 1];
             var pol = PolitySystem.Of(w, s);
             bool Has(int t) => Array.IndexOf(ch.Traits, t) >= 0;
@@ -539,7 +540,7 @@ namespace CivSim.Core.Simulation
         {
             double r = (1 - ch.Mood) / 2;
             if (ch.Ambition != AmbitionKind.None) r += 0.3;
-            r += 0.1 * Math.Max(-2, Math.Min(2, Z(Home(w, ch), DefaultDefs.Ambition, ch.EffectiveAxes(w.Defs))));
+            r += 0.1 * Math.Max(-2, Math.Min(2, Z(Home(w, ch), DefaultDefs.Ambition, ch.EffectiveAxis(w.Defs, DefaultDefs.Ambition))));
             r += 0.05 * Math.Min(10, (w.Season - ch.LastDecisionSeason) / 4);
             return r;
         }
@@ -583,15 +584,14 @@ namespace CivSim.Core.Simulation
         {
             var p = w.Params;
             var c = Home(w, ch);
-            var eff = ch.EffectiveAxes(w.Defs);
             double f = 1;
-            for (int i = 0; i < d.AxisWeights.Length && i < eff.Length; i++)
-                if (d.AxisWeights[i] != 0) f += p.MotiveAxis * d.AxisWeights[i] * Z(c, i, eff);
+            for (int i = 0; i < d.AxisWeights.Length && i < ch.BaseAxes.Length; i++) // only the weighted axes: this runs for every action a notable weighs
+                if (d.AxisWeights[i] != 0) f += p.MotiveAxis * d.AxisWeights[i] * Z(c, i, ch.EffectiveAxis(w.Defs, i));
             foreach (var t in ch.Traits) if (t < d.TraitBonus.Length) f += p.MotiveTrait * d.TraitBonus[t];
             f += p.MotiveAmbition * d.AmbitionFit[(int)ch.Ambition];
             for (int n = 0; n < d.NeedFit.Length; n++) f += p.MotiveNeed * d.NeedFit[n] * (1 - ch.Needs[n]);
             f += p.MotiveMood * d.MoodBias * -ch.Mood;
-            double caution = 1 + 0.3 * Z(c, DefaultDefs.Patience, eff) + (Array.IndexOf(ch.Traits, DefaultDefs.Craven) >= 0 ? 0.5 : 0) - (Array.IndexOf(ch.Traits, DefaultDefs.Brave) >= 0 ? 0.5 : 0);
+            double caution = 1 + 0.3 * Z(c, DefaultDefs.Patience, ch.EffectiveAxis(w.Defs, DefaultDefs.Patience)) + (Array.IndexOf(ch.Traits, DefaultDefs.Craven) >= 0 ? 0.5 : 0) - (Array.IndexOf(ch.Traits, DefaultDefs.Brave) >= 0 ? 0.5 : 0);
             f -= p.MotiveRisk * d.Risk * Math.Max(0, caution);
             return Math.Max(0, f);
         }

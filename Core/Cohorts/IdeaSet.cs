@@ -103,6 +103,16 @@ namespace CivSim.Core.Cohorts
             return n;
         }
 
+        /// <summary>The believers of every belief but `id`, each belief's times its weight (by idea id), added up in id order.</summary>
+        public double OtherBelievers(int id, double[] weight)
+        {
+            double sum = 0;
+            var ids = _ids; var counts = _counts; var belief = _belief;
+            for (int i = 0, n = _n; i < n; i++)
+                if (belief[i] && ids[i] != id) sum += counts[i] * weight[ids[i]];
+            return sum;
+        }
+
         public void Clear() { Truncate(0); }
 
         public IdeaSet Clone()
