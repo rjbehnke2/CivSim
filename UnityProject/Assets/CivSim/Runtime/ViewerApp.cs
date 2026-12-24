@@ -79,8 +79,71 @@ namespace CivSim.Viewer
         void Awake() { Clock.AfterStep = History.AfterStep; }
         void OnDestroy() { CancelBackfill(); FinishAutosave(); }
 
+        /// <summary>The sounds, or null (batch runs and the editor check have none).</summary>
+        public SoundPlayer Sound { get; private set; }
+
+        /// <summary>Follow the player's motion setting (a running app only; the editor check's map never moves by itself).</summary>
+        public void ApplyMotion()
+        {
+            if (Map == null || !Application.isPlaying) return;
+            if (SoundSettings.Motion) Map.Motion = true; else if (Map.Motion) Map.StopMotion();
+        }
+
+        World cueWorld;
+        int cueSeen;
+        float troubleAge;
+        readonly List<(int site, Cue cue, float weight)> cueBatch = new List<(int, Cue, float)>();
+        const int PulsesAFrame = 6;
+
+        /// <summary>Show and sound the events since the last look: the strongest few as rings on the map, the strongest of
+        /// all as a sound (in a game only, not behind the start menu).</summary>
+        void FeedCues()
+        {
+            var w = World;
+            if (w != cueWorld || w.Chronicle.Count < cueSeen) { cueWorld = w; cueSeen = w.Chronicle.Count; return; }
+            cueBatch.Clear();
+            for (; cueSeen < w.Chronicle.Count; cueSeen++)
+                if (WorldCues.TryGet(w, w.Chronicle[cueSeen], out var cue, out float weight)) cueBatch.Add((WorldCues.SiteOf(w, w.Chronicle[cueSeen]), cue, weight));
+            if (cueBatch.Count == 0) return;
+            cueBatch.Sort((a, b) => b.weight.CompareTo(a.weight));
+            for (int i = 0; i < cueBatch.Count && i < PulsesAFrame; i++) Map.Pulse(cueBatch[i].site, WorldCues.ColorOf(cueBatch[i].cue), cueBatch[i].weight);
+            if (Sound == null || UI == null || UI.MenuShown) return;
+            float least = Clock.FastForward || Clock.SeasonsPerSecond > WorldCues.FastSeasons ? WorldCues.FastSoundWeight : WorldCues.SoundWeight;
+            foreach (var c in cueBatch) if (c.weight < least || Sound.Play(c.cue, c.weight, PanOf(c.site))) break;
+        }
+
+        float PanOf(int site) { return site > 0 ? (float)(World.Sites[site - 1].X / Map.Side * 2 - 1) * 0.6f : 0; }
+
+        /// <summary>The scenario ended: its sound, and for a win a ring from every town, outward from the selected one.</summary>
+        public void CueOutcome(bool won)
+        {
+            if (Sound != null) Sound.Play(won ? Cue.Won : Cue.Lost);
+            if (won) { var s = SelectedSettlementObject; Map.Ripple(World, s != null ? s.SiteId : 0, WorldCues.ColorOf(Cue.Won)); }
+        }
+
+        void CueHand(InterventionPlan plan)
+        {
+            int s = plan.Settlement;
+            if (PlayerSystem.Def(plan.Kind).Target == LeverTarget.Character && plan.Character > 0 && plan.Character <= World.Characters.Count) s = World.CharacterById(plan.Character).Settlement;
+            int site = s > 0 && s <= World.Settlements.Count ? World.Settlements[s - 1].SiteId : 0;
+            if (site > 0) for (int i = 0; i < 3; i++) Map.Pulse(site, WorldCues.ColorOf(Cue.Hand), 0.9f - 0.2f * i, 0.25f * i);
+            if (Sound != null) Sound.Play(Cue.Hand, 1, PanOf(site));
+        }
+
+        void AnimateFrame()
+        {
+            Map.Animate(World, Time.unscaledDeltaTime, Clock.Playing);
+            if (Map.CameraGliding && UI != null) UI.RefreshMapLabels();
+            if (Sound == null || World == null) return;
+            Sound.Ducked = UI != null && UI.PauseShown;
+            if ((troubleAge += Time.unscaledDeltaTime) > 0.5f) { troubleAge = 0; Sound.Trouble = UI != null && UI.MenuShown ? 0 : WorldCues.Trouble(World); }
+        }
+
         void Start()
         {
+            bool scripted = Environment.GetCommandLineArgs().Any(a => a.StartsWith("-kleio", StringComparison.Ordinal) || a.StartsWith("-civsim", StringComparison.Ordinal));
+            if (scripted) { SoundSettings.Persist = false; AudioListener.volume = 0; } // silent, with the default settings
+            if (!Application.isBatchMode) Sound = gameObject.AddComponent<SoundPlayer>();
             if (Document != null && Document.rootVisualElement != null) BindUI(Document.rootVisualElement);
             if (PlayerSelfTest.TryStart(this)) return;
             string capture = Arg("-civsimCapture");
@@ -106,6 +169,7 @@ namespace CivSim.Viewer
 
         void Update()
         {
+            AnimateFrame();
             if (pending != null)
             {
                 if (!pending.IsCompleted) return; // the current world does not step meanwhile
@@ -115,6 +179,7 @@ namespace CivSim.Viewer
             if (autosaving != null && autosaving.IsCompleted) FinishAutosave();
             int stepped = Clock.Advance(World, Time.unscaledDeltaTime);
             if (stepped > 0) Map.Refresh(World, SelectedSettlement);
+            if (stepped > 0) FeedCues();
             if (stepped > 0) MaybeAutosave();
             if (UI != null) UI.Tick(Time.unscaledDeltaTime, stepped > 0);
             if (UI != null) UI.TickMenu();
@@ -814,6 +879,7 @@ namespace CivSim.Viewer
             if (Clock.Stepping) { var copy = plan.Clone(); Clock.Defer(() => Act(copy)); return null; }
             var iv = PlayerSystem.Apply(World, plan);
             Map.Refresh(World, SelectedSettlement);
+            if (iv != null && Application.isPlaying) CueHand(plan);
             return iv;
         }
 
@@ -1217,6 +1283,28 @@ namespace CivSim.Viewer
             UI.OnEscape();
 
             // The night sky layout: a view with the book closed, the search list, a quick lever, the guide.
+            {
+                UI.HidePause();
+                int most = 0, frames = 0; float until = Time.realtimeSinceStartup + 12;
+                Clock.Playing = true;
+                UI.ClickQuickLever(LeverKind.Bounty, false); UI.Act(); UI.CloseBook();
+                for (int i = 0; i < 25; i++) yield return null;
+                ScreenCapture.CaptureScreenshot(stem + "-hand.png");
+                bool shot1 = false;
+                while (Time.realtimeSinceStartup < until)
+                {
+                    frames++; most = Math.Max(most, Map.LivePulses);
+                    if (!shot1 && Map.LivePulses >= 5) { shot1 = true; ScreenCapture.CaptureScreenshot(stem + "-pulses.png"); }
+                    yield return null;
+                }
+                Debug.Log("[CivSim viewer] menu capture: sound ready " + (Sound != null && Sound.Ready) + ", music playing " + (Sound != null && Sound.MusicPlaying) + ", trouble "
+                    + (Sound != null ? Sound.Trouble.ToString("0.00") + " at volume " + Sound.TroubleVolume.ToString("0.00") + ", cues " + string.Join(" ", Sound.Played.Select((n, i) => (Cue)i + ":" + n)) : "") + "; most rings at once " + most + ", lights " + Map.LiveMotes + ", " + frames / 12 + " frames a second");
+                UI.ShowPause(); UI.ShowSettings();
+                for (int i = 0; i < 40; i++) yield return null;
+                ScreenCapture.CaptureScreenshot(stem + "-settings.png");
+                for (int i = 0; i < 10; i++) yield return null;
+                UI.HideSettings(); UI.HidePause();
+            }
             foreach (var shot in new[] { "game", "realms", "search", "lever", "guide" })
             {
                 if (shot == "game") { StepSeasons(4); UI.CloseBook(); }

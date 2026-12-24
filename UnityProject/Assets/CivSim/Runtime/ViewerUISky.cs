@@ -145,7 +145,7 @@ namespace CivSim.Viewer
 
         void OpenBook()
         {
-            bookPanel.RemoveFromClassList("hidden");
+            if (!BookOpen) { bookPanel.RemoveFromClassList("hidden"); Appear(bookPanel); }
             ShowBookButtons();
         }
 
@@ -201,11 +201,15 @@ namespace CivSim.Viewer
         void ShowPage()
         {
             bool person = personFront && shownCharacter > 0, town = app.SelectedSettlementObject != null;
+            int subject = person ? -shownCharacter : app.SelectedSettlement;
+            if (subject != pageShown) { pageShown = subject; Appear(inspector); }
             inspector.EnableInClassList("person-open", person);
             inspector.EnableInClassList("empty", !person && !town);
             townGlance.EnableInClassList("hidden", !town);
             townLevers.EnableInClassList("hidden", !town);
         }
+
+        int pageShown;
 
         void RefreshSky()
         {
@@ -374,7 +378,8 @@ namespace CivSim.Viewer
                 var kind = SkyTimeline.KindOf(e.Type);
                 if (kind == null || e.Season < 0) continue;
                 double k = Timeline.Significance(x, e);
-                if (k >= MarkSignificance) timelineMarks.Add(new SkyTimeline.Mark { Year = World.YearOf(e.Season), Id = e.Id, Kind = kind.Value, Weight = k });
+                if (k >= MarkSignificance || e.Type == WorldEventType.WarDeclared) // every war begun is marked
+                    timelineMarks.Add(new SkyTimeline.Mark { Year = World.YearOf(e.Season), Id = e.Id, Kind = kind.Value, Weight = k });
             }
             var h = app.History;
             var st = w.Player.Scenario;

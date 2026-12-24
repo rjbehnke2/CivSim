@@ -204,6 +204,7 @@ namespace CivSim.Viewer
         {
             var ve = e.target as VisualElement;
             bool typing = ve != null && (ve is TextField || ve.GetFirstAncestorOfType<TextField>() != null);
+            if (e.modifiers == EventModifiers.None && SoundKey(e.keyCode, typing)) return;
             if (GuideKey(e.keyCode, e.character, typing)) e.StopImmediatePropagation();
         }
 
@@ -407,6 +408,7 @@ namespace CivSim.Viewer
                     l.Add("The slider sets how fast time runs, from 1 to 40 seasons a second. Tick As fast as it can to run as fast as your computer allows.");
                     l.Add("The harvest comes in " + SeasonNames[Math.Max(0, Math.Min(3, p.HarvestSeason))].ToLowerInvariant() + ", so a bad year shows up as hunger in the seasons after. Your influence refills each spring.");
                     l.Add("You can act at any moment, even while paused.");
+                    l.Add("When something happens, a ring spreads from the town: orange for hunger, pink for plague, red for war, violet for a new faith, yellow for unrest, green for a founding, pale blue for peace, gold for your own hand. The weightier ones also sound, from the side of the map they are on. The music darkens with war and famine. Sound and motion, in the menu, sets the volumes and can still the rings; M turns all sound off or on.");
                     break;
                 case "influence":
                     l.Add("Influence is what you spend to nudge the world. You start with " + F0(p.PlayerInfluenceStart) + " and gain " + F0(p.PlayerInfluenceRate) + " more each spring, up to " + F0(p.PlayerInfluenceMax) + ". Influence you don't spend is kept, but it stops growing at " + F0(p.PlayerInfluenceMax) + ".");

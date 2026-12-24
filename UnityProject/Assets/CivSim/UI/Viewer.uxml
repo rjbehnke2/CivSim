@@ -33,6 +33,7 @@
           <ui:Button name="menuNewGameButton" text="New game" class="menu-button" />
           <ui:Button name="menuLoadButton" text="Load" class="menu-button" />
           <ui:Button name="menuGuideButton" text="How to play" class="menu-button" />
+          <ui:Button name="menuSoundButton" text="Sound and motion" class="menu-button" />
           <ui:Button name="menuQuitButton" text="Quit" class="menu-button" />
           <ui:Label name="menuStatus" text="" class="menu-status" />
           <ui:VisualElement class="menu-spacer" picking-mode="Ignore" />
@@ -299,6 +300,7 @@
           <ui:Button name="pauseSaveButton" text="Save" class="menu-button" />
           <ui:Button name="pauseLoadButton" text="Load" class="menu-button" />
           <ui:Button name="pauseGuideButton" text="How to play" class="menu-button" />
+          <ui:Button name="pauseSoundButton" text="Sound and motion" class="menu-button" />
           <ui:Button name="pauseNewGameButton" text="New game" class="menu-button" />
           <ui:Button name="pauseMainMenuButton" text="Main menu" class="menu-button" />
           <ui:Button name="pauseQuitButton" text="Quit" class="menu-button" />

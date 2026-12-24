@@ -2012,3 +2012,53 @@
 .viewer-root .search-field > .unity-base-text-field__input {
   height: 42px;
 }
+
+/* ---- Motion. A panel just shown wears "entering" for a moment; "still" (the player's setting) stops it all. ---- */
+.appear {
+  transition-property: opacity, translate;
+  transition-duration: 0.24s;
+  transition-timing-function: ease-out;
+}
+
+.entering {
+  opacity: 0;
+  translate: 0 12px;
+  transition-duration: 0s;
+}
+
+.viewer-root .unity-button {
+  transition-property: background-color, scale;
+  transition-duration: 0.12s;
+}
+
+.viewer-root .unity-button:active {
+  scale: 0.97;
+}
+
+.goal-track > .bar-fill {
+  transition-property: width;
+  transition-duration: 0.4s;
+}
+
+.viewer-root.still .unity-button,
+.viewer-root.still .appear,
+.viewer-root.still .goal-track > .bar-fill {
+  transition-duration: 0s;
+}
+
+.viewer-root.still .unity-button:active {
+  scale: 1;
+}
+
+.volume-slider {
+  margin: 8px 0;
+}
+
+.volume-slider > .unity-label {
+  min-width: 90px;
+  width: 90px;
+}
+
+.settings-open #pauseLayer > .pause-box {
+  display: none;
+}

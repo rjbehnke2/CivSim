@@ -115,6 +115,8 @@ namespace CivSim.Viewer
         const float GlowSize = 5f, GlowAlpha = 0.36f, CoreSize = 0.5f;
         Transform selection, glowRoot;
         float side = 1f;
+        /// <summary>The map square's side, in map units.</summary>
+        public float Side { get { return side; } }
         static Sprite discSprite, squareSprite, ringSprite, starSprite, triangleSprite, glowSprite, reticleSprite, skySprite;
 
         public int SiteObjectCount { get { return sitesRoot != null ? sitesRoot.childCount : 0; } }
@@ -317,6 +319,7 @@ namespace CivSim.Viewer
             BuildTradeLayers(w);
             BuildPeopleLayers(w);
             BuildPlayerLayers(w);
+            BuildMotionLayers(w);
 
             var sel = NewSprite("Selection", transform, reticleSprite, 3);
             sel.color = SelectionColor;
@@ -366,7 +369,7 @@ namespace CivSim.Viewer
                 // A town shines: a glow in its colour and a pale heart.
                 glows[i].gameObject.SetActive(s != null);
                 cores[i].gameObject.SetActive(s != null);
-                if (s != null) { glows[i].transform.localScale = new Vector3(d * GlowSize, d * GlowSize, 1); glows[i].color = new Color(c.r, c.g, c.b, GlowAlpha); }
+                if (s != null) WantGlow(i, new Color(c.r, c.g, c.b, GlowAlpha), d * GlowSize);
             }
             RefreshReligion(w);
             RefreshTechRings(w);
@@ -377,14 +380,8 @@ namespace CivSim.Viewer
             RefreshPlayer(w);
 
             var sel = selectedSettlement > 0 && selectedSettlement <= w.Settlements.Count ? w.Settlements[selectedSettlement - 1] : null;
-            selection.gameObject.SetActive(sel != null);
-            if (sel != null)
-            {
-                var disc = discs[sel.SiteId - 1].transform;
-                selection.localPosition = disc.localPosition;
-                float r = Mathf.Max(disc.localScale.x, MinDiameter) + 0.45f;
-                selection.localScale = new Vector3(r, r, 1);
-            }
+            var at = sel != null ? discs[sel.SiteId - 1].transform : null;
+            WantSelection(at != null ? at.localPosition : Vector3.zero, at != null ? Mathf.Max(at.localScale.x, MinDiameter) + 0.45f : 0, at != null);
         }
 
         /// <summary>Temple and holy-site markers beside each disc, and rivalry lines over links.</summary>
@@ -858,8 +855,14 @@ namespace CivSim.Viewer
             float aspect = Mathf.Max(0.1f, MapCamera.aspect);
             // Half the window's height in map units: large enough for the square in the free part both ways.
             float size = Mathf.Max(half / free.height, half / (free.width * aspect));
+            WantCamera(size, new Vector2((free.center.x - 0.5f) * 2 * size * aspect, (free.center.y - 0.5f) * 2 * size));
+        }
+
+        void PlaceCamera(float size, Vector2 off)
+        {
+            camSize = size; camOff = off;
+            float aspect = Mathf.Max(0.1f, MapCamera.aspect);
             MapCamera.orthographicSize = size;
-            var off = new Vector2((free.center.x - 0.5f) * 2 * size * aspect, (free.center.y - 0.5f) * 2 * size);
             MapCamera.transform.position = transform.position + new Vector3(side * 0.5f - off.x, side * 0.5f - off.y, -10f);
             MapCamera.transform.rotation = Quaternion.identity;
             if (sky != null)

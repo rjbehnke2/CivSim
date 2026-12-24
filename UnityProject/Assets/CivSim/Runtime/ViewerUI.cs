@@ -441,6 +441,7 @@ namespace CivSim.Viewer
             InitMinds();
             InitPlayer();
             InitSky(); // the night sky layout (ViewerUISky.cs)
+            InitSound();
             InitGuide(); // M19: the How to play guide (ViewerUIGuide.cs)
             BuildHistoryCharts();
             whyBackButton.clicked += WhyBack;
@@ -2606,7 +2607,7 @@ namespace CivSim.Viewer
         }
 
         /// <summary>Name the largest settlements (and the selected one) beside their discs.</summary>
-        void RefreshMapLabels()
+        public void RefreshMapLabels()
         {
             var w = app.World;
             mapLabels.Clear();

@@ -502,6 +502,7 @@ namespace CivSim.Viewer
             pauseWasPlaying = app.Clock.Playing;
             app.Clock.Playing = false;
             pauseLayer.RemoveFromClassList("hidden");
+            Appear(pauseLayer);
             ShowPauseMain();
             pauseStatus.text = "";
             pauseInfo.text = PauseLine(app.World);
@@ -524,6 +525,7 @@ namespace CivSim.Viewer
         public void OnEscape()
         {
             if (GuideShown) { HideGuide(); return; }
+            if (SettingsShown) { HideSettings(); return; }
             if (MenuShown) { if (MenuPage != "main") ShowMenuPage("main"); return; }
             if (PauseShown)
             {
@@ -654,6 +656,8 @@ namespace CivSim.Viewer
             outcomeBanner.EnableInClassList("won", st.Outcome > 0);
             outcomeBanner.EnableInClassList("lost", st.Outcome < 0);
             outcomeBanner.RemoveFromClassList("hidden");
+            Appear(outcomeBanner);
+            app.CueOutcome(st.Outcome > 0);
             if (hintIsFirst) HideHint();
             playerKey = null;
         }

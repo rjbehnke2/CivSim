@@ -167,6 +167,7 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D116 | **Saving must not stall play**: a snapshot is copied from the world on the main thread, between seasons, by writers compiled per type (the same bytes as the reflection path, which stays as the reference and the fallback); deflating it, and an autosave's JSON and file, are a worker's. An autosave comes up to 2 years early or late to share a rewind snapshot's copy. Manual saves and the save on quitting still wait for the file. |
 | D117 | **Save slots**: every manual save is a file of its own (new, or replacing one picked); each game has an id, kept in its saves, and one autosave; the autosaves of the 5 games played last are kept, manual saves are never cleared. Leaving a game any way (another load, New world, a data pack) autosaves it first; leaving one untouched since a manual save or its load writes nothing. |
 | D118 | **Night sky**: the map fills the window (towns are stars, realms constellations) and everything else floats over it on cards. The ten tabs stay but live in a book that opens on demand; the card on the right shows one town or person at a glance and folds the rest; one search box finds towns, people, realms and faiths; the timeline marks only significant events. Quick levers open the plan aimed at their target, and never act by themselves. |
+| D119 | **Sound and motion are scenery**: they read the chronicle and never touch the world or its randomness. Every sound is computed in code at the start (no files, no licences). Interventions never show or sound, so a storyteller's act does not give itself away; only the player's own act does, as it is made. Motion can be turned off. |
 | D77 | **Parallel core work** (the user's choice of "one extra agent" over three): the main session wrote a compiling skeleton (commodity data, event types, settings, route stubs with neutral defaults, empty test files) and gave a core agent sole ownership of `Routes.cs`, `SimParams.Routes.cs` and `RouteTests.cs`; `SimParams` became a partial class for that. A viewer agent built the trade display against the skeleton's API at the same time | No merge conflicts; the agent's requests outside its files (test tweaks, roads in transport loss) were applied at merge |
 
 ---
@@ -1049,6 +1050,15 @@ The user chose this look from three mockups. No feature was removed; what the te
 - **Look**: Jost (SIL Open Font License, `UI/Fonts/Jost-OFL.txt`). The project blends in linear colour, where translucent white turns grey, so controls use solid colours.
 - **Tests:** 470 viewer checks (9 new, each run on two worlds). `-kleioMenuCapture` also makes `-game`, `-realms`, `-search`, `-lever` and `-guide`.
 
+### 6.35 After M19: sound and motion
+
+- **Cues** (`WorldCues.cs`, D119): which events show, how strongly and where. The six strongest of a frame send out a ring in the cue's colour; the strongest of all may sound, panned to its side of the map. Sounds keep 0.6 s apart (3 s for the same one), and above 12 seasons a second only the gravest sound.
+- **Sounds** (`SoundSynth.cs`, `SoundPlayer.cs`): made on worker threads at the start, cues first. Two 96-second loops run together, a calm one and a troubled one whose volume follows the wars going on and the towns in famine. Eleven cues: hunger, plague, war, faith, unrest, growth, peace, the player's hand, won, lost, click.
+- **Motion** (`MapViewMotion.cs`): glows breathe and ease between colours, rings, small lights along the busier trade routes while time runs, the selection ring settles and turns, the camera glides when a panel opens, a win ripples through every town. Panels fade and slide in (USS transitions).
+- **Settings**: "Sound and motion" in the start and pause menus (music, sounds, motion; kept in PlayerPrefs); M mutes. Scripted runs (`-kleio...`, `-civsim...`) are silent and use the defaults.
+- The dock's timeline now marks every declaration of war (they weighed just under its limit).
+- **Tests:** 480 viewer checks. `-kleioSoundOut <folder>` on the check writes the sounds as WAV files; `-kleioMenuCapture` also makes `-hand`, `-pulses` and `-settings`.
+
 ### 6.19 M8: Technology (complete, first pass)
 
 - **What exists:**
@@ -1234,4 +1244,5 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-23 | Save slots (6.32, D117): several manual saves, an autosave for each of the last 5 games, replace and delete; the instant-loss banner; 3,987 checks, 184 NUnit, 436 viewer checks |
 | 2026-12-23 | People tab filters: town, role, name (6.33); readable dropdowns; 452 viewer checks |
 | 2026-12-23 | The night sky look (6.34, D118): full-window map, book, inspector, search, timeline, quick levers; 470 viewer checks |
+| 2026-12-24 | Sound and motion (6.35, D119): synthesised music and cues, event rings, trade lights, gliding camera and panels, a settings page; 480 viewer checks |
 | 2026-12-22 | Unity viewer, twelfth pass (6.27): fast Load and "Load with history", snapshots while playing for rewinds, added commodities' colours and deposit levers; 322 viewer checks |
