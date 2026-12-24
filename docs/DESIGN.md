@@ -1164,6 +1164,14 @@ A soak of the viewer found frames of 0.25-1 s in worlds past year 300 and put th
 - **Known gap:** a save still grows with the length of the game (one snapshot more every 80 years, each larger).
 - **Tests:** `Core.Tests/OldWorldTests.cs`: picks against the old method on 64 timelines, looks per event, bytes allocated per snapshot, snapshots on a worker, thinning, and rewinds into thinned stretches; 4,048 console checks. Costs are counted, not timed, so a busy machine can't fail them.
 
+### 6.40 After M19: a gameplay tester
+
+The checks and the soak find what breaks, not what puzzles, bores or misleads a player. So the game can be played from outside, and an agent plays it.
+
+- **Remote play** (`PlayerRemote.cs`, `-kleioRemote <folder>`, `tools/play.py`): moves come as files and are answered as files; nothing listens on a network. A move is what a hand can do (pointer and key events through the panel, map clicks included), so a covered or disabled control fails as it would for a player. The world stands still between moves (`SimClock.Held`). `look` lists what is on the screen with its place, `lint` marks words cut off and controls covered, off the edge or tiny, `shot` takes a picture, and every answer ends with the state, frame times, errors, stalls and faults. A session's saves, logs and pictures are in `Builds/qa/sessions`, and the build has a name and settings of its own.
+- **The agent** (`.claude/agents/gameplay-tester.md`): plays whole games as a newcomer, a goal chaser, an explorer, a breaker and for centuries. Major bugs first, performance second, experience third. It fixes what is plainly wrong, each with a test, and asks about whatever would change how the game plays. `docs/qa/LEDGER.md` keeps the open issues, the questions and the owner's answers; `docs/qa/reports/` a report for each run.
+- **One gate** (`tools/check.sh`): the core's checks, NUnit, a short fuzz and the viewer check in every skin side by side, then the soak alone. `quick` leaves out NUnit, two skins and the soak.
+
 ### 6.19 M8: Technology (complete, first pass)
 
 - **What exists:**
@@ -1356,4 +1364,5 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-24 | Hunting a freeze in Core (6.38): `civsim fuzz` and `bench start`, eight robustness fixes, save version 3; 4,036 checks; hashes unchanged |
 | 2026-12-24 | Old worlds without the stalls (6.39): faster timeline and snapshots, rewind snapshots thinned with age, `civsim bench old`; 4,048 checks; hashes and save format unchanged |
 | 2026-12-24 | Skins, freeze fixes and core fixes merged: 4,048 core checks, 202 NUnit, viewer checks 584 (Atlas), 582 (Night Sky), 586 (Greek Vase), and the soak passes |
+| 2026-12-24 | A gameplay tester (6.40): remote play, `tools/play.py`, the agent, the QA ledger, `tools/check.sh` |
 | 2026-12-22 | Unity viewer, twelfth pass (6.27): fast Load and "Load with history", snapshots while playing for rewinds, added commodities' colours and deposit levers; 322 viewer checks |

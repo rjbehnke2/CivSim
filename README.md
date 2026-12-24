@@ -23,6 +23,15 @@ cd Core.Tests
 dotnet run -c Release
 ```
 
+## Testing the game
+
+```
+tools/check.sh            # every automatic test; `quick` for the short round
+tools/play.py build       # then start, do "look" "click New game", stop: play a real build move by move
+```
+
+The `gameplay-tester` agent (`.claude/agents/`) plays the game with `tools/play.py`, fixes plain bugs and reports the rest. Its ledger and reports are in `docs/qa/`.
+
 ## Running the simulation headless
 
 ```

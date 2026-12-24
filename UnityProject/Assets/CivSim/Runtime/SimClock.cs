@@ -12,6 +12,8 @@ namespace CivSim.Viewer
     {
         public bool Playing;
         public bool FastForward;
+        /// <summary>Time stands still whatever Playing says (PlayerRemote, between its commands).</summary>
+        public bool Held;
         public float SeasonsPerSecond = 4f;
         /// <summary>At most this many seasons per frame at normal speed; a slow frame drops the backlog past this.</summary>
         public int MaxStepsPerFrame = 8;
@@ -50,6 +52,7 @@ namespace CivSim.Viewer
         /// <summary>Step the world for one frame of dt seconds. Returns the number of seasons stepped.</summary>
         public int Advance(World w, float dt)
         {
+            if (Held) return 0;
             if (!Playing || w == null) { owed = 0; return 0; }
             int want, cap;
             if (FastForward) { want = cap = FastForwardMaxSteps; owed = 0; }

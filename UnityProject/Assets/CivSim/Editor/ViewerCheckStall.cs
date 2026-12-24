@@ -45,11 +45,24 @@ namespace CivSim.Editor
             try
             {
                 CheckPacing();
+                CheckHeld(app);
                 CheckOpening(app, ui, folder);
                 CheckFaults(app, ui);
                 CheckWatchdog(Path.Combine(folder, "logs"));
             }
             finally { ViewerApp.SaveFolderOverride = was; Directory.Delete(folder, true); }
+        }
+
+        // Remote play thinks between moves (6.40): time held stands still and is not owed after; let go, it runs on.
+        static void CheckHeld(ViewerApp app)
+        {
+            var c = new SimClock { Playing = true, SeasonsPerSecond = 4, Held = true };
+            int season = app.World.Season, held = 0;
+            for (int i = 0; i < 20; i++) held += c.Advance(app.World, 1f);
+            bool stood = held == 0 && app.World.Season == season && c.Playing;
+            c.Held = false;
+            int ran = c.Advance(app.World, 0.3f);
+            Check(stood && ran == 1, "a held clock stands still (" + held + " seasons in 20 s), then goes on (" + ran + " in 0.3 s)");
         }
 
         static void CheckPacing()

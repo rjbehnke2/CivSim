@@ -159,12 +159,14 @@ namespace CivSim.Viewer
             if (scripted) { SoundSettings.Persist = false; AudioListener.volume = 0; } // silent, with the default settings
             PaceFrames();
             PlayerSoak.Prepare(); // a soak's saves and logs go to a folder of its own
+            PlayerRemote.Prepare();
             Watchdog.Start(Path.Combine(SaveFolder, "logs"));
             if (!Application.isBatchMode) Sound = gameObject.AddComponent<SoundPlayer>();
             Skins.Current = Skins.Chosen();
             if (Sound != null) Sound.Use(Skins.Current.Sounds);
             if (Document != null && Document.rootVisualElement != null) BindUI(Document.rootVisualElement);
             if (PlayerSelfTest.TryStart(this) || PlayerSoak.TryStart(this) || SkinCapture.TryStart(this)) return;
+            PlayerRemote.TryStart(this); // the game goes on as for a player
             string capture = Arg("-civsimCapture");
             string menuCapture = Arg("-kleioMenuCapture");
             if (capture != null || menuCapture != null) ShowMenuOnStart = false;
