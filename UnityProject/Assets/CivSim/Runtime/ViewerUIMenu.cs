@@ -711,7 +711,7 @@ namespace CivSim.Viewer
             string text = (app.Opening ? "Turning back the years" : "Shaping the world") + (progress.Length > 0 ? ": " + progress : "") + dots;
             if (text == generatingText) return;
             generatingText = text;
-            if (BusyShown) { busyText.text = text; return; }
+            if (BusyShown) { busyText.text = progress.Length > 0 ? text.Replace(": " + progress, "\n" + progress) : text; return; } // two lines: one is wider than the box
             if (MenuShown && MenuPage == "newgame") newGameStatus.text = text;
             else if (MenuShown && app.World == null) menuBackdropNote.text = "A world is taking shape" + dots;
             dateLabel.text = text;
@@ -730,7 +730,7 @@ namespace CivSim.Viewer
             {
                 busyLayer = new VisualElement { name = "busyLayer" }; busyLayer.AddToClassList("pause-layer");
                 var box = new VisualElement(); box.AddToClassList("pause-box"); busyLayer.Add(box);
-                busyText = new Label(); busyText.AddToClassList("menu-heading"); box.Add(busyText);
+                busyText = new Label(); busyText.AddToClassList("menu-heading"); busyText.style.whiteSpace = WhiteSpace.Normal; box.Add(busyText);
                 viewerRoot.Add(busyLayer);
             }
             busyLayer.BringToFront();
