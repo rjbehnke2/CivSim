@@ -1,0 +1,31 @@
+# The simulation's tests at every push (docs/qa/PLAN.md). The Unity checks need a licensed editor and stay local: tools/check.sh.
+name: Core tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: core-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: checks
+            run: cd Core.Tests && dotnet run -c Release
+          - name: nunit
+            run: dotnet test Core.Tests.NUnit -c Release
+          - name: fuzz
+            run: dotnet run -c Release --project Sim.Cli -- fuzz --seeds 4 --years 100 --threads 2
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: ${{ matrix.run }}
