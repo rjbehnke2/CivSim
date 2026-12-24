@@ -1,17 +1,17 @@
-/* The atlas's colours: the page, ink and red. Its fonts and shapes are still the night sky's; put rules of its own below,
-   under .skin-atlas (".skin-atlas .card { border-radius: 0; }"). */
+/* The atlas: paper, ink and red, Caslon for names and titles and Alegreya Sans for the rest. First the colours and fonts the
+   shared sheet asks for, then the atlas's own shapes and its layout (AtlasPanels.cs). */
 .kleio-skin {
-  --k-font: url("project:///Assets/CivSim/UI/Fonts/Jost-400-Book.ttf"); /* text */
-  --k-font-medium: url("project:///Assets/CivSim/UI/Fonts/Jost-500-Medium.ttf");
-  --k-font-strong: url("project:///Assets/CivSim/UI/Fonts/Jost-600-Semi.ttf"); /* titles and headings */
+  --k-font: url("project:///Assets/CivSim/Resources/Skins/Atlas/AlegreyaSans-Medium.ttf"); /* text */
+  --k-font-medium: url("project:///Assets/CivSim/Resources/Skins/Atlas/AlegreyaSans-Bold.ttf");
+  --k-font-strong: url("project:///Assets/CivSim/Resources/Skins/Atlas/AlegreyaSans-Bold.ttf"); /* titles and headings */
   --k-text: rgb(28, 43, 54); /* on cards */
   --k-bright: rgb(16, 26, 34); /* titles */
   --k-soft: rgb(52, 68, 78);
   --k-muted: rgb(70, 88, 98);
   --k-dim: rgb(84, 100, 108); /* notes */
   --k-off: rgb(147, 156, 152); /* a button that can't be used */
-  --k-link: rgb(31, 86, 132);
-  --k-hand-link: rgb(138, 74, 16); /* what your own hand did */
+  --k-link: rgb(168, 50, 31);
+  --k-hand-link: rgb(122, 72, 12); /* what your own hand did */
   --k-forecast: rgb(52, 80, 106);
   --k-report: rgb(74, 90, 128);
   --k-bad: rgb(168, 58, 32);
@@ -23,34 +23,34 @@
   --k-fair: rgb(124, 90, 12);
   --k-hard: rgb(162, 58, 36);
   --k-free: rgb(44, 90, 136);
-  --k-accent: rgb(168, 50, 31); /* what is selected, and main buttons */
-  --k-accent-hover: rgb(192, 74, 52);
-  --k-on-accent: rgb(250, 248, 240);
-  --k-accent-off: rgb(221, 210, 198);
-  --k-card: rgba(246, 246, 238, 0.95); /* floating over the map */
+  --k-accent: rgb(28, 43, 54); /* what is selected, and main buttons */
+  --k-accent-hover: rgb(52, 72, 86);
+  --k-on-accent: rgb(246, 246, 238);
+  --k-accent-off: rgb(214, 219, 208);
+  --k-card: rgb(246, 246, 238); /* floating over the map */
   --k-card-hover: rgb(251, 251, 246);
   --k-panel: rgb(246, 246, 238); /* menus and the guide */
-  --k-menu: rgba(246, 246, 238, 0.96); /* the start screen */
-  --k-popup: rgb(255, 255, 250); /* tips */
+  --k-menu: rgb(246, 246, 238); /* the start screen */
+  --k-popup: rgb(252, 252, 246); /* tips */
   --k-inset: rgb(236, 237, 226); /* boxes in a card */
   --k-raised: rgb(224, 227, 214);
   --k-open: rgb(214, 218, 203); /* the view whose page is open */
-  --k-control: rgb(231, 233, 221); /* buttons */
-  --k-control-hover: rgb(218, 222, 207);
-  --k-game-card: rgb(236, 237, 226);
+  --k-control: rgb(246, 246, 238); /* buttons */
+  --k-control-hover: rgb(226, 231, 220);
+  --k-game-card: rgb(246, 246, 238);
   --k-game-card-hover: rgb(226, 229, 216);
   --k-picked: rgb(240, 220, 210); /* a selected row */
   --k-picked-card: rgb(240, 220, 210);
   --k-picked-lever: rgb(240, 220, 210);
-  --k-field: rgba(255, 255, 250, 0.9); /* text fields and checkboxes */
-  --k-chart: rgba(255, 255, 250, 0.7);
-  --k-legend: rgba(246, 246, 238, 0.85);
-  --k-line: rgb(141, 152, 148); /* borders */
-  --k-line-soft: rgb(208, 213, 200); /* between rows */
-  --k-fold-line: rgb(180, 188, 178);
+  --k-field: rgb(246, 246, 238); /* text fields and checkboxes */
+  --k-chart: rgb(246, 246, 238);
+  --k-legend: rgb(246, 246, 238);
+  --k-line: rgb(28, 43, 54); /* borders */
+  --k-line-soft: rgb(207, 214, 207); /* between rows */
+  --k-fold-line: rgb(207, 214, 207);
   --k-check-line: rgb(92, 106, 112);
   --k-track: rgb(211, 216, 202); /* under bars */
-  --k-slider: rgb(188, 196, 184);
+  --k-slider: rgb(120, 134, 138);
   --k-thumb: rgba(84, 100, 108, 0.5); /* scroll bars */
   --k-list: rgb(251, 251, 246); /* drop-down lists */
   --k-list-hover: rgb(224, 227, 214);
@@ -69,5 +69,290 @@
   --k-mark-line: rgb(28, 43, 54);
   --k-mark-arrow: rgb(28, 43, 54);
   --k-map-text: rgb(28, 43, 54); /* names on the map */
-  --k-map-text-picked: rgb(28, 43, 54);
+  --k-map-text-picked: rgb(168, 50, 31);
 }
+
+/* ---- Paper and ink: square corners and fine rules. ---- */
+.skin-atlas .card,
+.skin-atlas .faith-legend,
+.skin-atlas .hover-label,
+.skin-atlas .timeline-tip,
+.skin-atlas .unity-base-dropdown__container-outer { border-radius: 0; }
+
+.skin-atlas .unity-button { border-width: 1px; border-color: rgb(28, 43, 54); border-radius: 2px; }
+.skin-atlas .unity-button:disabled { border-color: rgb(147, 156, 152); }
+.skin-atlas .unity-button:focus { border-color: rgb(168, 50, 31); }
+.skin-atlas .small-button { border-radius: 2px; font-size: 15px; -unity-font-definition: var(--k-font-strong); }
+.skin-atlas.viewer-root .menu-button,
+.skin-atlas .viewer-root .menu-button { border-radius: 2px; }
+
+.skin-atlas .unity-base-text-field__input,
+.skin-atlas .unity-base-popup-field__input { border-width: 1px; border-color: rgb(28, 43, 54); border-radius: 2px; }
+.skin-atlas .unity-toggle__checkmark { border-radius: 0; border-color: rgb(28, 43, 54); }
+.skin-atlas .unity-base-slider__tracker { height: 1.6px; border-radius: 0; background-color: rgb(28, 43, 54); }
+.skin-atlas.viewer-root .unity-base-slider--horizontal .unity-base-slider__dragger { width: 9px; height: 17px; margin-top: -8px; border-radius: 0; border-width: 1px; border-color: rgb(28, 43, 54); background-color: rgb(168, 50, 31); }
+.skin-atlas .bar-track { height: 7px; border-radius: 0; border-width: 1px; border-color: rgb(28, 43, 54); background-color: rgba(0, 0, 0, 0); }
+.skin-atlas .bar-fill { border-radius: 0; }
+.skin-atlas .faith-swatch { width: 12px; height: 12px; border-radius: 0; border-width: 1px; border-color: rgba(28, 43, 54, 0.55); flex-shrink: 0; }
+.skin-atlas .legend-mark { flex-shrink: 0; }
+.skin-atlas .faith-tag { border-radius: 0; font-size: 13px; }
+.skin-atlas .history-chart { border-radius: 0; border-bottom-width: 1px; border-bottom-color: rgb(207, 214, 207); }
+.skin-atlas .guide-lever,
+.skin-atlas .guide-tip { border-radius: 0; }
+.skin-atlas .why-panel,
+.skin-atlas .polity-detail { border-radius: 0; border-width: 1px; border-color: rgb(28, 43, 54); background-color: rgb(246, 246, 238); }
+
+/* Alegreya Sans is small for its size. */
+.skin-atlas.viewer-root { font-size: 16.5px; }
+.skin-atlas .panel-hint,
+.skin-atlas .tech-first,
+.skin-atlas .bar-label,
+.skin-atlas .legend-label,
+.skin-atlas .menu-hint,
+.skin-atlas .continue-note,
+.skin-atlas .menu-foot,
+.skin-atlas .guide-header-hint,
+.skin-atlas .bar-toggle > .unity-label { font-size: 15.5px; }
+.skin-atlas .panel-title,
+.skin-atlas .hint-text,
+.skin-atlas .guide-p,
+.skin-atlas .guide-item,
+.skin-atlas .guide-group,
+.skin-atlas .guide-lever-name { font-size: 16.5px; }
+.skin-atlas .history-chart-title,
+.skin-atlas .history-chart-readout,
+.skin-atlas .notable-group,
+.skin-atlas .tech-domain,
+.skin-atlas .polity-sub { font-size: 14.5px; }
+.skin-atlas .history-chart-tick { font-size: 13.5px; }
+
+/* Titles in Caslon. */
+.skin-atlas .big-title,
+.skin-atlas .book-title,
+.skin-atlas .menu-title,
+.skin-atlas .menu-heading,
+.skin-atlas .guide-page-title,
+.skin-atlas .atlas-year { -unity-font-definition: url("project:///Assets/CivSim/Resources/Skins/Atlas/LibreCaslonDisplay-Regular.ttf"); letter-spacing: 0; }
+.skin-atlas .section-title,
+.skin-atlas .goal-title,
+.skin-atlas .guide-title,
+.skin-atlas .outcome-title,
+.skin-atlas .game-card-name,
+.skin-atlas .quick-title,
+.skin-atlas .faith-group,
+.skin-atlas .history-section,
+.skin-atlas .atlas-h2,
+.skin-atlas .timeline-tick,
+.skin-atlas .atlas-letter,
+.skin-atlas .atlas-figure,
+.skin-atlas .atlas-news-year,
+.skin-atlas .atlas-spark-years > Label { -unity-font-definition: url("project:///Assets/CivSim/Resources/Skins/Atlas/LibreCaslonText-Regular.ttf"); }
+.skin-atlas .menu-tagline,
+.skin-atlas .goal-text,
+.skin-atlas .atlas-season,
+.skin-atlas .atlas-square,
+.skin-atlas .atlas-spark-goal,
+.skin-atlas .atlas-event,
+.skin-atlas .map-label { -unity-font-definition: url("project:///Assets/CivSim/Resources/Skins/Atlas/LibreCaslonText-Italic.ttf"); }
+.skin-atlas .map-label.selected,
+.skin-atlas .atlas-now { -unity-font-definition: url("project:///Assets/CivSim/Resources/Skins/Atlas/LibreCaslonText-Bold.ttf"); }
+
+/* Caslon prints thin here: a hair more ink. */
+.skin-atlas .big-title,
+.skin-atlas .book-title,
+.skin-atlas .menu-title,
+.skin-atlas .menu-heading,
+.skin-atlas .guide-page-title,
+.skin-atlas .atlas-year,
+.skin-atlas .atlas-h2,
+.skin-atlas .section-title,
+.skin-atlas .goal-title,
+.skin-atlas .quick-title,
+.skin-atlas .atlas-season,
+.skin-atlas .map-label { -unity-text-outline-width: 0.22px; -unity-text-outline-color: rgb(28, 43, 54); }
+.skin-atlas .map-label.selected { -unity-text-outline-color: rgb(168, 50, 31); }
+
+/* Check boxes stand in a line, after their words. */
+.skin-atlas .filter-toggle > .unity-label { min-width: 170px; }
+
+/* ---- The frame. ---- */
+.skin-atlas .atlas-frame { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-width: 28px; border-color: rgb(223, 230, 223); }
+.skin-atlas .atlas-edge { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-width: 1.5px; border-color: rgb(28, 43, 54); }
+.skin-atlas .atlas-letter,
+.skin-atlas .atlas-figure { position: absolute; font-size: 13px; color: rgb(28, 43, 54); padding: 0; margin: 0; }
+.skin-atlas .atlas-letter { top: 5px; width: 40px; margin-left: -28px; margin-top: -28px; -unity-text-align: upper-center; }
+.skin-atlas .atlas-figure { left: 0; width: 28px; height: 20px; margin-left: -28px; margin-top: -28px; -unity-text-align: middle-center; }
+
+.skin-atlas .top-bar { min-height: 0; height: 0; padding: 0; }
+.skin-atlas .map-area { position: absolute; left: 29px; top: 29px; right: 428px; bottom: 108px; margin: 0; }
+.skin-atlas.menu-open .map-area { position: relative; left: 0; top: 0; right: 0; bottom: 0; margin: 29px 29px 29px 0; }
+.skin-atlas .map-label { font-size: 13px; color: var(--k-map-text); text-shadow: 0 0 3px rgba(238, 240, 228, 0.95); }
+.skin-atlas .map-label.big { font-size: 16px; }
+.skin-atlas .map-label.selected { font-size: 20px; color: var(--k-map-text-picked); }
+.skin-atlas .map-label.selected.tinted { color: rgb(28, 43, 54); -unity-text-outline-color: rgb(28, 43, 54); }
+.skin-atlas .hover-label { border-width: 1px; border-color: rgb(28, 43, 54); font-size: 15.5px; }
+
+/* ---- The left column: the title, the views and their key, the goal, the hand. ---- */
+.skin-atlas .atlas-column { position: absolute; left: 44px; top: 44px; bottom: 124px; width: 322px; }
+.skin-atlas.menu-open .atlas-column,
+.skin-atlas.menu-open .atlas-page { display: none; }
+.skin-atlas .atlas-gap { flex-grow: 1; min-height: 10px; }
+.skin-atlas .atlas-title { flex-shrink: 0; padding: 3px; border-width: 1px; border-color: rgb(28, 43, 54); background-color: rgb(246, 246, 238); }
+.skin-atlas .atlas-title-inner { padding: 11px 15px 9px 16px; border-width: 1px; border-color: rgb(28, 43, 54); }
+.skin-atlas .atlas-year { font-size: 46px; margin: 0; padding: 0; color: rgb(28, 43, 54); }
+.skin-atlas .atlas-season { font-size: 14.5px; margin: 1px 0 9px 0; padding: 0; white-space: nowrap; }
+.skin-atlas .atlas-clock { flex-direction: row; }
+.skin-atlas .atlas-clock > .unity-button { height: 33px; margin: 0 6px 0 0; padding: 0 5px; flex-grow: 1; flex-shrink: 1; font-size: 16.5px; -unity-font-definition: var(--k-font-strong); }
+.skin-atlas .atlas-clock > .atlas-last { margin-right: 0; }
+.skin-atlas .atlas-clock > .play-button { width: 64px; flex-grow: 0; flex-shrink: 0; }
+.skin-atlas.viewer-root .atlas-clock > .play-button,
+.skin-atlas.viewer-root .atlas-clock > .on { background-color: rgb(28, 43, 54); color: rgb(246, 246, 238); }
+.skin-atlas.viewer-root .atlas-clock > .play-button:hover,
+.skin-atlas.viewer-root .atlas-clock > .on:hover { background-color: rgb(52, 72, 86); }
+.skin-atlas .atlas-pace { flex-direction: row; align-items: center; margin-top: 6px; height: 20px; }
+.skin-atlas .speed-label { width: 126px; margin: 0; padding: 0; font-size: 15px; color: rgb(52, 68, 78); }
+.skin-atlas .speed-slider { flex-grow: 1; margin: 0; }
+
+.skin-atlas .atlas-rail-row { flex-direction: row; align-items: stretch; margin-top: 12px; flex-shrink: 1; }
+.skin-atlas .view-rail { width: 140px; margin: 0; padding: 6px 0; border-width: 1px; border-color: rgb(28, 43, 54); background-color: rgb(246, 246, 238); }
+.skin-atlas .rail-card { padding: 0; margin: 0; background-color: rgba(0, 0, 0, 0); }
+.skin-atlas .rail-title { display: none; }
+.skin-atlas.viewer-root .rail-card .mode-button { height: 29px; margin: 0; padding: 0 14px; border-width: 0; border-radius: 0; font-size: 17px; color: rgb(28, 43, 54); }
+.skin-atlas.viewer-root .rail-card .mode-button.selected { background-color: rgb(28, 43, 54); color: rgb(246, 246, 238); }
+.skin-atlas .atlas-key { flex-grow: 1; flex-shrink: 1; flex-basis: 0; margin-left: -1px; padding: 8px 4px 8px 11px; border-width: 1px; border-color: rgb(28, 43, 54); background-color: rgb(246, 246, 238); }
+.skin-atlas .atlas-key-scroll { flex-grow: 1; flex-shrink: 1; flex-basis: 0; margin-bottom: 6px; }
+.skin-atlas .atlas-key .legend-label { -unity-text-align: upper-left; font-size: 14.5px; margin: 0; padding: 0; color: rgb(28, 43, 54); flex-shrink: 1; }
+.skin-atlas .atlas-key-scroll #legendLabel { -unity-font-definition: url("project:///Assets/CivSim/Resources/Skins/Atlas/LibreCaslonText-Italic.ttf"); font-size: 13px; margin-bottom: 6px; }
+.skin-atlas .atlas-key .faith-legend { padding: 0; background-color: rgba(0, 0, 0, 0); flex-direction: column; flex-wrap: nowrap; }
+.skin-atlas .atlas-key .faith-legend-row { flex-direction: column; flex-wrap: nowrap; align-items: stretch; margin-bottom: 3px; }
+.skin-atlas .atlas-key .faith-legend-item { margin: 0 0 3px 0; align-items: flex-start; }
+.skin-atlas .atlas-key .faith-swatch { margin: 3px 6px 0 0; }
+.skin-atlas .atlas-key .legend-mark { margin: 5px 7px 0 1px; }
+.skin-atlas .atlas-key .faith-legend-group { font-size: 14.5px; margin: 2px 0; }
+.skin-atlas .atlas-key > .small-button { align-self: flex-start; height: 25px; margin: 0; flex-shrink: 0; }
+
+.skin-atlas .goal-card { width: 322px; flex-shrink: 0; margin-bottom: 12px; padding: 9px 16px 9px 16px; border-width: 1px; border-color: rgb(28, 43, 54); }
+.skin-atlas .goal-card .goal-title { font-size: 18px; }
+.skin-atlas .goal-card .goal-text { font-size: 12.6px; margin-top: 2px; color: rgb(52, 68, 78); }
+.skin-atlas .goal-card .goal-track { height: 7px; margin: 6px 0 3px 0; }
+.skin-atlas .goal-track > .bar-fill { background-color: rgb(168, 50, 31); }
+
+.skin-atlas .atlas-hand { flex-shrink: 0; padding: 9px 16px 12px 16px; border-width: 1px; border-color: rgb(28, 43, 54); background-color: rgb(246, 246, 238); }
+.skin-atlas .atlas-hand .unity-label { margin: 0; padding: 0; }
+.skin-atlas .atlas-h2 { font-size: 20px; }
+.skin-atlas .atlas-h2:hover { color: rgb(168, 50, 31); }
+.skin-atlas .atlas-strong { -unity-font-definition: var(--k-font-strong); }
+.skin-atlas .atlas-hand-track { height: 7px; margin: 6px 0 3px 0; border-width: 1px; border-color: rgb(28, 43, 54); }
+.skin-atlas .atlas-hand-fill { height: 100%; background-color: rgb(168, 50, 31); }
+.skin-atlas .atlas-hand-row { flex-direction: row; margin-right: -6px; }
+.skin-atlas .atlas-hand-row > .unity-button { flex-grow: 1; flex-basis: 0; height: 29px; margin: 6px 6px 0 0; padding: 0; font-size: 16px; -unity-font-definition: var(--k-font-strong); }
+
+/* A low window: two columns of views. */
+.skin-atlas.atlas-low .view-rail { width: 166px; }
+.skin-atlas.atlas-low .rail-card { flex-direction: row; flex-wrap: wrap; }
+.skin-atlas.atlas-low .rail-card .mode-button { width: 82px; min-width: 0; padding: 0 0 0 10px; }
+.skin-atlas.atlas-low .atlas-year { font-size: 38px; }
+
+/* ---- The page on the right. ---- */
+.skin-atlas .atlas-page { position: absolute; right: 28px; top: 28px; bottom: 108px; width: 400px; background-color: rgb(246, 246, 238); border-left-width: 1.5px; border-left-color: rgb(28, 43, 54); }
+.skin-atlas .atlas-shadow { position: absolute; left: -16px; width: 14px; top: 1px; bottom: 0; }
+.skin-atlas .atlas-index { flex-direction: row; flex-shrink: 0; height: 36px; border-bottom-width: 1px; border-bottom-color: rgb(207, 214, 207); }
+.skin-atlas .search-box { flex-grow: 1; width: auto; height: 35px; }
+.skin-atlas .search-field { height: 35px; margin: 0; }
+.skin-atlas.viewer-root .search-field > .unity-base-text-field__input { height: 35px; border-width: 0; border-radius: 0; padding: 0 0 0 24px; font-size: 16px; background-color: rgba(0, 0, 0, 0); }
+.skin-atlas .search-hint { left: 24px; height: 35px; font-size: 14px; -unity-font-definition: url("project:///Assets/CivSim/Resources/Skins/Atlas/LibreCaslonText-Italic.ttf"); }
+.skin-atlas.viewer-root .atlas-index > .menu-pill { height: 35px; margin: 0; padding: 0 18px; border-width: 0; border-left-width: 1px; border-left-color: rgb(207, 214, 207); border-radius: 0; -unity-font-definition: var(--k-font-strong); }
+.skin-atlas .search-results { border-width: 1px; border-color: rgb(28, 43, 54); }
+.skin-atlas.viewer-root .search-results .search-row { border-width: 0; border-radius: 0; }
+.skin-atlas .search-row:hover,
+.skin-atlas .search-row:focus { background-color: rgb(226, 231, 220); }
+
+.skin-atlas .tab-bar { flex-direction: column; flex-wrap: nowrap; margin: 0; }
+.skin-atlas .atlas-tabs { flex-direction: row; }
+.skin-atlas.viewer-root .atlas-tabs > .tab-button { flex-grow: 1; height: 37px; margin: 0; padding: 0 6px; border-width: 0; border-right-width: 1px; border-right-color: rgb(185, 194, 187); border-bottom-width: 1px; border-bottom-color: rgb(28, 43, 54); border-radius: 0; font-size: 16.5px; background-color: rgb(246, 246, 238); color: rgb(28, 43, 54); -unity-font-definition: var(--k-font-strong); }
+.skin-atlas.viewer-root .atlas-tabs-more > .tab-button { height: 31px; font-size: 15px; padding: 0 4px; }
+.skin-atlas.viewer-root .atlas-tabs > .atlas-last { border-right-width: 0; }
+.skin-atlas.viewer-root .atlas-tabs > .tab-button:hover { background-color: rgb(226, 231, 220); }
+.skin-atlas.viewer-root .atlas-page.book-open .atlas-tabs > .tab-button.selected,
+.skin-atlas.viewer-root .atlas-tabs > #atlasTown.selected { background-color: rgb(28, 43, 54); color: rgb(246, 246, 238); }
+
+.skin-atlas .atlas-page > .side-panel { width: auto; flex-grow: 1; flex-shrink: 1; flex-basis: 0; margin: 0; padding: 16px 18px 12px 24px; background-color: rgba(0, 0, 0, 0); }
+.skin-atlas .atlas-page.book-open > .inspector { display: none; }
+.skin-atlas .inspector.empty { display: flex; }
+.skin-atlas .book-title { font-size: 34px; margin: 0; padding: 0; }
+
+.skin-atlas .atlas-town-head { flex-direction: row; justify-content: space-between; align-items: flex-end; flex-shrink: 0; }
+.skin-atlas .inspector .big-title { font-size: 42px; margin: 0; padding: 0; flex-shrink: 1; }
+.skin-atlas .inspector.empty .big-title { font-size: 28px; }
+.skin-atlas .inspector .character-title { font-size: 32px; }
+.skin-atlas .atlas-square { font-size: 15.5px; margin: 0 6px 6px 8px; padding: 0; flex-shrink: 0; }
+.skin-atlas .brief { color: rgb(28, 43, 54); margin: 4px 0 8px 0; padding: 0; }
+.skin-atlas .spark { height: 88px; margin: 0; }
+.skin-atlas .atlas-spark-goal { position: absolute; left: 0; top: 0; margin: 0; padding: 0; font-size: 12.5px; }
+.skin-atlas .atlas-spark-years > Label { font-size: 12.5px; margin: 2px 0 4px 0; padding: 0; }
+.skin-atlas .atlas-glance > .spread { padding: 6px 0; border-bottom-width: 1px; border-bottom-color: rgb(207, 214, 207); }
+.skin-atlas .atlas-glance > .atlas-spark-years { padding: 0; border-bottom-width: 0; }
+.skin-atlas .atlas-glance .unity-label { margin: 0; padding: 0; }
+.skin-atlas #townPeople { -unity-font-definition: var(--k-font-strong); }
+.skin-atlas .glance-bars { margin: 0; }
+.skin-atlas .atlas-fact { flex-direction: row; justify-content: space-between; padding: 6px 0; border-bottom-width: 1px; border-bottom-color: rgb(207, 214, 207); }
+.skin-atlas .section-title { font-size: 20px; margin: 16px 0 4px 0; padding: 0; }
+.skin-atlas .notables-list > .unity-label { margin: 0; padding: 0; }
+.skin-atlas.viewer-root .notables-list > .notable-button { border-width: 0; padding: 3px 0; margin: 0; background-color: rgba(0, 0, 0, 0); color: rgb(168, 50, 31); -unity-font-definition: var(--k-font-strong); }
+.skin-atlas.viewer-root .notables-list > .notable-button:hover { background-color: rgb(226, 231, 220); }
+.skin-atlas.viewer-root .notables-list > .notable-button.inactive { color: rgb(84, 100, 108); }
+.skin-atlas .atlas-lately > .unity-label { margin: 0; padding: 0; }
+.skin-atlas .atlas-news { flex-direction: row; padding: 4px 0; }
+.skin-atlas .atlas-news:hover { background-color: rgb(226, 231, 220); }
+.skin-atlas .atlas-news-year { width: 42px; flex-shrink: 0; margin: 0; padding: 1px 0 0 0; font-size: 14.5px; }
+.skin-atlas .atlas-news-text { flex-shrink: 1; flex-grow: 1; white-space: normal; margin: 0; padding: 0; }
+.skin-atlas .quick-levers { margin-top: 16px; padding-top: 0; border-top-width: 0; }
+.skin-atlas .quick-levers .unity-label { margin-left: 0; margin-right: 0; padding: 0; }
+.skin-atlas .quick-title { font-size: 20px; }
+.skin-atlas .quick-influence,
+.skin-atlas .quick-cost { color: rgb(168, 50, 31); -unity-font-definition: var(--k-font-strong); }
+.skin-atlas.viewer-root .quick-lever { height: 33px; padding: 0 12px; border-radius: 2px; -unity-font-definition: var(--k-font-strong); }
+.skin-atlas.viewer-root .quick-all { border-width: 0; -unity-text-align: middle-left; }
+
+.skin-atlas .unity-foldout__toggle .unity-toggle__text { font-size: 17px; }
+.skin-atlas .faith-group { font-size: 17px; margin-top: 10px; }
+.skin-atlas .atlas-news-year { color: rgb(28, 43, 54); }
+
+/* ---- The ruler. ---- */
+.skin-atlas .dock { position: absolute; left: 28px; right: 28px; bottom: 28px; height: 80px; margin: 0; padding: 0; border-top-width: 1.5px; border-top-color: rgb(28, 43, 54); }
+.skin-atlas .dock-time,
+.skin-atlas .dock-speed { display: none; }
+.skin-atlas .timeline-tick,
+.skin-atlas .atlas-now,
+.skin-atlas .atlas-event { position: absolute; margin: 0; padding: 0; -unity-text-align: upper-center; }
+.skin-atlas .timeline-tick { font-size: 13.5px; color: rgb(28, 43, 54); }
+.skin-atlas .atlas-now { font-size: 13.5px; color: rgb(168, 50, 31); }
+.skin-atlas .atlas-event { font-size: 13px; color: rgb(28, 43, 54); white-space: nowrap; }
+.skin-atlas .timeline-tip { bottom: 86px; border-width: 1px; border-color: rgb(28, 43, 54); }
+
+/* ---- Over the map: hints and the banner. ---- */
+.skin-atlas .map-foot { align-items: flex-end; }
+.skin-atlas .hint-bar { max-width: 640px; margin: 0 26px 16px 0; border-width: 1px; border-color: rgb(28, 43, 54); }
+.skin-atlas .outcome-banner { left: 378px; right: 444px; top: 44px; border-radius: 0; border-width: 1px; border-color: rgb(28, 43, 54); }
+.skin-atlas .outcome-title { font-size: 22px; }
+
+/* ---- Menus and the guide. ---- */
+.skin-atlas .menu-panel { width: 440px; margin: 28px 0 28px 28px; padding: 30px 36px 22px 36px; border-radius: 0; border-width: 1.5px; border-color: rgb(28, 43, 54); }
+.skin-atlas .menu-panel.wide { width: 912px; }
+.skin-atlas .menu-title { font-size: 84px; margin: 0 0 2px 0; padding: 0; }
+.skin-atlas .menu-heading { font-size: 38px; margin: 0 0 4px 0; padding: 0; }
+.skin-atlas .menu-tagline { font-size: 15px; padding: 0; margin-left: 0; color: rgb(52, 68, 78); }
+.skin-atlas.viewer-root .menu-button { height: 40px; font-size: 17.5px; -unity-font-definition: var(--k-font-strong); }
+.skin-atlas .pause-box,
+.skin-atlas .guide-panel { border-radius: 0; border-width: 1.5px; border-color: rgb(28, 43, 54); }
+.skin-atlas .pause-box { width: 520px; padding: 24px 30px; }
+.skin-atlas.viewer-root .game-card { border-radius: 0; border-width: 1px; padding: 11px 12px 9px 12px; height: 178px; }
+.skin-atlas.viewer-root .game-card.selected { border-width: 2px; padding: 10px 11px 8px 11px; border-color: rgb(168, 50, 31); }
+.skin-atlas .game-card-name { font-size: 16.5px; }
+.skin-atlas .game-card-goal { font-size: 15.5px; }
+.skin-atlas .game-card-difficulty { font-size: 15.5px; }
+.skin-atlas .guide-panel { padding: 18px 24px; }
+.skin-atlas .guide-title { font-size: 21px; }
+.skin-atlas .guide-page-title { font-size: 32px; margin-top: 0; }
+.skin-atlas .guide-nav-button { border-width: 0; border-radius: 0; font-size: 16.5px; }
+.skin-atlas .guide-p { margin-bottom: 11px; }
