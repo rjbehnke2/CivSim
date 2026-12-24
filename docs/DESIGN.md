@@ -168,6 +168,7 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D117 | **Save slots**: every manual save is a file of its own (new, or replacing one picked); each game has an id, kept in its saves, and one autosave; the autosaves of the 5 games played last are kept, manual saves are never cleared. Leaving a game any way (another load, New world, a data pack) autosaves it first; leaving one untouched since a manual save or its load writes nothing. |
 | D118 | **Night sky**: the map fills the window (towns are stars, realms constellations) and everything else floats over it on cards. The ten tabs stay but live in a book that opens on demand; the card on the right shows one town or person at a glance and folds the rest; one search box finds towns, people, realms and faiths; the timeline marks only significant events. Quick levers open the plan aimed at their target, and never act by themselves. |
 | D119 | **Sound and motion are scenery**: they read the chronicle and never touch the world or its randomness. Every sound is computed in code at the start (no files, no licences). Interventions never show or sound, so a storyteller's act does not give itself away; only the player's own act does, as it is made. Motion can be turned off. |
+| D120 | **Skins are scenery too**: a skin is a palette, a style sheet, and code for the map, timeline, panels and sounds, each in files of its own. It is a preference, not part of a game: never in a save, never read by Core. Only the skin worn has its sounds and pictures in memory. |
 | D77 | **Parallel core work** (the user's choice of "one extra agent" over three): the main session wrote a compiling skeleton (commodity data, event types, settings, route stubs with neutral defaults, empty test files) and gave a core agent sole ownership of `Routes.cs`, `SimParams.Routes.cs` and `RouteTests.cs`; `SimParams` became a partial class for that. A viewer agent built the trade display against the skeleton's API at the same time | No merge conflicts; the agent's requests outside its files (test tweaks, roads in transport loss) were applied at merge |
 
 ---
@@ -1044,7 +1045,7 @@ The user chose this look from three mockups. No feature was removed; what the te
 
 - **Layout** (D118, `Viewer.uxml`, `ViewerUISky.cs`): a goal card, a search box and Menu at the top; on the left the nine map views and Chronicle, Your hand and Charts; the **book** (the old right panel) beside them, closed until asked for; the **inspector** (the old left panel) on the right, showing the selected town, or a person over it; the **dock** at the bottom with the clock and the timeline. Clicking a view turns an open book to the matching tab, except while a plan is being made.
 - **Inspector**: population curve with its peak, food, soil and techniques bars, notables, "Lend a hand" (three levers with their cost for a town, three for a person); then folds for food and work, realm, war, trade, faith, learning and soil. Hidden when nothing is selected.
-- **Timeline** (`SkyTimeline.cs`): world population and events of `Timeline.Significance` 2 or more (famine or plague, faiths and customs, unrest, war), the weightiest where dots would overlap; hover to read, click for Why?. An event is weighed once, when first seen.
+- **Timeline** (now `Runtime/Skins/SkinTimeline.cs`): world population and events of `Timeline.Significance` 2 or more (famine or plague, faiths and customs, unrest, war), the weightiest where dots would overlap; hover to read, click for Why?. An event is weighed once, when first seen.
 - **Search**: names that start with the text first, then towns, realms, faiths, people; Enter opens the first, Esc clears.
 - **Map**: the camera covers the window and fits the map square into the space between the cards (`MapView.FitCamera(Rect)`); glows, a sky and faint stars drawn in code; names avoid each other, the towns and the edge, and are left out where there is no room; realm names in the Realms view.
 - **Look**: Jost (SIL Open Font License, `UI/Fonts/Jost-OFL.txt`). The project blends in linear colour, where translucent white turns grey, so controls use solid colours.
@@ -1058,6 +1059,42 @@ The user chose this look from three mockups. No feature was removed; what the te
 - **Settings**: "Sound and motion" in the start and pause menus (music, sounds, motion; kept in PlayerPrefs); M mutes. Scripted runs (`-kleio...`, `-civsim...`) are silent and use the defaults.
 - The dock's timeline now marks every declaration of war (they weighed just under its limit).
 - **Tests:** 480 viewer checks. `-kleioSoundOut <folder>` on the check writes the sounds as WAV files; `-kleioMenuCapture` also makes `-hand`, `-pulses` and `-settings`.
+
+### 6.36 After M19: skins
+
+A skin is a whole look with its own sounds. There are three: **Atlas** (the default), **Night Sky** (6.34 and 6.35, unchanged) and **Greek Vase**. The picker is on the Settings page of the start and pause menus; it changes the skin at once with the game going on, and the choice is kept in PlayerPrefs (`kleio.skin`). `-kleioSkin <atlas|night|vase>` sets it for one scripted run. A skin only shows the world (D120): it is never in a save, and reads the world without touching it.
+
+**State.** The foundation and Night Sky are complete. Atlas and Greek Vase are placeholders (`Unfinished`): their colours are their own, their map and timeline a simple beginning, their layout the usual one and their sounds Night Sky's.
+
+**Files.** A skin named `Xyz` owns these and nothing else, so skins can be worked on side by side:
+
+| File | What is in it | Base class |
+|---|---|---|
+| `Runtime/Skins/Xyz/XyzSkin.cs` | Id, name, the line under the picker, the palette (every colour C# draws with), sentences that name colours (`Words`) | `Skin`, `SkinPalette` |
+| `Runtime/Skins/Xyz/XyzMap.cs` | The ground, land, frame, towns, links, capitals, realm lines; the map's shape; its own motion | `MapSkin` (and `MapLand` for coloured areas) |
+| `Runtime/Skins/Xyz/XyzTimeline.cs` | The timeline: where years are, what is drawn | `SkinTimeline` |
+| `Runtime/Skins/Xyz/XyzPanels.cs` | What a style sheet can't do: moving and adding elements, names on the map, the town's curve and facts, quick levers, the play mark | `SkinPanels` |
+| `Runtime/Skins/Xyz/XyzSounds.cs` | The calm and troubled loops, eleven cues, levels | `SkinSounds` (instruments in `SoundSynth`) |
+| `Resources/Skins/Xyz/Xyz.uss` | The colours and fonts the shared sheet asks for (`--k-...` on `.kleio-skin`), then rules of its own under `.skin-(id)` | |
+| `Resources/Skins/Xyz/` | Its fonts, each with its licence | |
+
+A new skin is one more line in `Skins.All`. Shared by all: `Viewer.uxml` (the tree and its names), `Viewer.uss` and `ViewerTheme.tss` (shapes, with no colours of their own), and the files directly in `Runtime/Skins`.
+
+**How it works.**
+
+- `MapView` keeps what the map means: a disc for each site, a line for each link, and the layers over them in the palette's colours. It asks the `MapSkin` for pictures (drawn in code by `DrawSprites`, on a worker), for each site's place (`At`; the vase bends the square into a circle, and picking, names, wars and trade follow), and tells it about each thing it makes (`MakeTown`, `MakeLink`, `Dress`) and shows (`ShowTown`, `ShowCapital`, `ShowRealmLine`, `Refreshed`). Scenery goes under `Root` in `Build` and follows the camera in `Place`. A `MapSkin` changes a renderer's sprite, colour or `enabled`, or gives it children, but not its transform.
+- `MapLand` paints areas (a realm's land, say) on a worker and shows the newest when it is ready.
+- `SkinPanels.LayOut` uses `Move`, `Put`, `Text` and `Class`, which are undone by themselves when the skin comes off. `Fit` and `MapSpace` say where the map goes. A skin's own controls call `Ui` (`TogglePlay`, `Step`, `SetSpeed`, `SelectTab`, `ClickQuickLever`, ...).
+- The style sheet is put on the viewer, the guide and the panel itself (for drop-down lists). The project blends in linear colour: prefer solid colours for controls.
+- **Changing** (`ViewerApp.UseSkin`): the new map's pictures are drawn on a worker; then in one frame the map is rebuilt and the panels change over, with the view, selection and open pages kept. The old skin's textures, sprites and clips are destroyed. Sounds are made on workers, one skin's at a time: the old music fades out, the new cues come after a moment and the new music some seconds later, handed to Unity a few seconds of sound per frame.
+
+**Checks and captures.**
+
+- The viewer check runs in the default skin, or the one after `-kleioSkin`. `ViewerCheckSkins.cs` then goes over every skin: the palette is whole and tells realms and faiths apart, the style sheet sets all that is asked for, words can be read (contrast 4.5 for text, from the sheet's `--k-` colours; rules a skin adds under `.skin-(id)` are not seen, so look at those), its sounds are whole, and 18 changes in a row leave nothing behind and nothing changed. Sounds and seams are checked for every skin. While a skin is `Unfinished`, sounds it borrows are reported as "pending"; take the line out of `XyzSkin.cs` when it is done and they fail.
+  `Unity -batchmode -nographics -projectPath UnityProject -executeMethod CivSim.Editor.ViewerCheck.RunBatch -kleioSkin vase -logFile check.log` (add `-kleioSoundOut <folder>` for WAV files, a folder for each skin).
+- `Kleio.app/Contents/MacOS/Kleio -kleioSkinCapture <folder>/s.png [-kleioSkins atlas,vase] [-civsimSeed 7] [-civsimYears 80] -screen-width 1600 -screen-height 1000 -logFile <folder>/log.txt` takes twelve pictures of each skin (six views, three pages of the book, the guide, settings, the start menu), then changes skins again and again with sound, and logs how long frames took and whether anything was left behind ("[Kleio skins]").
+- `-kleioMenuCapture` and `-civsimCapture` take `-kleioSkin` too.
+- **Tests:** 552 viewer checks, passing in each of the three skins. In the player a change of skin holds up one frame for about 0.1 s (the map is rebuilt), and the new music is ready about 6 s later.
 
 ### 6.19 M8: Technology (complete, first pass)
 
@@ -1245,4 +1282,5 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-23 | People tab filters: town, role, name (6.33); readable dropdowns; 452 viewer checks |
 | 2026-12-23 | The night sky look (6.34, D118): full-window map, book, inspector, search, timeline, quick levers; 470 viewer checks |
 | 2026-12-24 | Sound and motion (6.35, D119): synthesised music and cues, event rings, trade lights, gliding camera and panels, a settings page; 480 viewer checks |
+| 2026-12-24 | Skins (6.36, D120): a picker in Settings, Night Sky moved onto the new base, Atlas (the default) and Greek Vase as placeholders; 552 viewer checks |
 | 2026-12-22 | Unity viewer, twelfth pass (6.27): fast Load and "Load with history", snapshots while playing for rewinds, added commodities' colours and deposit levers; 322 viewer checks |
