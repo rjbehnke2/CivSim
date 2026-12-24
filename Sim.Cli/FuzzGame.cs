@@ -332,7 +332,9 @@ public sealed class FuzzGame
     private SaveGame Save()
     {
         Note("save");
-        var g = Timed("save", () => SaveGame.Of(_w, _o.Pack, null, true, _last != null ? _last.Snapshots : null));
+        var kept = _last != null ? new List<Snapshot>(_last.Snapshots) : new List<Snapshot>();
+        SnapshotKeeper.Thin(kept, _w.Season, 2); // as a keeper's thin out, on a shorter scale: rewinds land in thinned stretches too
+        var g = Timed("save", () => SaveGame.Of(_w, _o.Pack, null, true, kept));
         return g;
     }
 

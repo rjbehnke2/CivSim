@@ -216,12 +216,19 @@ namespace CivSim.Core.Save
     /// Snapshots taken while a world runs, for rewinding (M16): call Step before each Simulator.Step (or after loading),
     /// and one is taken at the start of every EveryYears-th year (a spring), once per season. SaveGame.Of(w, keeper:
     /// this) puts them in the save. Taken holds them in season order.
+    ///
+    /// They are thinned out as they age (6.37), or a 1,000-year game would carry 51, most of its memory and its save:
+    /// all are kept for DenseSteps steps of EveryYears, then one in every two steps up to MiddleSteps, then one in every
+    /// four. A rewind replays from the nearest one before it, so to a long-gone year it takes up to four steps' seasons.
     /// </summary>
     public sealed class SnapshotKeeper
     {
         /// <summary>Years between snapshots; 0 takes none.</summary>
         public int EveryYears;
         public readonly List<Snapshot> Taken = new List<Snapshot>();
+        /// <summary>False keeps every snapshot.</summary>
+        public bool Thinning = true;
+        public const int DenseSteps = 5, MiddleSteps = 15;
 
         public SnapshotKeeper(int everyYears) { EveryYears = everyYears; }
 
@@ -240,8 +247,28 @@ namespace CivSim.Core.Save
             try { s = Snapshot.Take(w); }
             catch (SnapshotException) { EveryYears = 0; return null; } // the codec can't read this runtime's collections: stop trying
             Taken.Add(s);
+            if (Thinning) Thin(Taken, w.Season, EveryYears);
             return s;
         }
+
+        /// <summary>Drops the snapshots too close together for their age at season `now`. Time is cut into spans of two
+        /// (or four) steps counted from year 0, and the first snapshot in a span stays; as four steps' spans are made of
+        /// whole two steps' ones, what is kept doesn't depend on how often this was called on the way.</summary>
+        public static void Thin(List<Snapshot> list, int now, int everyYears)
+        {
+            if (everyYears <= 0) return;
+            int step = 4 * everyYears;
+            int lastSeason = int.MinValue; // of the snapshot before in the list, kept or not
+            list.RemoveAll(s =>
+            {
+                int before = lastSeason; lastSeason = s.Season;
+                long age = (long)now - s.Season;
+                int span = age <= DenseSteps * step ? 0 : age <= MiddleSteps * step ? 2 * step : 4 * step;
+                return span > 0 && before != int.MinValue && Span(before, span) == Span(s.Season, span);
+            });
+        }
+
+        private static int Span(int season, int length) { return season >= 0 ? season / length : -1 - (-1 - season) / length; }
 
         /// <summary>Forgets the snapshots after `season` (a rewind: the world goes on from there on another branch).</summary>
         public void Cut(int season) { Taken.RemoveAll(s => s.Season > season); }

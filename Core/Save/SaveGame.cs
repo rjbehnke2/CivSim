@@ -341,7 +341,7 @@ namespace CivSim.Core.Save
         public static void AddSnapshots(SaveGame g, int everyYears)
         {
             if (everyYears <= 0) return;
-            var keep = new SnapshotKeeper(everyYears);
+            var keep = new SnapshotKeeper(everyYears) { Thinning = false }; // as many as asked for
             var have = new HashSet<int>();
             foreach (var s in g.Snapshots) have.Add(s.Season);
             var w = Start(g, int.MinValue);
