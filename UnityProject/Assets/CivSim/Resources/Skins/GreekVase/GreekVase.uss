@@ -1,73 +1,219 @@
-/* The vase's colours: black glaze, clay and cream. Its fonts and shapes are still the night sky's; put rules of its own
-   below, under .skin-vase (".skin-vase .card { border-radius: 0; }"). */
+/* The Greek vase: black glaze, fired clay and white slip, set in Josefin Sans and Cabin (SIL Open Font License, the two
+   OFL files here). First the colours and fonts the shared sheet asks for, then the vase's own shapes and layout, which
+   go with GreekVasePanels.cs. */
 .kleio-skin {
-  --k-font: url("project:///Assets/CivSim/UI/Fonts/Jost-400-Book.ttf"); /* text */
-  --k-font-medium: url("project:///Assets/CivSim/UI/Fonts/Jost-500-Medium.ttf");
-  --k-font-strong: url("project:///Assets/CivSim/UI/Fonts/Jost-600-Semi.ttf"); /* titles and headings */
+  --k-font: url("project:///Assets/CivSim/Resources/Skins/GreekVase/Cabin-500-Medium.ttf"); /* text */
+  --k-font-medium: url("project:///Assets/CivSim/Resources/Skins/GreekVase/JosefinSans-600-SemiBold.ttf");
+  --k-font-strong: url("project:///Assets/CivSim/Resources/Skins/GreekVase/JosefinSans-700-Bold.ttf"); /* titles and headings */
   --k-text: rgb(243, 228, 203); /* on cards */
   --k-bright: rgb(255, 246, 230); /* titles */
   --k-soft: rgb(230, 210, 180);
   --k-muted: rgb(210, 188, 158);
-  --k-dim: rgb(192, 166, 138); /* notes */
+  --k-dim: rgb(200, 174, 145); /* notes */
   --k-off: rgb(138, 116, 100); /* a button that can't be used */
-  --k-link: rgb(240, 168, 120);
+  --k-link: rgb(240, 160, 108);
   --k-hand-link: rgb(255, 210, 92); /* what your own hand did */
   --k-forecast: rgb(232, 216, 192);
   --k-report: rgb(216, 192, 168);
   --k-bad: rgb(255, 154, 120);
   --k-danger-text: rgb(255, 138, 112);
-  --k-defend-text: rgb(168, 200, 224);
-  --k-good-text: rgb(168, 216, 144);
+  --k-defend-text: rgb(178, 208, 214);
+  --k-good-text: rgb(190, 210, 130);
   --k-embargo-text: rgb(240, 152, 200);
-  --k-gentle: rgb(168, 208, 128); /* a scenario's difficulty */
+  --k-gentle: rgb(190, 210, 130); /* a scenario's difficulty */
   --k-fair: rgb(240, 200, 96);
-  --k-hard: rgb(240, 136, 104);
-  --k-free: rgb(168, 192, 224);
-  --k-accent: rgb(221, 122, 68); /* what is selected, and main buttons */
-  --k-accent-hover: rgb(236, 150, 95);
+  --k-hard: rgb(250, 145, 112);
+  --k-free: rgb(178, 208, 214);
+  --k-accent: rgb(217, 116, 63); /* main buttons, sherds, bars */
+  --k-accent-hover: rgb(233, 144, 92);
   --k-on-accent: rgb(23, 17, 14);
-  --k-accent-off: rgb(106, 74, 56);
-  --k-card: rgba(43, 27, 20, 0.95); /* floating over the map */
-  --k-card-hover: rgb(60, 39, 28);
-  --k-panel: rgb(43, 27, 20); /* menus and the guide */
-  --k-menu: rgba(36, 22, 16, 0.96); /* the start screen */
-  --k-popup: rgb(90, 53, 36); /* tips */
-  --k-inset: rgb(56, 36, 26); /* boxes in a card */
-  --k-raised: rgb(74, 44, 30);
-  --k-open: rgb(90, 53, 36); /* the view whose page is open */
-  --k-control: rgb(70, 41, 28); /* buttons */
-  --k-control-hover: rgb(90, 53, 36);
-  --k-game-card: rgb(58, 36, 26);
-  --k-game-card-hover: rgb(74, 44, 30);
-  --k-picked: rgb(94, 56, 38); /* a selected row */
-  --k-picked-card: rgb(94, 56, 38);
-  --k-picked-lever: rgb(94, 56, 38);
-  --k-field: rgba(12, 8, 6, 0.6); /* text fields and checkboxes */
-  --k-chart: rgba(12, 8, 6, 0.45);
-  --k-legend: rgba(36, 22, 16, 0.85);
-  --k-line: rgb(106, 66, 48); /* borders */
-  --k-line-soft: rgb(67, 42, 30); /* between rows */
-  --k-fold-line: rgb(80, 50, 34);
-  --k-check-line: rgb(138, 92, 68);
-  --k-track: rgb(84, 54, 42); /* under bars */
-  --k-slider: rgb(106, 70, 54);
-  --k-thumb: rgba(192, 166, 138, 0.5); /* scroll bars */
-  --k-list: rgb(51, 33, 26); /* drop-down lists */
+  --k-accent-off: rgb(90, 53, 36);
+  --k-card: rgb(23, 17, 14); /* the glaze itself: panels here have no edge */
+  --k-card-hover: rgb(42, 28, 21);
+  --k-panel: rgb(30, 21, 17); /* menus and the guide */
+  --k-menu: rgb(23, 17, 14); /* the start screen */
+  --k-popup: rgb(66, 41, 30); /* tips */
+  --k-inset: rgb(40, 27, 21); /* boxes in a card */
+  --k-raised: rgb(66, 41, 30);
+  --k-open: rgb(74, 44, 30); /* the view whose page is open */
+  --k-control: rgb(51, 33, 26); /* buttons */
+  --k-control-hover: rgb(78, 48, 34);
+  --k-game-card: rgb(44, 29, 22);
+  --k-game-card-hover: rgb(66, 41, 30);
+  --k-picked: rgb(84, 50, 34); /* a selected row */
+  --k-picked-card: rgb(84, 50, 34);
+  --k-picked-lever: rgb(84, 50, 34);
+  --k-field: rgb(12, 8, 6); /* text fields and checkboxes */
+  --k-chart: rgb(15, 11, 9);
+  --k-legend: rgb(23, 17, 14);
+  --k-line: rgb(90, 53, 36); /* borders */
+  --k-line-soft: rgb(58, 36, 26); /* between rows */
+  --k-fold-line: rgb(74, 44, 30);
+  --k-check-line: rgb(150, 98, 70);
+  --k-track: rgb(74, 44, 30); /* under bars */
+  --k-slider: rgb(90, 53, 36);
+  --k-thumb: rgb(120, 78, 56); /* scroll bars */
+  --k-list: rgb(44, 29, 22); /* drop-down lists */
   --k-list-hover: rgb(90, 53, 36);
-  --k-list-line: rgba(243, 228, 203, 0.2);
+  --k-list-line: rgb(150, 98, 70);
   --k-list-thumb: rgb(138, 100, 80);
-  --k-veil: rgba(12, 8, 6, 0.7); /* over the map, behind menus */
-  --k-veil-guide: rgba(12, 8, 6, 0.75);
-  --k-won: rgb(56, 64, 30);
-  --k-won-line: rgb(168, 184, 104);
-  --k-lost: rgb(90, 26, 32);
-  --k-lost-line: rgb(208, 106, 88);
+  --k-veil: rgba(8, 5, 4, 0.78); /* over the map, behind menus */
+  --k-veil-guide: rgba(8, 5, 4, 0.82);
+  --k-won: rgb(58, 60, 26);
+  --k-won-line: rgb(190, 204, 120);
+  --k-lost: rgb(96, 26, 30);
+  --k-lost-line: rgb(226, 120, 96);
   --k-outcome-title: rgb(255, 246, 230);
-  --k-tag: rgb(124, 84, 32); /* a faith's tag */
-  --k-on-tag: rgb(255, 230, 176);
+  --k-tag: rgb(124, 74, 32); /* a faith's tag */
+  --k-on-tag: rgb(255, 236, 196);
   --k-mark: rgb(243, 228, 203); /* legend marks of no colour of their own */
   --k-mark-line: rgb(23, 17, 14);
   --k-mark-arrow: rgb(243, 228, 203);
-  --k-map-text: rgb(243, 228, 203); /* names on the map */
-  --k-map-text-picked: rgb(255, 246, 230);
+  --k-map-text: rgb(23, 17, 14); /* names on the clay */
+  --k-map-text-picked: rgb(23, 17, 14);
 }
+
+/* ---- Columns on the black, the bowl between them. ---- */
+.viewer-root.skin-vase { font-size: 15px; }
+.viewer-root.skin-vase .top-bar { display: none; }
+.viewer-root.skin-vase .view-rail { display: none; }
+.vase-column { position: absolute; top: 18px; bottom: 134px; width: 322px; }
+.vase-left { left: 32px; }
+.vase-right { right: 32px; }
+.menu-open .vase-column { display: none; }
+.viewer-root.skin-vase .map-area { position: absolute; left: 372px; right: 372px; top: 6px; bottom: 126px; margin: 0; }
+.viewer-root.skin-vase.vase-book-open .map-area { left: 456px; }
+.viewer-root.skin-vase.menu-open .map-area { position: relative; left: 0; right: 0; top: 0; bottom: 0; }
+.viewer-root.skin-vase.menu-open .timeline-host { display: none; }
+.viewer-root.skin-vase .timeline-host { position: absolute; left: 0; right: 0; top: 0; bottom: 0; height: auto; }
+
+.skin-vase .vase-year-title { font-size: 60px; -unity-font-definition: var(--k-font-strong); color: var(--k-text); margin: 0 0 0 -2px; padding: 0; height: 56px; }
+.skin-vase .vase-season { font-size: 22px; -unity-font-definition: var(--k-font-medium); color: rgb(224, 138, 82); margin: 0; padding: 0; }
+.skin-vase .world-stats { font-size: 14px; margin: 0 0 8px 0; padding: 0; }
+.vase-chips { flex-direction: row; flex-wrap: wrap; flex-shrink: 0; margin: 0 -3px; }
+.viewer-root .vase-chips .unity-button,
+.viewer-root .vase-chip { height: 30px; min-width: 0; margin: 3px; padding: 2px 12px 0 12px; border-radius: 4px; font-size: 15.5px; -unity-font-definition: var(--k-font-strong); -unity-text-align: middle-center; background-color: var(--k-control); color: var(--k-text); }
+.viewer-root .vase-chips .unity-button:hover,
+.viewer-root .vase-chip:hover { background-color: var(--k-control-hover); }
+.viewer-root .vase-chips .play-button { min-width: 72px; }
+.viewer-root.skin-vase .vase-chips .play-button,
+.viewer-root.skin-vase .vase-chips .unity-button.selected,
+.viewer-root.skin-vase .vase-chips .unity-button.open { background-color: var(--k-text); color: var(--k-on-accent); }
+.viewer-root.skin-vase .vase-chips .play-button:hover { background-color: var(--k-bright); }
+
+.vase-speed { flex-direction: row; align-items: center; margin-top: 4px; }
+.vase-speed > .speed-label { width: 142px; font-size: 14px; margin: 0; padding: 0; }
+.vase-speed > .speed-slider { flex-grow: 1; margin: 0; }
+.vase-left > .bar-toggle { margin: 0; width: 176px; }
+
+.viewer-root.skin-vase .goal-card { width: auto; margin-top: 10px; padding: 9px 0 0 0; border-radius: 0; border-top-width: 2px; border-top-color: var(--k-open); }
+.skin-vase .goal-title { font-size: 19px; -unity-font-definition: var(--k-font-strong); }
+.skin-vase .goal-text { font-size: 15px; color: var(--k-text); }
+
+.skin-vase .vase-heading { font-size: 21px; -unity-font-definition: var(--k-font-strong); margin: 14px 0 5px 0; padding: 0; }
+.vase-story { flex-grow: 1; flex-shrink: 1; flex-basis: 0; overflow: hidden; }
+.vase-event { flex-direction: row; flex-shrink: 0; padding: 8px 0 7px 0; border-top-width: 2px; border-top-color: var(--k-open); }
+.vase-event:hover { background-color: var(--k-card-hover); }
+.vase-event-year { width: 40px; flex-shrink: 0; margin: 0; padding: 0; font-size: 16.5px; -unity-font-definition: var(--k-font-strong); color: rgb(224, 138, 82); }
+.vase-event-text { flex-grow: 1; flex-shrink: 1; flex-basis: 0; margin: 0; padding: 0; white-space: normal; }
+.vase-pages { margin-top: 6px; }
+.vase-none { white-space: normal; color: var(--k-dim); margin: 0; padding: 0; }
+.vase-nobody { margin: 6px 0; flex-grow: 1; font-size: 16px; }
+.vase-someone .vase-nobody { display: none; }
+
+/* The book lies over the goal and the story. */
+.vase-book-open .goal-card, .vase-book-open .vase-story-head, .vase-book-open .vase-story, .vase-book-open .vase-pages { display: none; }
+.viewer-root.skin-vase .vase-book { position: absolute; left: 32px; top: 226px; bottom: 134px; width: 410px; margin: 0; padding: 40px 14px 10px 14px; border-radius: 4px; background-color: var(--k-panel); }
+
+/* ---- Right: search, the town, the views and their legend. ---- */
+.vase-find { flex-direction: row; flex-shrink: 0; margin-bottom: 14px; }
+.skin-vase .search-box { flex-grow: 1; width: auto; height: 34px; }
+.skin-vase .search-field { height: 34px; }
+.viewer-root.skin-vase .search-field > .unity-base-text-field__input { height: 34px; min-height: 34px; border-radius: 4px; padding: 0 12px; font-size: 15px; background-color: var(--k-field); border-color: var(--k-line); }
+.skin-vase .search-hint { left: 12px; right: 4px; height: 34px; font-size: 14px; overflow: hidden; }
+.viewer-root.skin-vase .menu-pill { height: 34px; margin: 0 0 0 8px; padding: 2px 16px 0 16px; border-radius: 4px; background-color: var(--k-control); font-size: 15.5px; -unity-font-definition: var(--k-font-strong); }
+.viewer-root.skin-vase .menu-pill:hover { background-color: var(--k-control-hover); }
+.skin-vase .search-results { border-radius: 4px; }
+.viewer-root.skin-vase .search-results .search-row { border-radius: 3px; }
+.viewer-root.skin-vase .inspector { width: auto; flex-grow: 1; flex-shrink: 1; flex-basis: 0; margin: 0; padding: 0; }
+.viewer-root.skin-vase .big-title { font-size: 52px; -unity-font-definition: var(--k-font-strong); margin: 0 0 0 -2px; padding: 0; }
+.viewer-root.skin-vase .character-title { font-size: 30px; }
+.skin-vase .brief { font-size: 15.5px; color: var(--k-text); margin: 0 0 8px 0; padding: 0; }
+.skin-vase .spark { height: 78px; margin: 4px 0; border-bottom-width: 2px; border-bottom-color: var(--k-open); }
+.vase-fact { flex-direction: row; justify-content: space-between; padding: 5px 0 4px 0; border-top-width: 2px; border-top-color: var(--k-open); }
+.vase-fact-name { margin: 0; padding: 0; color: rgb(224, 138, 82); }
+.vase-fact-value { margin: 0; padding: 0; -unity-font-definition: url("project:///Assets/CivSim/Resources/Skins/GreekVase/Cabin-700-Bold.ttf"); }
+.skin-vase .section-title { font-size: 17px; }
+.viewer-root.skin-vase .unity-foldout { border-top-width: 2px; }
+.viewer-root.skin-vase .unity-foldout__toggle .unity-toggle__text { font-size: 16px; -unity-font-definition: var(--k-font-strong); }
+.vase-views { margin-top: 8px; }
+.vase-legend { flex-grow: 0; flex-shrink: 0; height: 124px; margin-top: 6px; }
+.skin-vase .vase-legend .legend-line { flex-wrap: nowrap; justify-content: space-between; align-items: flex-start; }
+.skin-vase .vase-legend .legend-line .legend-label { flex-shrink: 1; -unity-text-align: upper-left; font-size: 13.5px; margin: 0; padding: 0; }
+.viewer-root.skin-vase .vase-legend .small-button { height: 24px; margin: 0 2px 0 8px; font-size: 13.5px; flex-shrink: 0; }
+.viewer-root.skin-vase .faith-legend { padding: 3px 0 0 0; border-radius: 0; }
+.skin-vase .faith-swatch { width: 20px; height: 13px; border-radius: 2px; margin-right: 6px; overflow: hidden; }
+
+/* ---- Below: influence and the levers, a sherd each. ---- */
+.viewer-root.skin-vase .dock { position: absolute; left: 32px; right: 32px; bottom: 18px; height: 104px; margin: 0; padding: 0; border-radius: 0; background-color: rgba(0, 0, 0, 0); align-items: stretch; }
+.skin-vase .dock-time, .skin-vase .dock-speed { display: none; }
+.vase-purse { width: 176px; flex-shrink: 0; padding-top: 8px; }
+.skin-vase .vase-influence { font-size: 44px; height: 42px; -unity-font-definition: var(--k-font-strong); margin: 0; padding: 0; }
+.vase-influence-for { color: rgb(224, 138, 82); margin: 0; padding: 0; }
+.viewer-root.skin-vase .dock .quick-levers { flex-grow: 1; flex-shrink: 1; flex-basis: 0; flex-direction: row; margin: 0; padding: 0; border-top-width: 0; }
+.skin-vase .dock .quick-levers > .spread { display: none; }
+.viewer-root.skin-vase .dock .quick-levers.hidden { display: none; }
+.skin-vase .dock #personLevers { display: none; }
+.skin-vase.vase-person .dock #personLevers { display: flex; }
+.viewer-root.skin-vase.vase-person .dock #townLevers { display: none; }
+.viewer-root.skin-vase .quick-lever { flex-grow: 1; flex-shrink: 1; flex-basis: 0; height: auto; flex-direction: column; align-items: flex-start; justify-content: flex-start; margin: 0 9px 0 0; padding: 12px 12px 8px 13px; border-radius: 5px; background-color: var(--k-accent); color: var(--k-on-accent); }
+.viewer-root.skin-vase .quick-lever:hover { background-color: var(--k-accent-hover); }
+.viewer-root.skin-vase .quick-lever > .unity-label { margin: 0; padding: 0; font-size: 17px; -unity-font-definition: var(--k-font-strong); white-space: normal; -unity-text-align: upper-left; -unity-text-outline-width: 0.25px; -unity-text-outline-color: rgb(23, 17, 14); }
+.viewer-root.skin-vase .quick-lever > .quick-note { -unity-text-outline-width: 0; font-size: 14.5px; -unity-font-definition: var(--k-font); }
+.viewer-root.skin-vase .quick-lever > .quick-cost { position: absolute; left: 13px; bottom: 6px; font-size: 20px; color: var(--k-on-accent); }
+.viewer-root.skin-vase .quick-all,
+.viewer-root.skin-vase .vase-no-levers .vase-chip { width: 134px; height: auto; flex-shrink: 0; margin: 0; padding: 13px 8px 0 13px; border-radius: 5px; font-size: 17px; -unity-font-definition: var(--k-font-strong); -unity-text-align: upper-left; background-color: var(--k-control); color: var(--k-text); }
+.viewer-root.skin-vase .quick-all:hover,
+.viewer-root.skin-vase .vase-no-levers .vase-chip:hover { background-color: var(--k-control-hover); }
+.vase-no-levers { flex-grow: 1; flex-direction: row; justify-content: space-between; align-items: stretch; }
+.vase-no-levers > .vase-none { -unity-text-align: middle-left; font-size: 17px; }
+.vase-someone .vase-no-levers { display: none; }
+
+/* ---- Names on the clay, thickened a little (dark type on a light ground looks thin) in a pale glow that lifts them off lines and patterns. ---- */
+.skin-vase .map-label { font-size: 14.5px; -unity-font-definition: var(--k-font-strong); -unity-text-outline-width: 0.35px; -unity-text-outline-color: rgb(23, 17, 14); text-shadow: 0 0 2px rgba(236, 170, 124, 0.9); }
+.skin-vase .map-label.selected { font-size: 21px; }
+.skin-vase .map-label.realm { font-size: 12px; letter-spacing: 2px; -unity-font-definition: var(--k-font-strong); }
+.vase-year { position: absolute; width: 48px; height: 20px; margin: 0; padding: 2px 0 0 0; font-size: 15px; -unity-font-definition: var(--k-font-strong); -unity-text-align: middle-center; color: var(--k-text); }
+.skin-vase .timeline-tip { max-width: 300px; border-radius: 4px; border-left-width: 3px; border-left-color: var(--k-accent); }
+.skin-vase .hover-label { border-radius: 4px; max-width: 300px; }
+.skin-vase .hint-bar { border-radius: 4px; margin: 0 0 2px 170px; max-width: 440px; } /* right of the marks' key */
+
+/* ---- Sheets: square-cornered, under a frieze of keys. ---- */
+.skin-vase .pause-box, .skin-vase .guide-panel, .viewer-root.skin-vase .vase-book, .skin-vase .menu-panel, .skin-vase .outcome-banner { background-image: resource("Skins/GreekVase/meander"); background-repeat: round no-repeat; background-position-x: left 0; background-position-y: top 8px; background-size: 24px 24px; -unity-background-image-tint-color: rgb(217, 116, 63); }
+.guide-panel.skin-vase { background-color: var(--k-panel); }
+.skin-vase .pause-box { padding-top: 44px; border-radius: 4px; }
+.skin-vase .guide-panel { padding: 42px 18px 14px 18px; border-radius: 4px; }
+.skin-vase .menu-panel { margin: 0; padding: 60px 44px 60px 44px; border-radius: 0; }
+.viewer-root.skin-vase .menu-title { font-size: 96px; letter-spacing: 0; margin: 0 0 0 -4px; padding: 0; height: 88px; }
+.skin-vase .menu-heading { font-size: 32px; }
+.skin-vase .menu-tagline { font-size: 17px; }
+.vase-frieze { position: absolute; left: 0; right: 0; height: 34px; background-repeat: round no-repeat; }
+.vase-tongues { bottom: 0; background-image: resource("Skins/GreekVase/tongues"); background-size: 17px 34px; -unity-background-image-tint-color: rgb(90, 53, 36); rotate: 180deg; }
+.viewer-root.skin-vase .menu-button { height: 40px; padding: 2px 16px 0 16px; -unity-text-align: middle-left; font-size: 17px; border-radius: 4px; -unity-font-definition: var(--k-font-strong); }
+.viewer-root.skin-vase .unity-button { border-radius: 4px; }
+.viewer-root.skin-vase .load-row { height: auto; font-size: 15px; -unity-font-definition: var(--k-font); }
+.viewer-root.skin-vase .game-card { border-radius: 4px; border-width: 0; border-top-width: 4px; border-top-color: var(--k-line); }
+.viewer-root.skin-vase .game-card.selected { border-width: 0; border-top-width: 4px; border-top-color: var(--k-accent); }
+.skin-vase .game-card-name { font-size: 17px; }
+.skin-vase .outcome-banner { top: 40%; left: 30%; right: 30%; padding: 42px 20px 14px 20px; border-radius: 4px; }
+.skin-vase .why-panel, .skin-vase .polity-detail { border-radius: 4px; }
+.skin-vase .book-title { font-size: 26px; -unity-font-definition: var(--k-font-strong); margin: 0; padding: 0; }
+.viewer-root.skin-vase .tab-bar .tab-button { border-radius: 4px; -unity-font-definition: var(--k-font-strong); padding: 2px 9px 0 9px; }
+.viewer-root.skin-vase .tab-button.selected,
+.viewer-root.skin-vase .mode-button.selected,
+.viewer-root.skin-vase .guide-nav-button.selected { background-color: var(--k-text); color: var(--k-on-accent); -unity-font-definition: var(--k-font-strong); }
+.viewer-root.skin-vase .small-button { border-radius: 4px; }
+.viewer-root.skin-vase .unity-base-text-field__input, .viewer-root.skin-vase .unity-base-popup-field__input { border-radius: 4px; }
+.viewer-root.skin-vase .bar-track, .viewer-root.skin-vase .bar-fill { border-radius: 0; }
+.viewer-root.skin-vase .unity-base-slider--horizontal .unity-base-slider__dragger { border-radius: 8px; background-color: var(--k-text); }
+.skin-vase .guide-title, .skin-vase .guide-page-title { font-size: 21px; }
