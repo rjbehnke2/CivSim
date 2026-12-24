@@ -229,7 +229,7 @@ namespace CivSim.Editor
                 string chance = "; " + ViewerUI.ChanceName(p.Kind) + " " + (f.Chance * 100).ToString("0", Inv) + "%"
                     + (f.ChanceWithout >= 0 ? " (" + (f.ChanceWithout * 100).ToString("0", Inv) + "% without)" : "");
                 if (f.Chance >= 0 != ui.ForecastShownText.EndsWith(chance)) return "forecast chance " + f.Chance + " shown as '" + ui.ForecastShownText + "'";
-                if (!ui.ForecastShownText.Contains("\nForecast: about " + Math.Round(f.Deaths).ToString("N0", Inv) + " deaths")) return "forecast deaths";
+                if (!ui.ForecastShownText.Contains("\nForecast: about " + Math.Abs(Math.Round(f.Deaths)).ToString("N0", Inv) + (Math.Round(f.Deaths) < 0 ? " fewer deaths" : " deaths"))) return "forecast deaths";
             }
             else if (ui.PlanForecast != null) return "a forecast with no target";
             var e = ui.EditingThen ? p.Then : p; // M15: the fields are the edited plan's (an order's follow-up while editing it)

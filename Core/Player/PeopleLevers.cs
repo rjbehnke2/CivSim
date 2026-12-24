@@ -210,7 +210,7 @@ namespace CivSim.Core.Player
             switch (plan.Kind)
             {
                 case LeverKind.Vision:
-                    f.Notes.Add(name + " will pursue " + Dream(plan.Ambition) + (ch.Ambition != AmbitionKind.None && ch.AmbitionOutcome == 0 ? ", giving up " + Dream(ch.Ambition) : ""));
+                    f.Notes.Add(name + " will pursue " + Dream(plan.Ambition) + (ch.Ambition != AmbitionKind.None && ch.AmbitionOutcome == 0 && ch.Ambition != plan.Ambition ? ", giving up " + Dream(ch.Ambition) : ""));
                     if (plan.Ambition == AmbitionKind.Power && pol != null) { f.UnrestRisk = Math.Min(1, 0.3 * (1 - pol.Legitimacy) * (0.5 + ch.Standing)); f.Notes.Add("a plot against the ruler is possible"); }
                     if (plan.Ambition == AmbitionKind.Revenge) f.Notes.Add("violence is possible");
                     break;

@@ -12,6 +12,7 @@ public static partial class Program
     {
         Run("Playtest: what a decision led to is not told twice in a sentence", Test_DecisionToldOnce);
         Run("Playtest: a deed that was never done is not told as done", Test_UndoneDeeds);
+        Run("Playtest: a vision they already have gives nothing up", Test_SameVision);
     }
 
     static void Test_DecisionToldOnce()
@@ -57,5 +58,16 @@ public static partial class Program
             }
         }
         Check(told > 0 && wrong == null, told + " deeds that came to nothing are told as tried" + (wrong != null ? ", but: " + wrong : ""));
+    }
+
+    static void Test_SameVision()
+    {
+        var w = World.Create(CivSim.Core.Definitions.DefaultDefs.Create(), new SimParams { Settlements = 12 }, 7);
+        Simulator.Run(w, 4 * 60);
+        var ch = w.Characters.First(c => c.Alive);
+        ch.Ambition = AmbitionKind.Faith; ch.AmbitionOutcome = 0;
+        string same = string.Join("; ", PlayerSystem.Preview(w, new InterventionPlan { Kind = LeverKind.Vision, Character = ch.Id, Ambition = AmbitionKind.Faith }).Notes);
+        string other = string.Join("; ", PlayerSystem.Preview(w, new InterventionPlan { Kind = LeverKind.Vision, Character = ch.Id, Ambition = AmbitionKind.Glory }).Notes);
+        Check(!same.Contains("giving up") && other.Contains("giving up"), "only another ambition is given up (" + same + " / " + other + ")");
     }
 }

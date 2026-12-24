@@ -26,6 +26,9 @@ namespace CivSim.Editor
             ui.PickLever(LeverKind.Omen);
             Check(ui.PlanRevealed && ui.Plan.Kind == LeverKind.Omen, "playtest: a lever picked from the list brings its plan and Act into view");
             Check(ui.Plan.Polity == town.PolityId && ui.TargetText.Contains(Names.Polity(w, town.PolityId)), "playtest: a realm's lever is aimed at the selected town's realm: " + ui.TargetText);
+            Check(ViewerUI.LeverLine(PlayerSystem.Def(LeverKind.Raise)).Contains("base cost 30"), "playtest: the list calls a lever's base cost by its name: " + ViewerUI.LeverLine(PlayerSystem.Def(LeverKind.Raise)));
+
+            Check(!ViewerUI.ScenarioWords(Scenarios.Def(Scenarios.Unite)).Contains("most") && w.Params.ScenarioUniteShare < 0.5, "playtest: One land does not ask for most of the world: " + ViewerUI.ScenarioWords(Scenarios.Def(Scenarios.Unite)));
 
             // With a town selected, a lever between two has one end; "click another" then gives the other end.
             var away = w.Settlements.First(s => s.Alive && s.PolityId > 0 && s.PolityId != town.PolityId);
@@ -55,6 +58,8 @@ namespace CivSim.Editor
             ui.ShowCharacter(-1);
 
             // Words.
+            Check(ViewerUI.ForecastNumbers(new Forecast { Deaths = -3 }).Contains("about 3 fewer deaths;") && ViewerUI.ForecastNumbers(new Forecast { Deaths = 3 }).Contains("about 3 deaths;"),
+                "playtest: lives spared are not told as a negative number of deaths");
             var a = w.Polities.Where(p => !p.Ended && p.Members.Count > 0).Take(2).ToArray();
             var war = new War { Id = w.Wars.Count + 1, Attacker = a[0].Id, Defender = a[1].Id, StartSeason = w.Season - 2 };
             var st = new ScenarioState { Id = Scenarios.Peace, Outcome = -1, OutcomeSeason = w.Season - w.Season % 4, Since = 0, Status = "a war broke the peace" };
@@ -66,6 +71,7 @@ namespace CivSim.Editor
             Check(name.Contains(Names.Polity(w, war.Attacker)) && line.Contains(name.Substring(1) + " broke the peace in year " + World.YearOf(war.StartSeason) + "."),
                 "playtest: a broken peace names the war and the year it began: " + line);
             if (Skins.Current.Id != "atlas") return;
+            Check(!Skins.Current.Say(SkinWords.GuideSeasons, "The date at the bottom").Contains("at the bottom"), "playtest: the guide tells where the atlas has its date");
 
             // A marriage decided on is chronicled twice, as the decision and as the bond; the town's page tells it once.
             app.NewWorld(42);

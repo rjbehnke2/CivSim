@@ -434,7 +434,7 @@ namespace CivSim.Viewer
                     l.Add("A goal you must keep (a faith, peace, a ruling house) is won when its time runs out with the goal still kept, and lost the moment it fails. A goal you must reach (one land, a great city) is won the moment you reach it, and lost if time runs out first.");
                     l.Add("When a scenario is won or lost, a banner says so and time keeps running. The result is final. Some scenarios watch a region, a realm's towns, ringed in teal on the map.");
                     l.Add("## The scenarios");
-                    foreach (var d in Scenarios.All) l.Add("- " + d.Name + " (" + Scenarios.Years(p, d.Id) + " years): " + d.Description);
+                    foreach (var d in Scenarios.All) l.Add("- " + d.Name + " (" + Scenarios.Years(p, d.Id) + " years): " + ScenarioWords(d));
                     break;
                 case "saving":
                     l.Add("Press Esc to open the menu, where you can save your game and load it again. Save adds a new entry, or replaces an earlier one; Load lists them all, newest first.");

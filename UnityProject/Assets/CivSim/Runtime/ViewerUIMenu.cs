@@ -208,7 +208,7 @@ namespace CivSim.Viewer
                 case Scenarios.Dynasty: return "Keep one ruling house on a throne for " + y + " years.";
                 case Scenarios.Feed: return "Make famine rare in a hungry land for " + y + " years.";
                 case FreePlayId: return "No goal. Watch a history unfold, and lend a hand when you like.";
-                default: var d = Scenarios.Def(id); return d != null ? d.Description : "";
+                default: var d = Scenarios.Def(id); return d != null ? ScenarioWords(d) : "";
             }
         }
 
@@ -646,6 +646,10 @@ namespace CivSim.Viewer
             seenScenario = st; seenOutcome = o;
             if (ended && app.InGame && !MenuShown) ShowBanner(w, st);
         }
+
+        /// <summary>A scenario's description. The built-in one of One land says "most", where the goal is 30%. It is put right here and not there: a save's
+        /// snapshots only fit the definitions they were made with, words and all, so a new word there has every old save replayed from its first year.</summary>
+        public static string ScenarioWords(ScenarioDef d) { return d.Description.Replace("rule most of", "rule a great share of"); }
 
         /// <summary>"You won: The great city" or "Lost: The great city".</summary>
         public static string BannerTitle(ScenarioState st) { return (st.Outcome > 0 ? "You won: " : "Lost: ") + Scenarios.Def(st.Id).Name; }

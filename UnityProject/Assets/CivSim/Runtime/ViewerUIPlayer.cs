@@ -368,7 +368,7 @@ namespace CivSim.Viewer
         /// <summary>"drought: dry years: poor harvests (cost 8, subtlety 90%, up to 5 years, reach up to 2)".</summary>
         public static string LeverLine(LeverDef d)
         {
-            return d.Name + ": " + d.Description + " (cost " + d.BaseCost.ToString("0.#", Inv) + ", subtlety " + Pct(d.Subtlety)
+            return d.Name + ": " + d.Description + " (base cost " + d.BaseCost.ToString("0.#", Inv) + ", subtlety " + Pct(d.Subtlety)
                 + (d.MaxYears > 0 ? ", up to " + d.MaxYears + (d.MaxYears == 1 ? " year" : " years") : ", at once")
                 + (d.MaxRadius > 0 ? ", reach up to " + d.MaxRadius : "") + ")";
         }
@@ -409,7 +409,7 @@ namespace CivSim.Viewer
                 var sb0 = new StringBuilder("No scenario: the world runs free.");
                 if (picked != null)
                 {
-                    sb0.Append("\n").Append(picked.Name).Append(": ").Append(picked.Description);
+                    sb0.Append("\n").Append(picked.Name).Append(": ").Append(ScenarioWords(picked));
                     if (!Scenarios.Available(w, picked.Id, out string why)) sb0.Append("\nNot available here: ").Append(why);
                 }
                 return sb0.ToString();
@@ -480,7 +480,7 @@ namespace CivSim.Viewer
         public static string ForecastNumbers(Forecast f, LeverKind? kind)
         {
             if (f == null) return "Forecast: none.";
-            var sb = new StringBuilder("Forecast: about ").Append(Math.Round(f.Deaths).ToString("N0", Inv)).Append(" deaths; famine risk ")
+            var sb = new StringBuilder("Forecast: about ").Append(Math.Abs(Math.Round(f.Deaths)).ToString("N0", Inv)).Append(Math.Round(f.Deaths) < 0 ? " fewer" : "").Append(" deaths; famine risk ")
                 .Append(SignedShare(f.FamineRisk)).Append("; grievance ").Append(SignedF2(f.Grievance)).Append("; unrest risk ").Append(Pct(f.UnrestRisk));
             if (f.Chance >= 0) sb.Append("; ").Append(ChanceName(kind)).Append(' ').Append(Pct(f.Chance));
             if (f.Chance >= 0 && f.ChanceWithout >= 0) sb.Append(" (").Append(Pct(f.ChanceWithout)).Append(" without)"); // M15: the forecast track's chance without the lever
