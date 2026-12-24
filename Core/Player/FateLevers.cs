@@ -104,7 +104,7 @@ namespace CivSim.Core.Player
             if (then.Kind == LeverKind.Contingency || then.Then != null) { why = "an order cannot hold another order"; return false; }
             if ((int)then.Kind < 0 || (int)then.Kind >= PlayerSystem.Defs.Length) { why = "no such lever"; return false; }
             var d = PlayerSystem.Def(then.Kind);
-            if (then.Strength < 0 || then.Strength > 1) { why = "its strength must be within 0..1"; return false; }
+            if (!(then.Strength >= 0 && then.Strength <= 1)) { why = "its strength must be within 0..1"; return false; }
             if (then.Radius < 0 || then.Radius > d.MaxRadius) { why = "its reach must be within 0.." + d.MaxRadius; return false; }
             if (d.MaxYears == 0 ? then.Years > 1 : then.Years < 1 || then.Years > d.MaxYears) { why = d.MaxYears == 0 ? "what is to happen happens at once" : "what is to happen can last 1.." + d.MaxYears + " years"; return false; }
             switch (d.Target)
@@ -636,7 +636,7 @@ namespace CivSim.Core.Player
             var list = new List<(int, int)> { (s.Id, 0) };
             var seen = new HashSet<int> { s.Id };
             var frontier = new List<int> { s.Id };
-            for (int r = 1; r <= radius; r++)
+            for (int r = 1; r <= radius && frontier.Count > 0; r++)
             {
                 var next = new List<int>();
                 foreach (int id in frontier)

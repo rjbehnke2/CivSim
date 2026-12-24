@@ -73,11 +73,8 @@ namespace CivSim.Core.Player
         /// the lever's own reason).</summary>
         public static bool Check(World w, InterventionPlan plan, out string why, bool storyteller = false)
         {
+            if (!InRange(plan, out why)) return false;
             var d = Def(plan.Kind);
-            why = null;
-            if (plan.Strength < 0 || plan.Strength > 1) { why = "strength must be within 0..1"; return false; }
-            if (plan.Radius < 0 || plan.Radius > d.MaxRadius) { why = "reach must be within 0.." + d.MaxRadius; return false; }
-            if (d.MaxYears == 0 ? plan.Years > 1 : plan.Years < 1 || plan.Years > d.MaxYears) { why = d.MaxYears == 0 ? "this happens at once" : "it can last 1.." + d.MaxYears + " years"; return false; }
             if (d.Target == LeverTarget.Polity && (plan.Polity <= 0 || plan.Polity > w.Polities.Count || w.Polities[plan.Polity - 1].Ended)) { why = "no such realm"; return false; }
             if (d.Target == LeverTarget.House && plan.House <= 0) { why = "no such house"; return false; }
             if ((d.Target == LeverTarget.Settlement || d.Target == LeverTarget.Link) && (plan.Settlement <= 0 || plan.Settlement > w.Settlements.Count || !w.Settlements[plan.Settlement - 1].Alive)) { why = "no such settlement"; return false; }
@@ -91,6 +88,18 @@ namespace CivSim.Core.Player
                 case LeverCategory.Fate: return FateLevers.Valid(w, plan, out why);
                 default: return Levers.Valid(w, plan, out why);
             }
+        }
+
+        /// <summary>Whether a plan's strength, reach and span are within its lever's limits, whatever the world, and if not
+        /// why. Written so that a strength that is not a number is refused too.</summary>
+        private static bool InRange(InterventionPlan plan, out string why)
+        {
+            var d = Def(plan.Kind);
+            why = null;
+            if (!(plan.Strength >= 0 && plan.Strength <= 1)) { why = "strength must be within 0..1"; return false; }
+            if (plan.Radius < 0 || plan.Radius > d.MaxRadius) { why = "reach must be within 0.." + d.MaxRadius; return false; }
+            if (d.MaxYears == 0 ? plan.Years > 1 : plan.Years < 1 || plan.Years > d.MaxYears) { why = d.MaxYears == 0 ? "this happens at once" : "it can last 1.." + d.MaxYears + " years"; return false; }
+            return true;
         }
 
         /// <summary>The settlements an intervention touches: the target, and those within Radius links (BFS over
@@ -115,7 +124,7 @@ namespace CivSim.Core.Player
             if (d.Target == LeverTarget.Link) { list.Add(Math.Min(plan.Settlement, plan.Other)); list.Add(Math.Max(plan.Settlement, plan.Other)); return list; }
             var seen = new HashSet<int> { plan.Settlement };
             var frontier = new List<int> { plan.Settlement };
-            for (int r = 0; r < plan.Radius; r++)
+            for (int r = 0; r < plan.Radius && frontier.Count > 0; r++)
             {
                 var next = new List<int>();
                 foreach (int id in frontier)
@@ -127,9 +136,11 @@ namespace CivSim.Core.Player
             return list;
         }
 
-        /// <summary>A rough preview of the likely effects (no state change, no RNG).</summary>
+        /// <summary>A rough preview of the likely effects (no state change, no RNG). A plan outside its lever's limits gets
+        /// only a note saying so: a forecast runs the plan's whole span and reach, however long or wide.</summary>
         public static Forecast Preview(World w, InterventionPlan plan)
         {
+            if (!InRange(plan, out string why)) { var f = new Forecast(); f.Notes.Add("not possible: " + why); return f; }
             switch (Def(plan.Kind).Category)
             {
                 case LeverCategory.People: return PeopleLevers.Forecast(w, plan);
