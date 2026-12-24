@@ -196,7 +196,7 @@ namespace CivSim.Viewer
         static void Folder(ViewerApp app, Report r, State st)
         {
             string p = Application.persistentDataPath.Replace('\\', '/');
-            r.Check(p.EndsWith("/Application Support/Kleio/Kleio"), "persistentDataPath " + Application.persistentDataPath);
+            r.Check(p.EndsWith("/Application Support/" + Application.companyName + "/" + Application.productName), "persistentDataPath " + Application.persistentDataPath);
         }
 
         static string Backend()
