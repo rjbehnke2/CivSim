@@ -14,6 +14,14 @@ What testing has found that is still open, and what the owner has decided. The g
 | Q6 | 2026-12-24 | Should the score reward thrift? | |
 | Q7 | 2026-12-24 | Which names to block? (list in the report) | |
 | Q8 | 2026-12-24 | Should rewording a goal or lever make old saves replay on loading? | |
+| Q9 | 2026-12-24 | Realism: should great realms fall (split at disputed successions, strain with size)? One realm holds nearly the whole world by year 1,000 | |
+| Q10 | 2026-12-24 | Realism: should offices have age ranges? 98% of high priests, 93% of generals and 87% of rulers take office before 30 | |
+| Q11 | 2026-12-24 | Realism: who should be notable? 7 in 10 are high priests | |
+| Q12 | 2026-12-24 | Realism: should couples have children, with heirs drawn from them? | |
+| Q13 | 2026-12-24 | May K12, K13 and K14 be fixed, though it changes what existing seeds do and may affect old saves? | |
+| Q14 | 2026-12-24 | Realism: should "Why?" tell the reasons the rules weighed when no event is behind them? 61% of wars cite none | |
+| Q15 | 2026-12-24 | Realism: should worlds begin with some techniques, faiths and realms? | |
+| Q16 | 2026-12-24 | Realism: raids: told as a share of the town, rarer inside strong realms, or bands with homes? | |
 
 ## Known issues
 
@@ -30,6 +38,12 @@ What testing has found that is still open, and what the owner has decided. The g
 | K9 | 2026-12-24 | 3 | Time runs on behind the win or lose banner | any goal |
 | K10 | 2026-12-24 | 3 | The Trade view marks every trading link as dangerous (cause not checked) | seed 7 |
 | K11 | 2026-12-24 | 3 | Faiths legend: a dot for a star; Trade: "market town since year -54" | Faiths, Trade |
+| K12 | 2026-12-24 | 2 | Old worlds: nearly all temples close and living notables fall from about 80 to 5-17. Likely cause: the appeal of blended and changed faiths grows without a ceiling | 4 of 9 worlds; seeds 101, 102, 106, 109, from years 975, 468, 795, 712 |
+| K13 | 2026-12-24 | 3 | 66% of shortages are false: recorded in the first year a town wants a good, "once supplied by" someone | seed 7, #5095 |
+| K14 | 2026-12-24 | 3 | People remarry while a spouse who went back to ordinary life still lives (518 of 10,527 marriages) | seed 1, people 12 and 9, year 69 |
+| K15 | 2026-12-24 | 3 | A life story says "Died still seeking glory" of someone who went back to ordinary life | seed 1, person 9 |
+| K16 | 2026-12-24 | 3 | Why? gives two ages for one death; circular reasons ("after X's ambition to win glory") | seed 7, #7936, #4751 |
+| K17 | 2026-12-24 | 3 | Realism, smaller: towns too alike in size, tin and copper prices stuck at the ceiling, famines nearly always two seasons (R8, R9 in the realism report) | reports/2026-12-24-realism.md |
 
 ## Decided
 
