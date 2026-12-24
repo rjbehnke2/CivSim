@@ -168,6 +168,7 @@ A human civilization simulator where the player is a **storyteller, not a microm
 | D117 | **Save slots**: every manual save is a file of its own (new, or replacing one picked); each game has an id, kept in its saves, and one autosave; the autosaves of the 5 games played last are kept, manual saves are never cleared. Leaving a game any way (another load, New world, a data pack) autosaves it first; leaving one untouched since a manual save or its load writes nothing. |
 | D118 | **Night sky**: the map fills the window (towns are stars, realms constellations) and everything else floats over it on cards. The ten tabs stay but live in a book that opens on demand; the card on the right shows one town or person at a glance and folds the rest; one search box finds towns, people, realms and faiths; the timeline marks only significant events. Quick levers open the plan aimed at their target, and never act by themselves. |
 | D119 | **Sound and motion are scenery**: they read the chronicle and never touch the world or its randomness. Every sound is computed in code at the start (no files, no licences). Interventions never show or sound, so a storyteller's act does not give itself away; only the player's own act does, as it is made. Motion can be turned off. |
+| D120 | **Never hold up the screen**: frames wait for the display, 60 a second at most, and nothing that grows with a world's age and can run on a worker runs on the main thread. A stall is logged locally with the seed and season, so a report can be followed up. |
 | D77 | **Parallel core work** (the user's choice of "one extra agent" over three): the main session wrote a compiling skeleton (commodity data, event types, settings, route stubs with neutral defaults, empty test files) and gave a core agent sole ownership of `Routes.cs`, `SimParams.Routes.cs` and `RouteTests.cs`; `SimParams` became a partial class for that. A viewer agent built the trade display against the skeleton's API at the same time | No merge conflicts; the agent's requests outside its files (test tweaks, roads in transport loss) were applied at merge |
 
 ---
@@ -1059,6 +1060,23 @@ The user chose this look from three mockups. No feature was removed; what the te
 - The dock's timeline now marks every declaration of war (they weighed just under its limit).
 - **Tests:** 480 viewer checks. `-kleioSoundOut <folder>` on the check writes the sounds as WAV files; `-kleioMenuCapture` also makes `-hand`, `-pulses` and `-settings`.
 
+### 6.36 After M19: the freeze, and what keeps it from coming back
+
+Reported as "I was playing the game and it froze on me". macOS's own logs show the screen, not the game, stopping: the Intel display driver logged "Not Ready for Transaction Processing", no picture was shown for 48 s, and macOS then killed its display server and every app with it. Kleio's main thread was running all that time and saved behind the frozen picture. The same happened twice on 22 December, each time with Kleio open. Kleio then drew as many frames as it could without waiting for the screen, which is the likely trigger; that is inferred, not reproduced (doing so would take the desktop down). A six-minute windowed run of the paced build had 8 of the driver's "VRR_ERR" warnings, against 679 in the hour of the freeze, and no "Not Ready".
+
+- **Pacing** (D120): vsync in every quality level and in `ViewerApp.PaceFrames`, at most 60 frames a second.
+- **On a worker**, behind a note with the year reached: loading, loading with history, rewinding (`OpenAsync`, `RewindAsync`) and manual saves (`SaveAsync`); leaving a game and listing saves no longer wait for an autosave's file. A save that does not replay leaves the current world as it was.
+- **Faults:** the parts of a frame are kept apart, so an error in a panel does not stop time. One in the simulation stops the clock, says so, and that world is not saved.
+- **Spread out:** a season, an autosave's copy and the panels take turns in an old world; the first snapshot's compiling is done while the world is built.
+- **Also fixed:** Continue, Load and New game failed while the start screen's world was being built; leaving a game for its oldest autosave could delete that autosave first.
+- **Watchdog** (`Watchdog.cs`): `logs/session-<time>-<pid>.log` in the save folder, the last 10 sessions. A state line a minute, warnings and errors, and after 4 s without a frame what was being done, the seed, the season and every thread's stack. A session that did not close is named by the next. Local files only. It cannot see a frozen screen as such, only that the game was still running.
+- **Soak** (`PlayerSoak.cs`): `tools/soak.sh [minutes] [seed]` builds a copy under another name and plays it without a window. It fails on a frame over 250 ms (1 s where a world is loaded or replaced), any error, a stall, or memory that does not come back.
+  `-kleioSoakYears N` plays one long game instead.
+- **Starting up:** a world takes 0.7-1 s to build alone, about 0.4 s more while the music is being computed, and several times longer on a busy machine. The old log line also counted the wait for the first frame; the two are now logged apart.
+- **Long games:** to year 1,101 without an error or a stall; the process then held about 950 MB, and the save was 104 MB, most of it rewind snapshots.
+- **Known gap:** the soak still fails its 250 ms limit, mostly in worlds past year 300: `Timeline.Build` scans every event once per entry picked (0.4-0.8 s), a snapshot's copy takes 0.2-0.4 s, and a few seasons take up to 0.5 s. All three are Core's.
+- **Tests:** 494 viewer checks; `ViewerCheck.RunStallBatch` runs the 14 new ones alone.
+
 ### 6.19 M8: Technology (complete, first pass)
 
 - **What exists:**
@@ -1245,4 +1263,5 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-23 | People tab filters: town, role, name (6.33); readable dropdowns; 452 viewer checks |
 | 2026-12-23 | The night sky look (6.34, D118): full-window map, book, inspector, search, timeline, quick levers; 470 viewer checks |
 | 2026-12-24 | Sound and motion (6.35, D119): synthesised music and cues, event rings, trade lights, gliding camera and panels, a settings page; 480 viewer checks |
+| 2026-12-24 | The freeze (6.36, D120): paced frames; loads, rewinds and saves on a worker; faults contained; a stall log; `tools/soak.sh`; 494 viewer checks |
 | 2026-12-22 | Unity viewer, twelfth pass (6.27): fast Load and "Load with history", snapshots while playing for rewinds, added commodities' colours and deposit levers; 322 viewer checks |
