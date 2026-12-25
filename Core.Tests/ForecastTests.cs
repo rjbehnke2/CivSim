@@ -144,10 +144,11 @@ public static partial class Program
 
     static void Test_FcSoil()
     {
-        int n = 16; double fd = 0, od = 0, fd2 = 0;
+        // 48 worlds: 16 are too few, their means can differ twofold by luck (rules 3 or 4), 48 agree within a few per cent.
+        int n = 48; double fd = 0, od = 0, fd2 = 0;
         for (int i = 0; i < n; i++)
         {
-            ulong seed = 1550 + (ulong)i;
+            ulong seed = 1550 + 1000 * (ulong)(i / 16) + (ulong)(i % 16);
             var probe = LeverWorld(seed, 30, null, 16);
             var towns = probe.Settlements.Where(s => s.Alive && s.Population > 0 && s.SoilQuality > 0.7).ToList();
             if (towns.Count == 0) continue;

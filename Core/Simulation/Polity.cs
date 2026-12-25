@@ -78,7 +78,7 @@ namespace CivSim.Core.Simulation
     /// Seasonal hooks: famine relief from the granary, order and suppression, defense aid and conscription, the tax and
     /// conscription burden on grievance, the official faith's spread and persecution.
     /// </summary>
-    public static class PolitySystem
+    public static partial class PolitySystem
     {
         public const ulong PolityStreamTag = 0x9071;
 
@@ -223,6 +223,7 @@ namespace CivSim.Core.Simulation
             var ev = w.NewEvent(WorldEventType.PolityJoined, s, 0);
             ev.Polity = c.pol.Id;
             ev.OtherParty = c.via.Id;
+            ev.Weighed = WeighJoining(w, s, c.pol, c.via);
             bool byRule = c.pol.Ruler > 0 && p.AnnexRate * RulerStanding(w, c.pol) > p.JoinRate * 2;
             ev.Detail = byRule ? "brought under rule" : "by union";
             if (c.pol.Ruler > 0) ev.CharacterId = c.pol.Ruler;
@@ -241,6 +242,7 @@ namespace CivSim.Core.Simulation
             RemoveMember(w, pol, s);
             var ev = w.NewEvent(WorldEventType.Secession, s, g);
             ev.Polity = pol.Id;
+            ev.Weighed = WeighSecession(w, pol, s, g);
             for (int i = s.Recent.Count - 1; i >= 0; i--)
             {
                 var e = s.Recent[i];

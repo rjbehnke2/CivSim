@@ -73,7 +73,7 @@ namespace CivSim.Core.Simulation
     /// Effects (cached per settlement in Recompute): harvest x Yield, goods made x Craft, spoilage x Spoilage, plague
     /// deaths x Plague, raid defense + Defense, invention x Invention, soil loss x Degrade.
     /// </summary>
-    public static class TechSystem
+    public static partial class TechSystem
     {
         public const ulong TechStreamTag = 0x7EC4, ContactStreamTag = 0xC0C7;
 

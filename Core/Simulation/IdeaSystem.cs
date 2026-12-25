@@ -20,7 +20,7 @@ namespace CivSim.Core.Simulation
     ///      and saves still resolve it), majority beliefs (chronicled), each settlement's idea effects
     /// Migration, aging, births and deaths carry ideas with the people (cohort idea counts).
     /// </summary>
-    public static class IdeaSystem
+    public static partial class IdeaSystem
     {
         public const ulong IdeaStreamTag = 0x1DEA;
         private static readonly string[] Syllables = { "ka", "lo", "mi", "ra", "tu", "sen", "dar", "vel", "or", "an", "is", "el", "mor", "ta", "ne", "ush", "ri", "pa", "zon", "ith" };

@@ -221,6 +221,7 @@ namespace CivSim.Core.Simulation
                 {
                     s.OpenFamine = w.NewEvent(WorldEventType.Famine, s, 0);
                     s.OpenFamine.IsOpen = true;
+                    s.OpenFamine.Weighed = Hunger.Weigh(w, s);
                     ulong lever = CivSim.Core.Player.Levers.FamineCause(w, s); if (lever != 0) s.OpenFamine.Causes.Add(lever); // M13: the player's hand // M13
                     s.LastCrisis = s.OpenFamine; s.LastCrisisSeason = season;
                     Remember(s, s.OpenFamine, p);

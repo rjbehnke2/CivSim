@@ -188,7 +188,7 @@ public static partial class Program
 
     static void Test_L2RulerDeath()
     {
-        var (w, twin) = L2Ready(1404, 20, x => L2Chief(x) != null);
+        var (w, twin) = L2Ready(1405, 20, x => L2Chief(x) != null);
         var pol = L2Chief(w);
         if (pol == null) { Check(false, "a chiefdom with a ruler"); return; }
         var ruler = RealmLevers.RulerOf(w, pol);

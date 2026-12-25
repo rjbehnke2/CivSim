@@ -258,7 +258,7 @@ public static partial class Program
 
     static void Test_ActionsPolitical()
     {
-        var w = ActionWorld(302);
+        var w = ActionWorld(312);
         var p = w.Params;
         var pol = w.Polities.Where(x => !x.Ended).OrderByDescending(x => x.Members.Count).First();
         var cap = w.Settlements[pol.Capital - 1];

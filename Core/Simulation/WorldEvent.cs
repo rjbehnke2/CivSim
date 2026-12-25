@@ -39,6 +39,9 @@ namespace CivSim.Core.Simulation
         public List<ulong> Causes = new List<ulong>();
         /// <summary>Short text for character events (e.g. "executed", "imprisoned 7 years", "aged 61").</summary>
         public string Detail;
+        /// <summary>For wars, breakaways, joinings and famines: what the rules weighed when they decided it, the heaviest
+        /// first (DESIGN 6.41). Told by "Why?"; nothing else reads it. Null if nothing was, or in older games.</summary>
+        public WeighedReason[] Weighed;
 
         public override string ToString()
         {

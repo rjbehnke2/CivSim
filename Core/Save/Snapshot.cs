@@ -114,6 +114,7 @@ namespace CivSim.Core.Save
                 var g = new GraphReader(raw, (int)r.BaseStream.Position, list);
                 var w = g.Ref() as World;
                 if (w == null || w.Season != Season) throw new SnapshotException("a damaged snapshot (no world at season " + Season + ")");
+                w.Rules = World.CurrentRules; // not in the graph: Replay.Start sets an older save's own
                 if (!ReferenceEquals(w.Defs, defs)) throw new SnapshotException("a snapshot whose world has other definitions");
                 if (check && w.StateHash() != Hash) throw new SnapshotException("a snapshot that doesn't restore to its hash (" + w.StateHash().ToString("x16") + " vs " + Hash.ToString("x16") + ")");
                 return w;
