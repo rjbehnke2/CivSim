@@ -1383,4 +1383,4 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-24 | Skins, freeze fixes and core fixes merged: 4,048 core checks, 202 NUnit, viewer checks 584 (Atlas), 582 (Night Sky), 586 (Greek Vase), and the soak passes |
 | 2026-12-24 | A gameplay tester (6.40): remote play, `tools/play.py`, the agent, the QA ledger, `tools/check.sh` |
 | 2026-12-22 | Unity viewer, twelfth pass (6.27): fast Load and "Load with history", snapshots while playing for rewinds, added commodities' colours and deposit levers; 322 viewer checks |
-| 2026-12-24 | The realism release (6.41), rules version 4: ages in office, families, realms that fall, leading priests and local figures, old beginnings, reasons, temples that last; 5,051 core checks, 598 viewer checks (Atlas) |
+| 2026-12-24 | The realism release (6.41), rules version 4: ages in office, families, realms that fall, leading priests and local figures, old beginnings, reasons, temples that last; the full gate passes: 5,051 core checks, 239 NUnit, viewer checks 598 (Atlas), 594 (Night Sky), 598 (Greek Vase), and the soak |
