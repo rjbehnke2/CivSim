@@ -341,6 +341,8 @@ public static partial class Program
         if (pol.Plotter == b.Id) pol.Plotter = -1;
         pol.Support = 0;
         RelationSystem.Change(w, b, w.CharacterById(pol.Ruler), 0, 0, false); // they have met: a first impression may be cool
+        foreach (var r in b.Relations) if (r.Other == pol.Ruler) r.Opinion = Math.Max(r.Opinion, 0);
+        b.Grudges.Clear();
         double op0 = RelationSystem.Opinion(b, pol.Ruler);
         var back = ApplyAs(w, b, ActionKind.BackRuler);
         Check(ByConvention(back, ActionKind.BackRuler, b) && back.OtherCharacter == pol.Ruler && pol.Support > 0 && RelationSystem.Opinion(b, pol.Ruler) > op0, "backing the ruler adds support and warms them to each other");

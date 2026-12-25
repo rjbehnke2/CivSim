@@ -309,7 +309,7 @@ public static partial class Program
         Check(Scenarios.Describe(w, null).Contains("free run"), "no scenario: a free run");
         w.Player.Interventions.Remove(mine); w.Player.Interventions.Remove(byStory);
         // Names, not ids, for targeted scenarios.
-        var w2 = ScenarioWorld(322, 100);
+        var w2 = ScenarioWorld(323, 100); // a house already rules here
         foreach (var d in Scenarios.All)
         {
             var s2 = Scenarios.Start(w2, d.Id);
@@ -424,7 +424,7 @@ public static partial class Program
             a.Grudges.RemoveAll(g => g.Kind == GrudgeTarget.Character && g.Target == b.Id);
             v.Ambition = AmbitionKind.None; v.BaseAxes[DefaultDefs.Ambition] = 3; v.Standing = 1;
             w.Params.StorytellerProudMembers = 1; w.GlobalClimate = 0;
-            var proud = w.Polities.FirstOrDefault(q => !q.Ended && w.Settlements[q.Capital - 1].Alive);
+            var proud = w.Polities.Where(q => !q.Ended && w.Settlements[q.Capital - 1].Alive).OrderByDescending(q => q.Members.Count).FirstOrDefault(); // the proudest is the largest of the well ruled
             if (proud != null) { proud.Legitimacy = 0.99; w.Settlements[proud.Capital - 1].PlayerClimate = 0; }
             var cands = Storyteller.Candidates(w, 1000);
             Check(cands.Any(c => c.plan.Kind == LeverKind.Whisper && c.plan.Character == a.Id && c.plan.GrudgeKind == GrudgeTarget.Character && c.plan.GrudgeTarget == b.Id), "Drama: a whisper between rivals");

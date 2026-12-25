@@ -170,7 +170,7 @@ public static partial class Program
             if (w.LivingNotables > w.Params.NotableBudget) hardOk = false;
             foreach (var c in w.Characters)
             {
-                if (!seen.Add(c.Id) || SimParams.BudgetStateRole(c.Role)) continue;
+                if (!seen.Add(c.Id) || NotableBudget.State(w, w.Settlements[c.Settlement - 1], c.Role)) continue; // a theocracy's high priest is of the state
                 int y = World.YearOf(c.RoseSeason);
                 perYear[y] = perYear.TryGetValue(y, out var k) ? k + 1 : 1;
                 perTownYear[(c.Settlement, y)] = perTownYear.TryGetValue((c.Settlement, y), out var k2) ? k2 + 1 : 1;

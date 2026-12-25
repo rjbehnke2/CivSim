@@ -10,8 +10,8 @@ namespace CivSim.Core.Simulation
         /// rivals + SplitWeak x (1 - legitimacy) + SplitFaiths x the share of its people in towns of another faith + SplitWays
         /// x how far its towns' ways are from the capital's + SplitConquests x the share of its towns taken in war within
         /// SplitConquestYears - SplitHeir x how clear the heir is), at most SplitMax. Size grows to 1 at SplitBigTowns
-        /// towns, age to 1 at SplitAgeYears; rivals counts to 1 at SplitRivalCount claimants of standing
-        /// SplitRivalStanding or more.</summary>
+        /// towns, age to 1 at SplitAgeYears; rivals counts to 1 at SplitRivalCount of them: grown heirs
+        /// passed over, and notables of standing SplitRivalStanding or more.</summary>
         public int SplitMinTowns = 12, SplitBigTowns = 44, SplitAgeYears = 60, SplitElderYears = 25, SplitConquestYears = 25, SplitRivalCount = 3;
         public double SplitBase = 0.05, SplitRivals = 0.25, SplitWeak = 0.35, SplitFaiths = 0.3, SplitWays = 0.2, SplitConquests = 0.4, SplitHeir = 0.25, SplitMax = 0.8;
         public double SplitRivalStanding = 0.35, SplitWaysReference = 0.6;
