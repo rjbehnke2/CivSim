@@ -22,6 +22,8 @@ namespace CivSim.Core.Simulation
         public double ArtisanTarget = 0.1;
         /// <summary>Last harvest and goods made, and the effective labor of farmers, artisans and soldiers then.</summary>
         public double LastHarvest, LastGoodsMade, FarmLabor, CraftLabor, SoldierLabor;
+        /// <summary>What the weather made of the last harvest (a factor; 0 before the first), for "Why?" only.</summary>
+        public double HarvestWeather;
         /// <summary>Raid severity summed over the current year, and its smoothed yearly value (drives soldiering).</summary>
         public double RaidsThisYear, RaidPressure;
         /// <summary>Flows this year (reset each spring) and their totals since the start, for analysis.</summary>

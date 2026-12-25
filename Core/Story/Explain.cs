@@ -97,13 +97,14 @@ namespace CivSim.Core.Story
             var root = byId[e.Id];
             var sb = new StringBuilder();
 
-            sb.AppendLine(Text.Cap(EventText.Short(x, e, -1, pv)) + ", " + (e.Type == WorldEventType.Famine ? EventText.When(e) : Names.Season(e.Season)) + "  #" + e.Id);
+            sb.AppendLine(Text.Cap(EventText.Short(x, e, -1, pv)) + ", " + (e.Type == WorldEventType.Famine ? EventText.When(e) : EventText.Old(e) ? EventText.BeforeMemory : Names.Season(e.Season)) + "  #" + e.Id);
             sb.AppendLine(EventText.Sentence(x, e, -1, pv));
             sb.AppendLine();
 
             // Why: each direct cause, with what led to it.
             var direct = new List<CauseNode>();
-            foreach (var id in root.CausesShown) direct.Add(byId[id]);
+            foreach (var id in root.CausesShown) if (!Reasons.OwnBeginning(e, byId[id].Event)) direct.Add(byId[id]);
+            if (EventText.Old(e)) direct.Clear(); // what was so since before memory has no story
             direct.Sort((a, b) => a.Event.Season != b.Event.Season ? a.Event.Season.CompareTo(b.Event.Season) : a.Event.Id.CompareTo(b.Event.Id));
             int missing = 0;
             foreach (var cid in e.Causes) if (x.Event(cid) == null) missing++;
@@ -129,8 +130,11 @@ namespace CivSim.Core.Story
                 string list = items.Count == 1 ? items[0] : string.Join("; ", items.GetRange(0, items.Count - 1)) + "; and " + items[items.Count - 1];
                 sb.AppendLine("Why: it happened because of " + list + ".");
             }
-            else sb.AppendLine("Why: " + (Motive(x, e) is string m0 ? "the chronicle names no earlier event. " + m0 : Background(w, e, pv)));
-            if (direct.Count > 0 && Motive(x, e) is string m) sb.AppendLine(m);
+            // What the rules weighed (6.41): the answer itself when no event stands behind it, else beside the events.
+            string reasons = Reasons.Of(x, e, out _);
+            if (direct.Count == 0) sb.AppendLine("Why: " + (reasons != null ? reasons + "." : Motive(x, e) is string m0 ? "the chronicle names no earlier event. " + m0 : Background(w, e, pv)));
+            else if (reasons != null && (e.Weighed != null || e.Type == WorldEventType.WarDeclared)) sb.AppendLine((e.Type == WorldEventType.Famine ? "Behind it: " : "What weighed in it: ") + reasons + ".");
+            if ((direct.Count > 0 || reasons != null) && Motive(x, e) is string m) sb.AppendLine(m);
             if (missing > 0) sb.AppendLine("(" + Text.Plural(missing, "earlier cause") + " are no longer in the record.)");
 
             string who = Who(x, e);
@@ -167,7 +171,7 @@ namespace CivSim.Core.Story
                 sb.AppendLine("How it came about, oldest first:");
                 foreach (var n in graph)
                 {
-                    string line = "  " + World.YearOf(n.Event.Season).ToString().PadLeft(4) + "  " + EventText.Sentence(x, n.Event, e.Settlement, pv) + "  #" + n.Event.Id;
+                    string line = "  " + YearCell(n.Event) + "  " + EventText.Sentence(x, n.Event, e.Settlement, pv) + "  #" + n.Event.Id;
                     if (n.Event.Id == e.Id) line += "  (this event)";
                     else if (n.LedTo.Count > 0 && !(n.LedTo.Count == 1 && n.LedTo[0] == e.Id)) line += "  -> #" + string.Join(", #", n.LedTo);
                     if (pv && n.Event.Id != e.Id && n.Event.Type == WorldEventType.Intervention) line += EventText.ByStoryteller(n.Event) ? "  (the storyteller's hand)" : "  (your hand)";
@@ -184,11 +188,13 @@ namespace CivSim.Core.Story
                 foreach (var a in after)
                 {
                     if (shown++ == 8) { sb.AppendLine("  ... and " + Text.Plural(after.Count - 8, "more event")); break; }
-                    sb.AppendLine("  " + World.YearOf(a.Season).ToString().PadLeft(4) + "  " + EventText.Sentence(x, a, e.Settlement, pv) + "  #" + a.Id);
+                    sb.AppendLine("  " + YearCell(a) + "  " + EventText.Sentence(x, a, e.Settlement, pv) + "  #" + a.Id);
                 }
             }
             return sb.ToString();
         }
+
+        private static string YearCell(WorldEvent e) { return EventText.Old(e) ? " old" : World.YearOf(e.Season).ToString().PadLeft(4); }
 
         /// <summary>For people's choices (M12): the motive in words, reaching back through an ambition to what started
         /// it, or a patron's own decision. Null for other events.</summary>
@@ -247,6 +253,7 @@ namespace CivSim.Core.Story
         private static string Background(World w, WorldEvent e, bool playerView = false)
         {
             string place = Names.Settlement(w, e.Settlement);
+            if (EventText.Old(e)) return "it was so before anyone kept a record.";
             switch (e.Type)
             {
                 case WorldEventType.Intervention:
@@ -273,7 +280,7 @@ namespace CivSim.Core.Story
                 case WorldEventType.Bond when e.Detail == "widowed": return Names.Character(w, e.OtherCharacter) + " had long gone back to ordinary life, and died there as people do.";
                 case WorldEventType.Birth: return "a child of the marriage; the chronicle notes the births of ruling houses, for they may rule one day.";
                 case WorldEventType.Split: return "the people of " + place + " had grown too different to stay one community.";
-                default: return "the chronicle records no cause for it.";
+                default: return Reasons.Usual(w, e) ?? "the chronicle records no cause for it.";
             }
         }
 

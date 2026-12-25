@@ -99,11 +99,11 @@ public static partial class Program
 
     static void Test_FcDrought()
     {
-        // 16 worlds, a drought of strength 0.8 for 2 years with reach 1 at a different town each.
-        int n = 16; double fd = 0, od = 0, ff = 0, of = 0, fdFixed = 0;
+        // 64 worlds (in 16 or 32 luck alone moves the means by a third), a drought of strength 0.8 for 2 years with reach 1 at a different town each.
+        int n = 64; double fd = 0, od = 0, ff = 0, of = 0, fdFixed = 0;
         for (int i = 0; i < n; i++)
         {
-            ulong seed = 13000 + (ulong)i;
+            ulong seed = 1510 + 1000 * (ulong)(i / 16) + (ulong)(i % 16);
             var probe = LeverWorld(seed, 30, null, 16);
             var towns = probe.Settlements.Where(s => s.Alive && s.Population > 0).ToList();
             var plan = LeverPlan(LeverKind.Drought, towns[i % towns.Count].Id, 0.8, 2, 1);
@@ -113,7 +113,7 @@ public static partial class Program
             fd += f.Deaths; od += d; ff += f.FamineRisk; of += fam;
         }
         fd /= n; od /= n; ff /= n; of /= n; fdFixed /= n;
-        Console.WriteLine("    drought s0.8 x2 r1, 16 worlds: deaths forecast " + fd.ToString("F0") + " (M14's fixed neighbours " + fdFixed.ToString("F0") + ") vs " + od.ToString("F0") + " against twins; famine " + ff.ToString("+0.00") + " vs " + of.ToString("+0.00"));
+        Console.WriteLine("    drought s0.8 x2 r1, " + n + " worlds: deaths forecast " + fd.ToString("F0") + " (M14's fixed neighbours " + fdFixed.ToString("F0") + ") vs " + od.ToString("F0") + " against twins; famine " + ff.ToString("+0.00") + " vs " + of.ToString("+0.00"));
         Check(od > 0 && fd > od / 1.6 && fd < od * 1.6, "forecast deaths within a factor 1.6 of the twins' (" + fd.ToString("F0") + " vs " + od.ToString("F0") + ")");
         Check(Math.Abs(fd - od) < Math.Abs(fdFixed - od), "nearer than with neighbours that never run short (" + fdFixed.ToString("F0") + ")");
         Check(Math.Abs(ff - of) < 0.15, "famine risk within 0.15 of the twins' (" + ff.ToString("+0.00") + " vs " + of.ToString("+0.00") + ")");
@@ -144,10 +144,11 @@ public static partial class Program
 
     static void Test_FcSoil()
     {
-        int n = 16; double fd = 0, od = 0, fd2 = 0;
+        // 48 worlds: 16 are too few, their means can differ twofold by luck (rules 3 or 4), 48 agree within a few per cent.
+        int n = 48; double fd = 0, od = 0, fd2 = 0;
         for (int i = 0; i < n; i++)
         {
-            ulong seed = 1566 + (ulong)i;
+            ulong seed = 1550 + 1000 * (ulong)(i / 16) + (ulong)(i % 16);
             var probe = LeverWorld(seed, 30, null, 16);
             var towns = probe.Settlements.Where(s => s.Alive && s.Population > 0 && s.SoilQuality > 0.7).ToList();
             if (towns.Count == 0) continue;
@@ -167,10 +168,10 @@ public static partial class Program
 
     static void Test_FcProvoke()
     {
-        // Every neighbouring pair in 10 worlds of 50 towns at year 70: the forecast's chance of war within ProvokeMemoryYears without an
+        // Every neighbouring pair in 20 worlds of 50 towns at year 70: the forecast's chance of war within ProvokeMemoryYears without an
         // incident, against the twin; and an incident at strength 0.6 between the first pair of each.
         double fWithout = 0, oWithout = 0, fWith = 0, oWith = 0; int nPairs = 0, nInc = 0;
-        for (int i = 0; i < 14 && (i < 10 || nPairs < 15); i++) // M18: past 10 worlds only until there are enough pairs
+        for (int i = 0; i < 20; i++)
         {
             ulong seed = 1570 + (ulong)i;
             var a = LeverWorld(seed, 70, null, 50); var b = LeverWorld(seed, 70, null, 50);

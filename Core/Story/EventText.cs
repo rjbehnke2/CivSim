@@ -52,6 +52,7 @@ namespace CivSim.Core.Story
                 int a = World.YearOf(e.Season), b = World.YearOf(e.EndSeason);
                 if (b > a) return "years " + a + "-" + b;
             }
+            if (Old(e)) return BeforeMemory;
             return Names.Year(e.Season);
         }
 
@@ -108,6 +109,7 @@ namespace CivSim.Core.Story
             string agent = who ?? "someone";
             var idea = x.IdeaOf(e);
             string ideaName = idea != null ? idea.Name : null;
+            if (Old(e)) { OldParts(x, e, place, agent, out noun, out sentence, facts); return; }
             switch (e.Type)
             {
                 case WorldEventType.Famine:
@@ -592,6 +594,7 @@ namespace CivSim.Core.Story
                     var c = Names.Find(w, e.CharacterId);
                     string goal = Arcs.Goal(x, c, Arcs.ArcFor(x, e));
                     var cause = e.Causes.Count > 0 ? x.Event(e.Causes[0]) : null;
+                    if (cause != null && Reasons.OwnBeginning(e, cause)) cause = null; // it would run in a circle
                     switch (e.Detail)
                     {
                         case "achieved":

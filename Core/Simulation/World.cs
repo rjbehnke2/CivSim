@@ -199,6 +199,7 @@ namespace CivSim.Core.Simulation
             // Prehistory: run the loop from -BurnInYears to year 0.
             w.Season = -4 * Math.Max(0, p.BurnInYears);
             Simulator.Run(w, -w.Season);
+            if (w.Realism) Beginnings.Setup(w); // what some towns have known, believed and belonged to since before memory
             return w;
         }
 

@@ -115,7 +115,7 @@ namespace CivSim.Core.Simulation
             s.FoodStores += harvest;
             s.Goods = s.Goods * (1 - p.GoodsDecay) + made;
             TradeSystem.Produce(w, s, s.Population); // M11: deposits worked by artisans
-            s.LastHarvest = harvest; s.LastGoodsMade = made;
+            s.LastHarvest = harvest; s.LastGoodsMade = made; s.HarvestWeather = climate;
             s.FarmLabor = eF; s.CraftLabor = eA; s.SoldierLabor = eS;
             return harvest;
         }
