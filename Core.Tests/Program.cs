@@ -114,6 +114,7 @@ public static partial class Program
         OldWorldTests();
         PlaytestTests();
         RulesTests();
+        RealmTests();
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
         return _failures == 0 ? 0 : 1;

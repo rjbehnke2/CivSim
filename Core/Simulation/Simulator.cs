@@ -185,6 +185,7 @@ namespace CivSim.Core.Simulation
             WorldEvent raid = null;
             double storesPerCapita = s.FoodStores / pop + p.GoodsLure * (s.Goods / pop); // = GoodsPerCapita (pop > 0, unchanged so far)
             double raidChance = s.RaidRate * (p.RaidLureFloor + Math.Min(storesPerCapita, p.RaidLureCap)) * (1 + p.RivalryRaid * s.Rivalry);
+            if (w.Realism) raidChance *= 1 - PolitySystem.Guard(w, s); // 6.41: a strong realm keeps bandits down
             if (uRaid < raidChance)
             {
                 double defense = Economy.Defense(w, s, MeanSkill(s, DefaultDefs.Combat, p.LaborShare));

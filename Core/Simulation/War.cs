@@ -65,6 +65,14 @@ namespace CivSim.Core.Simulation
             return w.Truces.TryGetValue(Key(lo, hi), out var until) && w.Season < until;
         }
 
+        /// <summary>A ruler's appetite for war: 1 is ordinary, less for a calm one or none (6.41).</summary>
+        internal static double Temper(World w, Polity pol) { return Temperament(w, pol); }
+
+        /// <summary>Two parts of a broken realm (6.41): each claims the whole, or they agree to part in peace.</summary>
+        internal static void Quarrel(World w, Polity a, Polity b, double enmity) { AddEnmity(w, a.Id, b.Id, enmity); AddEnmity(w, b.Id, a.Id, enmity); }
+
+        internal static void Agree(World w, Polity a, Polity b, int years) { w.Truces[Key(Math.Min(a.Id, b.Id), Math.Max(a.Id, b.Id))] = w.Season + 4 * years; }
+
         // ---------- yearly: tribute, enmity, declarations ----------
 
         public static void Step(World w)
@@ -133,6 +141,7 @@ namespace CivSim.Core.Simulation
                     if (p.WarFaith * faith > best) { best = p.WarFaith * faith; cause = "faith"; }
                     if (p.WarEnmity * enmity > best) { best = p.WarEnmity * enmity; cause = "revenge"; }
                     if (p.WarTrade * trade > best) { cause = "trade"; }
+                    if (cause == "revenge" && w.Realism && PolitySystem.Claim(w, a, b) != 0) cause = "claim"; // 6.41: the parts of a broken realm
                     cands.Add((b, rate, cause)); total += rate;
                 }
                 if (cands.Count == 0 || u >= Math.Min(1, total)) continue;
@@ -155,6 +164,7 @@ namespace CivSim.Core.Simulation
             ulong why = 0;
             if (cause == "hunger") why = LatestOf(w, a, WorldEventType.Famine);
             else if (cause == "faith") { why = LatestOf(w, a, WorldEventType.Rivalry); if (why == 0) why = LatestOf(w, b, WorldEventType.Rivalry); }
+            else if (cause == "claim") why = PolitySystem.Claim(w, a, b);
             else if (cause == "revenge") why = LastWarBetween(w, a.Id, b.Id);
             else if (cause == "trade") why = TradeSystem.TradeWarCause(w, a, b);
             if (why != 0) ev.Causes.Add(why);

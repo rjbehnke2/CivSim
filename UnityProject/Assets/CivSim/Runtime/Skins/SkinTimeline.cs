@@ -164,7 +164,7 @@ namespace CivSim.Viewer
             {
                 case WorldEventType.Famine: case WorldEventType.Plague: case WorldEventType.Pandemic: return Kind.Hunger;
                 case WorldEventType.IdeaFounded: case WorldEventType.Schism: case WorldEventType.Syncretism: case WorldEventType.Prophet: return Kind.Faith;
-                case WorldEventType.Riot: case WorldEventType.Faction: case WorldEventType.Secession: return Kind.Unrest;
+                case WorldEventType.Riot: case WorldEventType.Faction: case WorldEventType.Secession: case WorldEventType.RealmSplit: return Kind.Unrest;
                 case WorldEventType.WarDeclared: case WorldEventType.Battle: case WorldEventType.Conquest: return Kind.War;
                 default: return null;
             }

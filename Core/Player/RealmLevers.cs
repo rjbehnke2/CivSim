@@ -202,6 +202,8 @@ namespace CivSim.Core.Player
                         case Government.Theocracy: f.Notes.Add("a new high priest will lead"); break;
                         default: f.Notes.Add("the council will rule without a leader for a time"); break;
                     }
+                    if (w.Realism && PolitySystem.Risk(w, pol, Math.Max(0, pol.Legitimacy - p.RulerDeathShock * str)).Chance is double split && split > 0) // 6.41
+                        f.Notes.Add("the realm may break apart over who rules next (about " + Pct(split) + ")");
                     if (pol.AtWar > 0) f.Notes.Add("the war may falter without them");
                     return f;
                 }

@@ -116,6 +116,7 @@ namespace CivSim.Core.Story
                     case WorldEventType.Secession:
                     case WorldEventType.Law:
                     case WorldEventType.PolityFounded:
+                    case WorldEventType.RealmSplit:
                     case WorldEventType.General:
                     case WorldEventType.Battle:
                     case WorldEventType.Conquest:
@@ -350,6 +351,7 @@ namespace CivSim.Core.Story
             foreach (var o in w.Characters)
                 if (o.HeirOf == c.Id && o.Id != c.Id) heirs.Add(Names.Character(w, o.Id) + " (rose in " + Names.Year(o.RoseSeason) + ")");
             if (heirs.Count > 0) legacy.Add("Followed as heir by " + Text.Join(heirs) + ".");
+            if (death != null) foreach (var o in x.Effects(death.Id)) if (o.Type == WorldEventType.RealmSplit) legacy.Add(EventText.Sentence(x, o, home)); // 6.41
             if (c.HeirOf >= 0 || IsHouseFounder(w, c))
             {
                 int house = c.HouseId >= 0 ? c.HouseId : c.Id, members = 0;

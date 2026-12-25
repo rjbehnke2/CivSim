@@ -141,6 +141,7 @@ namespace CivSim.Core.Story
                     noun = "the raid on " + place + " by " + band;
                     sentence = band + " raided " + place;
                     if (e.Severity >= 0.6) facts.Add("a heavy raid");
+                    if (e.Deaths > 0) { facts.Add(Text.Num(e.Deaths) + " dead, about " + RealmText.OneIn(RealmText.RaidToll(w, e)) + " of its people"); return; } // 6.41
                     break;
                 }
                 case WorldEventType.Riot:
@@ -348,10 +349,14 @@ namespace CivSim.Core.Story
                     sentence = place + " forgot " + tech + ": too few were left to keep it";
                     break;
                 }
+                case WorldEventType.RealmSplit:
+                    RealmText.Split(x, e, who, ctx >= 0 ? ctx : e.Settlement, out noun, out sentence, facts); // 6.41
+                    break;
                 case WorldEventType.PolityFounded:
                 {
                     string pol = Names.Polity(w, e.Polity);
                     noun = "the founding of " + pol;
+                    if (RealmText.Founding(x, e, who, pol, place) is string claimed) { sentence = claimed; break; } // 6.41: a part of a broken realm
                     if (who != null) sentence = agent + " founded " + pol + " at " + place;
                     else sentence = pol + " was founded at " + place;
                     if (e.Detail != null) facts.Add(e.Detail);
@@ -416,6 +421,7 @@ namespace CivSim.Core.Story
                     else if (e.Detail == "faith") facts.Add("a war of faith");
                     else if (e.Detail == "revenge") facts.Add("for revenge");
                     else if (e.Detail == "trade") facts.Add("over trade");
+                    else if (e.Detail == "claim") facts.Add("over the rule of the realm they had been");
                     else facts.Add("out of ambition");
                     if (who != null) facts.Add("under " + who);
                     if (war != null && war.Ended) facts.Add("it ended in " + Names.Year(war.EndSeason) + " (" + war.Outcome + ")");

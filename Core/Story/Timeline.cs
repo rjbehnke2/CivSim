@@ -72,7 +72,8 @@ namespace CivSim.Core.Story
                     return (cause != null && cause.Type == WorldEventType.Pandemic ? 0.1 : 0.3) + dead;
                 }
                 case WorldEventType.Pandemic: return 4 + 2 * e.Severity;
-                case WorldEventType.Raid: return 0.1 + dead;
+                case WorldEventType.Raid: return RealmText.RaidScore(w, e) + dead; // 6.41
+                case WorldEventType.RealmSplit: return 3.5;
                 case WorldEventType.Riot: return 1.2 + fame + (ch != null && ch.RiotsLed > 1 ? 0.3 : 0);
                 case WorldEventType.Promotion: return ch != null && ch.HeirOf >= 0 ? 0.8 : 0.2;
                 case WorldEventType.Suppression: return (e.Detail == "executed" ? 1.5 : 0.7) + 0.5 * fame;
@@ -363,6 +364,7 @@ namespace CivSim.Core.Story
             (WorldEventType.TechInvented, "invention", "inventions", false),
             (WorldEventType.TechLost, "lost technique", "lost techniques", false),
             (WorldEventType.PolityFounded, "new polity", "new polities", false),
+            (WorldEventType.RealmSplit, "realm broken apart", "realms broken apart", false),
             (WorldEventType.Secession, "secession", "secessions", false),
             (WorldEventType.Coup, "coup", "coups", false),
             (WorldEventType.WarDeclared, "war", "wars", false),

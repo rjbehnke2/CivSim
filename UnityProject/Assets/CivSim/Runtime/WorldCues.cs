@@ -32,7 +32,7 @@ namespace CivSim.Viewer
                 case WorldEventType.Raid: cue = Cue.War; weight = 0.15f; break;
                 case WorldEventType.Riot: cue = Cue.Unrest; weight = 0.5f; break;
                 case WorldEventType.Faction: cue = Cue.Unrest; weight = 0.4f; break;
-                case WorldEventType.Secession: case WorldEventType.Coup: cue = Cue.Unrest; weight = 0.8f; break;
+                case WorldEventType.Secession: case WorldEventType.Coup: case WorldEventType.RealmSplit: cue = Cue.Unrest; weight = 0.8f; break;
                 case WorldEventType.IdeaFounded: case WorldEventType.Schism: case WorldEventType.Syncretism: cue = Cue.Faith; weight = 0.7f; break;
                 case WorldEventType.Prophet: cue = Cue.Faith; weight = 0.5f; break;
                 case WorldEventType.Conversion: cue = Cue.Faith; weight = 0.35f; break;

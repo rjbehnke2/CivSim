@@ -78,7 +78,7 @@ namespace CivSim.Core.Simulation
     /// Seasonal hooks: famine relief from the granary, order and suppression, defense aid and conscription, the tax and
     /// conscription burden on grievance, the official faith's spread and persecution.
     /// </summary>
-    public static class PolitySystem
+    public static partial class PolitySystem
     {
         public const ulong PolityStreamTag = 0x9071;
 
@@ -99,7 +99,9 @@ namespace CivSim.Core.Simulation
                 if (pol.Ended) continue;
                 Prune(w, pol);
                 if (pol.Ended) continue;
+                int ruler = pol.Ruler;
                 Rule(w, pol, uDispute, rng);
+                if (w.Realism) Inheritance(w, pol, ruler, rng); // 6.41: a large realm may break apart over who rules next
             }
 
             // 2-3. Per settlement (fixed draws: five each).

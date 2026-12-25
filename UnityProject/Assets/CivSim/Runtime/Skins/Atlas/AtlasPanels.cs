@@ -467,6 +467,7 @@ namespace CivSim.Viewer
                 case WorldEventType.Riot: return "Riots in " + place;
                 case WorldEventType.Faction: return "A rising in " + place;
                 case WorldEventType.Secession: return place + " breaks away";
+                case WorldEventType.RealmSplit: return "The realm of " + place + " breaks apart";
                 case WorldEventType.WarDeclared:
                 {
                     var war = e.War > 0 && e.War <= w.Wars.Count ? w.Wars[e.War - 1] : null;

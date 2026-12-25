@@ -195,6 +195,7 @@ namespace CivSim.Core.Story
         internal static string Motive(StoryIndex x, WorldEvent e)
         {
             var w = x.World;
+            if (e.Type == WorldEventType.RealmSplit) return RealmText.Why(x, e); // 6.41
             if (e.CharacterId < 0) return null;
             var ch = Names.Find(w, e.CharacterId);
             string given = ch != null ? Names.Given(w, ch.Id) : Names.Character(w, e.CharacterId);
