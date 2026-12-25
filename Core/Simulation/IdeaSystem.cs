@@ -384,6 +384,9 @@ namespace CivSim.Core.Simulation
             _resistance[idea.Id] = Math.Exp(-Math.Max(0, idea.Effects[DefaultDefs.Orthodoxy]));
         }
 
+        /// <summary>The appeal a variant or a blend is handed by its parents (SimParams.AppealKeep).</summary>
+        private static double Handed(World w, double appeal) { return w.Realism ? Math.Pow(appeal, w.Params.AppealKeep) : appeal; }
+
         /// <summary>A variant arising as an idea reaches a new settlement (no founder): the parent's effects plus noise.</summary>
         private static Idea Variant(World w, Settlement s, Idea parent, Pcg32 rng)
         {
@@ -391,7 +394,7 @@ namespace CivSim.Core.Simulation
             var idea = new Idea
             {
                 Id = w.Ideas.Count + 1, Kind = parent.Kind, Effects = new double[parent.Effects.Length], OriginSettlement = s.Id, FoundedSeason = w.Season,
-                Appeal = parent.Appeal * Math.Exp(0.5 * p.AppealSpread * rng.NextGaussian()),
+                Appeal = Handed(w, parent.Appeal) * Math.Exp(0.5 * p.AppealSpread * rng.NextGaussian()),
             };
             for (int a = 0; a < idea.Effects.Length; a++) idea.Effects[a] = parent.Effects[a] + p.IdeaMutationNoise * rng.NextGaussian();
             idea.Parents.Add(parent.Id);
@@ -432,7 +435,7 @@ namespace CivSim.Core.Simulation
                 var idea = new Idea
                 {
                     Id = w.Ideas.Count + 1, Kind = IdeaKind.Belief, Effects = new double[A.Effects.Length], OriginSettlement = s.Id, FoundedSeason = w.Season,
-                    Appeal = Math.Sqrt(A.Appeal * B.Appeal) * Math.Exp(0.5 * p.AppealSpread * rng.NextGaussian()),
+                    Appeal = Handed(w, Math.Sqrt(A.Appeal * B.Appeal)) * Math.Exp(0.5 * p.AppealSpread * rng.NextGaussian()),
                 };
                 for (int x = 0; x < idea.Effects.Length; x++) idea.Effects[x] = 0.5 * (A.Effects[x] + B.Effects[x]) + p.IdeaMutationNoise * rng.NextGaussian();
                 idea.Parents.Add(A.Id); idea.Parents.Add(B.Id);
