@@ -1172,6 +1172,22 @@ The checks and the soak find what breaks, not what puzzles, bores or misleads a 
 - **The agent** (`.claude/agents/gameplay-tester.md`): plays whole games as a newcomer, a goal chaser, an explorer, a breaker and for centuries. Major bugs first, performance second, experience third. It fixes what is plainly wrong, each with a test, and asks about whatever would change how the game plays. `docs/qa/LEDGER.md` keeps the open issues, the questions and the owner's answers; `docs/qa/reports/` a report for each run.
 - **One gate** (`tools/check.sh`): the core's checks, NUnit, a short fuzz and the viewer check in every skin side by side, then the soak alone. `quick` leaves out NUnit, two skins and the soak.
 
+### 6.41 The realism release (rules version 4)
+
+A realism pass (`docs/qa/reports/2026-12-24-realism.md`) found the first 300 years mostly believable, the people least so, and old worlds not at all: one realm held everything for ever and temples vanished. The owner chose what to change.
+
+- **Rules versions.** A world runs under the rules it was begun under (`World.Rules`, kept by the save's version), however long it is played on; what follows holds from version 4 (`World.Realism`), wording apart. So old logs still replay to the same worlds: `Core.Tests/RulesTests.cs` holds hashes and a save from before. A snapshot from a build with fewer fields still opens (`GraphReader.PlanFor`), so old saves load quickly. Defaults of existing parameters must not change: old saves store only differences.
+- **Faiths' pull.** A variant or a blend takes its parents' appeal to the power 0.5 (`AppealKeep`), times its own luck. Before, nothing pulled appeal back: only faiths that spread have children, so it climbed for ever. In old worlds every faith then converted at the yearly ceiling whatever its share, none led a town, and the temples closed.
+- **Who is notable** (`LocalFigures.cs`). Only the temples of realm capitals, each faith's seat and the largest tenth have a notable high priest; an ordinary priest becomes known by a deed. Before, seven notables in ten were priests. Governors hold about one in three of a realm's towns, keep order, and hold the town to the realm as far as they like its ruler. Landowners rise on good land with full stores: slightly better harvests, less equal towns. Scholars rise where writing is known: their towns invent faster, teach more easily and forget more slowly. The effects are small on purpose.
+- **The lives of people** (`Offices.cs`, `Families.cs`). Office holders were drawn from the largest suitable cohort, nearly always people in their twenties; now from everyone suitable within the office's ages. Notable couples have named children: light records, already counted in their town's cohorts, who run its risks. A ruler is followed by the eldest grown child in the realm, then by others of the house, and only then by a kinsman drawn from the capital. Only births in ruling houses are events. Someone who goes back to ordinary life is still married. Reigns average about 23 years (27 before; about 14.5 in history), because nothing makes ruling itself wearing.
+- **Great realms can fall** (`RealmSplits.cs`). A realm of twelve towns or more may break into two to five connected lands when its ruler dies, or in a league its leading elder. The chance grows with size, age, claimants, a weak hold, differing faiths and ways, and recent conquests; a clear heir lowers it. Passed-over children lead the parts first, then strong notables. Each takes its share of treasury and granary, and claims the whole or parts in peace for thirty years. Towns that left alone were soon taken back; lands large enough to stand are not. A separate strain from size and distance was left out: splits were enough.
+- **Order keeps raiders out.** A realm keeps raiders away by its legitimacy, size, paid garrisons and how deep inside it a town lies, less so at war. Raid dead are told as a share of the town, and only the worst raids rank high.
+- **How worlds begin** (`Beginnings.cs`). A few towns have long known a simple technique and taught neighbours, two or three old faiths are held, and about two small realms stand, all told as "since before memory". Most towns are still free and unlearned, so spreading still matters.
+- **Reasons** (`Weighed.cs`, `Reasons.cs`). A war, breakaway, joining or famine keeps what the rules weighed, and "Why?" tells it. Only what was really weighed is kept, and it changes nothing that happens.
+- **Shortages.** A good a town did not want last year was not supplied last year, so learning bronze is no longer a shortage of tin.
+- **Measured on the whole** (rules 3 → 4; 16 worlds × 300 years): priests' share of notables at year 160 70% → 31%, rulers' mean age at rise 26 → 36, largest realm at year 300 38% → 34% of towns, wars 27 → 39, riots 125 → 79, famines 255 → 232, shortages 217 → 95, population 1.62m → 1.69m. In the four worlds whose temples had vanished (1,000 years), the fewest towns with a temple after year 300 went from 0-11% to 69-93%, living notables at the end from 9-21 to 72-76, and the largest realm from 97-100% to 21-41%.
+- **Shifted, not rebalanced:** won with nobody playing, "Peace in our time" falls and "One land" rises (LEDGER Q17). Copper and tin still jump about twentyfold when a town learns bronze (Q18).
+
 ### 6.19 M8: Technology (complete, first pass)
 
 - **What exists:**
@@ -1285,6 +1301,7 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 - **Q12. Generated text.** Chronicle text from templates only, or optionally from an LLM? (Templates are deterministic and free; an LLM adds cost, variability, and platform questions.)
 - **Q13. Modding.** Partly answered: data packs change names, numbers and texts (D95) and add techniques, traits and commodities (D104). Still open: rules as data (new actions, levers, scenarios).
 - **Q14. Name.** Working title only for now.
+- **Q15. Kinds of leader.** Long-term idea (owner, 2026-12-24): kings, presidents, dictators and others, each gaining, holding and losing power in its own way. A large change to the mechanics, so not now; disputed successions (6.41) are a base for it.
 
 ---
 
@@ -1366,3 +1383,4 @@ Suggested defaults are in *italics*; they are proposals, not decisions.
 | 2026-12-24 | Skins, freeze fixes and core fixes merged: 4,048 core checks, 202 NUnit, viewer checks 584 (Atlas), 582 (Night Sky), 586 (Greek Vase), and the soak passes |
 | 2026-12-24 | A gameplay tester (6.40): remote play, `tools/play.py`, the agent, the QA ledger, `tools/check.sh` |
 | 2026-12-22 | Unity viewer, twelfth pass (6.27): fast Load and "Load with history", snapshots while playing for rewinds, added commodities' colours and deposit levers; 322 viewer checks |
+| 2026-12-24 | The realism release (6.41), rules version 4: ages in office, families, realms that fall, leading priests and local figures, old beginnings, reasons, temples that last; 5,051 core checks, 598 viewer checks (Atlas) |

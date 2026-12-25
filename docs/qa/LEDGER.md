@@ -22,6 +22,9 @@ What testing has found that is still open, and what the owner has decided. The g
 | Q14 | 2026-12-24 | Realism: should "Why?" tell the reasons the rules weighed when no event is behind them? 61% of wars cite none | Yes (2026-12-24) |
 | Q15 | 2026-12-24 | Realism: should worlds begin with some techniques, faiths and realms? | Yes (2026-12-24) |
 | Q16 | 2026-12-24 | Realism: raids: told as a share of the town, rarer inside strong realms, or bands with homes? | Deaths as a share of the town, and rarer inside strong realms (2026-12-24) |
+| Q17 | 2026-12-24 | After the realism release, goals won with nobody playing (100 worlds): flame 43, dark age 44, peace 17, unite 31, city 10, dynasty 34, feed 33. Peace was about 30 and One land about 7 before. Rebalance? | |
+| Q18 | 2026-12-24 | Copper and tin jump about twentyfold when a town learns bronze and stay there. Should a newly wanted good's price rise over some years, or tin be less scarce? | |
+| Q19 | 2026-12-24 | Reigns average about 23 years (14.5 in history). Add abdication or risks of office? | |
 
 ## Known issues
 
@@ -38,11 +41,7 @@ What testing has found that is still open, and what the owner has decided. The g
 | K9 | 2026-12-24 | 3 | Time runs on behind the win or lose banner | any goal |
 | K10 | 2026-12-24 | 3 | The Trade view marks every trading link as dangerous (cause not checked) | seed 7 |
 | K11 | 2026-12-24 | 3 | Faiths legend: a dot for a star; Trade: "market town since year -54" | Faiths, Trade |
-| K12 | 2026-12-24 | 2 | Old worlds: nearly all temples close and living notables fall from about 80 to 5-17. Likely cause: the appeal of blended and changed faiths grows without a ceiling | 4 of 9 worlds; seeds 101, 102, 106, 109, from years 975, 468, 795, 712 |
-| K13 | 2026-12-24 | 3 | 66% of shortages are false: recorded in the first year a town wants a good, "once supplied by" someone | seed 7, #5095 |
-| K14 | 2026-12-24 | 3 | People remarry while a spouse who went back to ordinary life still lives (518 of 10,527 marriages) | seed 1, people 12 and 9, year 69 |
-| K15 | 2026-12-24 | 3 | A life story says "Died still seeking glory" of someone who went back to ordinary life | seed 1, person 9 |
-| K16 | 2026-12-24 | 3 | Why? gives two ages for one death; circular reasons ("after X's ambition to win glory") | seed 7, #7936, #4751 |
+| K12-K16 | 2026-12-24 | | Fixed in the realism release (DESIGN 6.41): vanishing temples, false shortages, remarriage, wrong endings, two ages and circular reasons | |
 | K17 | 2026-12-24 | 3 | Realism, smaller: towns too alike in size, tin and copper prices stuck at the ceiling, famines nearly always two seasons (R8, R9 in the realism report) | reports/2026-12-24-realism.md |
 
 ## Decided

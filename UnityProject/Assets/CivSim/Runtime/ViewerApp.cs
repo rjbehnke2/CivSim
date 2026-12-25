@@ -1045,6 +1045,9 @@ namespace CivSim.Viewer
                     Settlement best = null;
                     foreach (var s in w.Settlements)
                         if (s.Alive && s.MajorityBelief == st.Target && (best == null || s.Population > best.Population)) best = s;
+                    if (best == null) // it leads no town yet: where it is strongest
+                        foreach (var s in w.Settlements)
+                            if (s.Alive && IdeaSystem.Share(s, st.Target) > (best == null ? 0 : IdeaSystem.Share(best, st.Target))) best = s;
                     return best != null ? best.Id : 0;
                 }
                 case ScenarioTarget.House:
