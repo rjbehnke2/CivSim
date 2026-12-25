@@ -76,7 +76,7 @@ public static partial class Program
                 foreach (var r in e.Weighed)
                 {
                     if (r.Kind == WeighedKind.RivalFaith) { faiths++; if (r.A == r.B || r.A <= 0 || r.B <= 0) war = false; }
-                    if (r.Kind == WeighedKind.Lack && w.Settlements[r.B - 1].PolityId == e.Polity && !w.Wars[e.War - 1].Ended) home = false;
+                    if (r.Kind == WeighedKind.Lack && w.Settlements[r.B - 1].PolityId == e.Polity && w.Settlements[r.B - 1].JoinedSeason <= e.Season) home = false; // it may join later
                     if (r.Kind == WeighedKind.Conquered)
                     {
                         conquests++;

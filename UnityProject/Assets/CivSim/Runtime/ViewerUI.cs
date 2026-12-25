@@ -2789,7 +2789,7 @@ namespace CivSim.Viewer
 
         static string Cap(string s) { return string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1); }
         /// <summary>"year 40", or "before memory" for what a world began with (Beginnings).</summary>
-        internal static string When(int season) { return season < 0 ? EventText.BeforeMemory : "year " + World.YearOf(season); }
+        public static string When(int season) { return season < 0 ? EventText.BeforeMemory : "year " + World.YearOf(season); }
         static string N(long v) { return v.ToString("N0", Inv); }
         static string F2(double v) { return v.ToString("0.00", Inv); }
         static string Pct(double v) { return (v * 100).ToString("0", Inv) + "%"; }

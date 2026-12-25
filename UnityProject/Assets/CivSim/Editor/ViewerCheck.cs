@@ -851,7 +851,7 @@ namespace CivSim.Editor
                 for (int i = 0; i < expect.Count && i < texts.Count; i++)
                 {
                     int t = expect[i];
-                    string want = Techs.All[t].Name + ": year " + World.YearOf(s.TechSince[t]) + ", ";
+                    string want = Techs.All[t].Name + ": " + ViewerUI.When(s.TechSince[t]) + ", ";
                     bool self = s.TechFrom[t] == s.Id;
                     if (self) here++; else elsewhere++;
                     if (!texts[i].StartsWith(want) || (self ? !texts[i].EndsWith("invented here") : !texts[i].EndsWith("from " + Names.Settlement(w, s.TechFrom[t])))) why.Add("row " + texts[i]);
@@ -1131,15 +1131,15 @@ namespace CivSim.Editor
                     var want = new List<string>
                     {
                         "Capital: " + Names.Settlement(w, pol.Capital) + (pol.Capital == s.Id ? " (here)" : ""),
-                        pol.Members.Count + (pol.Members.Count == 1 ? " member, " : " members, ") + PolitySystem.Population(w, pol).ToString("N0", Inv) + " people; founded year " + World.YearOf(pol.FoundedSeason),
-                        "year " + World.YearOf(s.JoinedSeason),
+                        pol.Members.Count + (pol.Members.Count == 1 ? " member, " : " members, ") + PolitySystem.Population(w, pol).ToString("N0", Inv) + " people; founded " + ViewerUI.When(pol.FoundedSeason),
+                        ViewerUI.When(s.JoinedSeason),
                         "Legitimacy " + Pc(pol.Legitimacy) + ", heading for " + Pc(target) + ": performance " + Sg(pol.Performance) + ", faith " + Sg(pol.FaithTerm)
                             + ", lineage and time " + Sg(pol.LineageTerm) + ", fairness " + Sg(pol.FairnessTerm),
                         "Laws: " + LawsOf(w, pol),
                         "Treasury " + N0(pol.Treasury) + " goods, granary " + N0(pol.Granary) + " food; this year taxes " + N0(pol.TaxYear) + " goods, relief " + N0(pol.ReliefYear) + " food",
                         "Tax burden here: +" + s.PolityBurden.ToString("0.0000", Inv) + " grievance a season",
                     };
-                    if (pol.Government == Government.Chiefdom && pol.Dynasty > 0) want.Add(Names.House(w, pol.Dynasty) + " since year " + World.YearOf(pol.DynastySince));
+                    if (pol.Government == Government.Chiefdom && pol.Dynasty > 0) want.Add(Names.House(w, pol.Dynasty) + " since " + ViewerUI.When(pol.DynastySince));
                     if (pol.Government == Government.Council && pol.Ruler <= 0) want.Add("council of elders");
                     var missing = want.Where(x => !text.Contains(x)).ToList();
                     if (missing.Count > 0) why.Add("missing [" + string.Join("; ", missing) + "]");
@@ -1192,7 +1192,7 @@ namespace CivSim.Editor
                 var pol = w.Polities[ids[i] - 1];
                 var want = new List<string>
                 {
-                    CapS(Names.Polity(w, pol.Id)) + " (" + Gov(pol.Government) + ", year " + World.YearOf(pol.FoundedSeason),
+                    CapS(Names.Polity(w, pol.Id)) + " (" + Gov(pol.Government) + ", " + ViewerUI.When(pol.FoundedSeason),
                     "Legitimacy " + Pc(pol.Legitimacy) + ", treasury " + N0(pol.Treasury) + " goods, granary " + N0(pol.Granary) + " food; laws: " + LawsOf(w, pol),
                 };
                 if (!pol.Ended)
@@ -1207,7 +1207,7 @@ namespace CivSim.Editor
                         want.Add(Names.Character(w, pol.Ruler));
                         want.Add(years + (years == 1 ? " year" : " years") + " in power");
                     }
-                    if (pol.Government == Government.Chiefdom && pol.Dynasty > 0) want.Add(Names.House(w, pol.Dynasty) + " since year " + World.YearOf(pol.DynastySince));
+                    if (pol.Government == Government.Chiefdom && pol.Dynasty > 0) want.Add(Names.House(w, pol.Dynasty) + " since " + ViewerUI.When(pol.DynastySince));
                 }
                 else want.Add("-" + World.YearOf(pol.EndSeason) + ")");
                 var missing = want.Where(s => !texts[i].Contains(s)).ToList();
