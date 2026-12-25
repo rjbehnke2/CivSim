@@ -320,6 +320,7 @@ namespace CivSim.Core.Simulation
             // ---- 5. Notables, then cohort groups (factions, statistical splits, merges) ----
             var crng = new Pcg32(SeedMix.Of(w.Seed, (ulong)s.Id, (ulong)(uint)season, CharacterStreamTag));
             StepNotables(w, s, hazard, plague, raid, AdultGrievance(w, s), crng);
+            Families.Step(w, s, hazard, plague, raid);
             if (s.GroupIds.Count > 0 || s.Notables.Count > 0 || World.SeasonOfYear(season) == 0)
                 Groups.Step(w, s, new Pcg32(SeedMix.Of(w.Seed, (ulong)s.Id, (ulong)(uint)season, GroupStreamTag)));
 
@@ -413,7 +414,10 @@ namespace CivSim.Core.Simulation
                 Temperature = p.RebelTemperature, Candidates = p.RebelCandidates, Profile = Profiles.Rebel(d),
                 InheritAxes = house != null ? house.BaseAxes : null, Heritability = p.Heritability,
             };
+            var child = house != null ? Families.HeirIn(w, s, house.Id) : null; // a child of the house first
+            if (child != null) from = Families.Prepare(w, child, req) ?? from;
             var ch = w.Promoter.Promote(from, req);
+            if (req.Born.HasValue) Families.Risen(w, child, ch);
             IdeaSystem.TakeIdeas(w, from, ch, rng);
             ch.Settlement = s.Id;
             ch.RoseSeason = season;
@@ -429,6 +433,7 @@ namespace CivSim.Core.Simulation
             s.Notables.Add(ch);
             w.LivingNotables++;
             NotableBudget.Admitted(w, ch);
+            Families.Household(w, ch);
             riot.CharacterId = ch.Id;
             var promo = w.NewEvent(WorldEventType.Promotion, s, 0);
             promo.CharacterId = ch.Id;
@@ -440,7 +445,7 @@ namespace CivSim.Core.Simulation
         }
 
         /// <summary>A notable's mortality hazard this season, by cause.</summary>
-        private struct Hazard { public double Base, Hunger, Plague, Raid, Total; }
+        internal struct Hazard { public double Base, Hunger, Plague, Raid, Total; }
 
         /// <summary>Notables living here: death (same hazards as their age band), aging and skills (each spring), prison
         /// release, standing, and fading back into the cohort. Fixed draw order: two draws per notable, in promotion order.</summary>

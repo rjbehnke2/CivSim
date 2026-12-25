@@ -21,6 +21,8 @@ namespace CivSim.Core.Simulation
         public readonly List<Settlement> Settlements = new List<Settlement>();
         public readonly List<Character> Characters = new List<Character>();
         public readonly List<WorldEvent> Chronicle = new List<WorldEvent>();
+        /// <summary>Notables' named children by id (Children[id - 1]), the dead and the risen too (Families, rules 4).</summary>
+        public readonly List<Child> Children = new List<Child>();
         /// <summary>Chronicle index up to which MindSystem has read events for characters' grudges (M12).</summary>
         public int MindCursor;
         /// <summary>The player (M13): influence, interventions, storyteller and scenario.</summary>
@@ -289,11 +291,12 @@ namespace CivSim.Core.Simulation
             h = Mix(h, Bits(Player.Influence)); h = Mix(h, Bits(Player.StorytellerInfluence)); h = Mix(h, (ulong)Player.Interventions.Count); h = Mix(h, (ulong)Player.Storyteller);
             foreach (var iv in Player.Interventions) { h = Mix(h, (ulong)iv.Plan.Kind); h = Mix(h, (ulong)(uint)iv.Season); h = Mix(h, iv.Ended ? 1UL : 0UL); }
             if (Player.Scenario != null) { h = Mix(h, Bits(Player.Scenario.Score)); h = Mix(h, Bits(Player.Scenario.Progress)); h = Mix(h, (ulong)(uint)Player.Scenario.Outcome); }
+            if (Realism) h = Families.Hash(this, h);
             h = Budget.Hash(h);
             return h;
         }
 
         private static ulong Bits(double v) { return (ulong)BitConverter.DoubleToInt64Bits(v); }
-        private static ulong Mix(ulong h, ulong v) { unchecked { h ^= v; return h * 1099511628211UL; } }
+        internal static ulong Mix(ulong h, ulong v) { unchecked { h ^= v; return h * 1099511628211UL; } }
     }
 }

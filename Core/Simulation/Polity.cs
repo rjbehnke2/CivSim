@@ -305,6 +305,19 @@ namespace CivSim.Core.Simulation
             var ev = w.NewEvent(WorldEventType.Succession, w.Settlements[pol.Capital - 1], 0);
             ev.Polity = pol.Id; ev.CharacterId = ch.Id; ev.Detail = how; ev.Causes.Add(cause);
             ch.Biography.Add("Season " + w.Season + ": " + how + " at settlement " + pol.Capital + " (event " + ev.Id + ").");
+            Families.Household(w, ch);
+        }
+
+        /// <summary>The heir of the house is already a notable (a general, say): they take the throne as they are.</summary>
+        private static void Inherit(World w, Polity pol, Character ch)
+        {
+            int prev = pol.Ruler, dynasty = pol.Dynasty, since = pol.DynastySince;
+            ulong death = prev > 0 ? DeathOf(w, prev) : 0;
+            var c = Families.Of(w, ch);
+            Crown(w, pol, ch, death != 0 ? death : pol.FoundedEvent, "heir of the house");
+            if (dynasty >= 0) { ch.HouseId = pol.Dynasty = dynasty; pol.DynastySince = since; }
+            ch.HeirOf = prev;
+            if (c.BirthEvent != 0) w.Chronicle[w.Chronicle.Count - 1].Causes.Add(c.BirthEvent);
         }
 
         private static void Rule(World w, Polity pol, double uDispute, Pcg32 rng)
@@ -361,15 +374,23 @@ namespace CivSim.Core.Simulation
             }
             // Succession: the house's heir, unless disputed (then a new house, and legitimacy suffers).
             var from = Largest(cap, p);
+            var heir = Families.Heir(w, pol);
             if (from == null || !NotableBudget.Allow(w, cap, CharacterRole.Ruler)) return; // the throne waits for room under the notable budget
             bool disputed = pol.Dynasty < 0 || uDispute < p.SuccessionDispute * (1 - pol.Legitimacy);
+            if (!disputed && heir.HasValue && heir.Value.Risen != null) { Inherit(w, pol, heir.Value.Risen); return; }
+            var child = !disputed && heir.HasValue ? heir.Value.Child : null;
+            int minAge, maxAge;
+            from = disputed ? Offices.Pick(w, cap, CharacterRole.Ruler, from, Offices.Everyone, out minAge, out maxAge)
+                : Offices.Pick(w, cap, p.KinAgeMin, p.KinAgeMax, (ulong)CharacterRole.Ruler, from, Offices.Everyone, out minAge, out maxAge);
             var req = new PromotionRequest
             {
                 CohortKey = from.Key, CauseEventId = pol.FoundedEvent, Season = w.Season, CharacterId = w.NextCharacterId++,
                 Temperature = p.RebelTemperature, Candidates = p.RebelCandidates, Profile = Profiles.Ruler(w.Defs),
-                InheritAxes = disputed ? null : pol.DynastyAxes, Heritability = p.Heritability,
+                InheritAxes = disputed ? null : pol.DynastyAxes, Heritability = p.Heritability, MinAge = minAge, MaxAge = maxAge,
             };
+            if (child != null) from = Families.Prepare(w, child, req) ?? from;
             var ch = w.Promoter.Promote(from, req);
+            if (req.Born.HasValue) Families.Risen(w, child, ch);
             IdeaSystem.TakeIdeas(w, from, ch, rng);
             ch.Role = CharacterRole.Ruler; ch.Settlement = cap.Id; ch.RoseSeason = w.Season;
             w.Characters.Add(ch); cap.Notables.Add(ch); w.LivingNotables++; NotableBudget.Admitted(w, ch);
@@ -378,6 +399,7 @@ namespace CivSim.Core.Simulation
             var ev2 = w.NewEvent(WorldEventType.Succession, cap, 0);
             ev2.Polity = pol.Id; ev2.CharacterId = ch.Id;
             if (prev > 0) { var pd = DeathOf(w, prev); if (pd != 0) ev2.Causes.Add(pd); }
+            if (ch.ChildId > 0 && child.BirthEvent != 0) ev2.Causes.Add(child.BirthEvent);
             if (disputed)
             {
                 pol.Dynasty = ch.Id; pol.DynastyAxes = (double[])ch.BaseAxes.Clone(); pol.DynastySince = w.Season;
@@ -391,6 +413,7 @@ namespace CivSim.Core.Simulation
                 ev2.Detail = "heir of the house";
             }
             ch.Standing = ch.PeakStanding = pol.Legitimacy;
+            Families.Household(w, ch);
             ch.Biography.Add("Season " + w.Season + ": became ruler at settlement " + cap.Id + (disputed ? " after a disputed succession" : " as heir of the house") + " (event " + ev2.Id + ").");
         }
 

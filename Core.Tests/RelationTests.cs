@@ -338,6 +338,6 @@ public static partial class Program
         Check(ea.SequenceEqual(eb), "the same Bond events");
         var off = SmallWorld(311, 20, q => q.RelationsEnabled = false);
         Simulator.Run(off, 4 * 150);
-        Check(off.Characters.All(c => c.Relations.Count == 0 || c.Relations.All(r => (r.Bonds & (Bond.Friend | Bond.Rival)) == 0)) && off.Chronicle.Count(e => e.Type == WorldEventType.Bond && e.Detail != "married" && e.Detail != "patron" && e.Detail != "betrayed") == 0, "RelationsEnabled = false: no meetings, friendships or rivalries (marriages and patrons are decisions)");
+        Check(off.Characters.All(c => c.Relations.Count == 0 || c.Relations.All(r => (r.Bonds & (Bond.Friend | Bond.Rival)) == 0)) && off.Chronicle.Count(e => e.Type == WorldEventType.Bond && e.Detail != "married" && e.Detail != "widowed" && e.Detail != "patron" && e.Detail != "betrayed") == 0, "RelationsEnabled = false: no meetings, friendships or rivalries (marriages and patrons are decisions)");
     }
 }

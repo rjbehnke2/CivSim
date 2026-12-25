@@ -167,17 +167,18 @@ namespace CivSim.Core.Simulation
 
     public static partial class PolitySystem
     {
-        /// <summary>An old realm of these towns, the first its capital: a chiefdom under a ruler of thirty to fifty, or a
-        /// league. It is as old as its legitimacy says: 20 to 80 years, its house 5 to 20.</summary>
+        /// <summary>An old realm of these towns, the first its capital: a chiefdom under a ruler of
+        /// an age for it and with a family (Offices, Families), or a league. It is as old as its legitimacy says: 20 to 80
+        /// years, its house 5 to 20.</summary>
         internal static void OldRealm(World w, List<Settlement> towns, Pcg32 rng)
         {
             var p = w.Params;
             var cap = towns[0];
             double uKind = rng.NextDouble();
-            int age = 20 + rng.NextInt(61), reign = 5 + rng.NextInt(16), band = 3 + rng.NextInt(2);
-            var from = cap.Main(Math.Max(p.AdultBandMin, Math.Min(p.AdultBandMax, band)));
+            int age = 20 + rng.NextInt(61), reign = 5 + rng.NextInt(16);
+            var from = Offices.Pick(w, cap, CharacterRole.Ruler, Largest(cap, p), Offices.Everyone, out int minAge, out int maxAge);
             bool council = towns.Count > 1 && uKind < p.StartCouncils;
-            if (!council && (from.Count <= 1 || !NotableBudget.Allow(w, cap, CharacterRole.Ruler))) return;
+            if (!council && (from == null || !NotableBudget.Allow(w, cap, CharacterRole.Ruler))) return;
             var pol = Create(w, cap, council ? Government.Council : Government.Chiefdom, WorldEventType.PolityFounded, 0, p.PolityInitialLegitimacy);
             pol.FoundedSeason = -4 * age;
             for (int i = 1; i < towns.Count; i++)
@@ -191,7 +192,7 @@ namespace CivSim.Core.Simulation
             var ch = w.Promoter.Promote(from, new PromotionRequest
             {
                 CohortKey = from.Key, CauseEventId = pol.FoundedEvent, Season = w.Season, CharacterId = w.NextCharacterId++,
-                Temperature = p.RebelTemperature, Candidates = p.RebelCandidates, Profile = Profiles.Ruler(w.Defs),
+                Temperature = p.RebelTemperature, Candidates = p.RebelCandidates, Profile = Profiles.Ruler(w.Defs), MinAge = minAge, MaxAge = maxAge,
             });
             IdeaSystem.TakeIdeas(w, from, ch, rng);
             ch.Role = CharacterRole.Ruler; ch.Settlement = cap.Id; ch.RoseSeason = w.Season;

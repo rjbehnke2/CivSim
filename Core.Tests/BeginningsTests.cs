@@ -158,7 +158,7 @@ public static partial class Program
 
     static void Test_BeginningsWorld()
     {
-        int knowing = 0, towns = 0, pairs = 0, near = 0, inRealm = 0, faithful = 0, realms = 0, faiths = 0;
+        int knowing = 0, towns = 0, pairs = 0, near = 0, inRealm = 0, faithful = 0, realms = 0, faiths = 0, rulers = 0, heirs = 0;
         bool prereqs = true, sizes = true, ruled = true, sound = true; var shapes = new HashSet<string>();
         for (ulong seed = 1; seed <= 20; seed++)
         {
@@ -177,7 +177,11 @@ public static partial class Program
             foreach (var pol in w.Polities)
             {
                 if (pol.Members.Count < 1 || pol.Members.Count > w.Params.StartRealmTowns) sizes = false;
-                if (pol.Government != Government.Council && (pol.Ruler <= 0 || !w.CharacterById(pol.Ruler).Alive)) ruled = false;
+                if (pol.Government == Government.Council) continue;
+                var ruler = pol.Ruler > 0 ? w.CharacterById(pol.Ruler) : null;
+                int r = (int)CivSim.Core.Characters.CharacterRole.Ruler;
+                if (ruler == null || !ruler.Alive || ruler.AgeAt(w.Season) < w.Params.OfficeAgeMin[r] - 1 || ruler.AgeAt(w.Season) > w.Params.OfficeAgeMax[r] + 1) { ruled = false; continue; }
+                rulers++; heirs += w.Children.Count(c => c.Parent == ruler.Id);
             }
             if (w.Season != 0 || w.LivingNotables != w.Characters.Count(c => c.Alive)) sound = false;
             shapes.Add(knowing + "/" + faithful + "/" + inRealm);
@@ -189,6 +193,7 @@ public static partial class Program
         Check(near > 0.25 * pairs, "what is known lies in clusters: a neighbour knows it too in " + ((double)near / pairs).ToString("P0"));
         Check(faiths >= 20 && faithful > 0 && faithful < 0.3 * towns, "a few old faiths, in few towns (" + faiths + " in 20 worlds)");
         Check(realms >= 20 && sizes && ruled && inRealm < 0.3 * towns, "a few small realms with rulers, most towns free (" + realms + " in 20 worlds, " + ((double)inRealm / towns).ToString("P0") + " of towns)");
+        Check(rulers > 0 && heirs > 0, "their rulers are of an age to rule, and have families (" + heirs + " children of " + rulers + ")");
         Check(shapes.Count > 15 && sound, "worlds differ, and start at season 0");
         var old = Newborn(1, 50, 3);
         Check(old.Ideas.Count == 0 && old.Polities.Count == 0 && old.Characters.Count == 0 && old.Settlements.All(s => TechSystem.KnownCount(s) == 0), "a world of rules 3 still begins blank");

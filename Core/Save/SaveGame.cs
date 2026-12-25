@@ -269,14 +269,13 @@ namespace CivSim.Core.Save
                     try
                     {
                         if (defs == null) defs = DataPack.Apply(g.Data);
-                        var w = s.Restore(defs);
+                        var w = s.Restore(defs, true, g.Rules);
                         if (paramsText == null) paramsText = (g.Params ?? JsonValue.Object()).Write(false);
                         if (ObjectJson.Write(w.Params, new SimParams()).Write(false) != paramsText) throw new SnapshotException("a snapshot with other parameters than its save");
                         if (w.Seed != g.Seed) throw new SnapshotException("a snapshot of another seed");
                         if (w.Player.Log.Count != s.LogCount) throw new SnapshotException("a snapshot whose log doesn't match its header");
                         for (int k = 0; k < s.LogCount; k++)
                             if (ActionText(w.Player.Log[k]) != ActionText(g.Log[k])) throw new SnapshotException("a snapshot made on another branch (choice " + (k + 1) + " differs)");
-                        w.Rules = g.Rules;
                         used = s;
                         return w;
                     }

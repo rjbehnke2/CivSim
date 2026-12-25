@@ -262,7 +262,7 @@ namespace CivSim.Viewer
             if (ch.Alive) return "";
             bool dead = ch.Status == CharacterStatus.Dead;
             var ev = x.OfCharacter(ch.Id).LastOrDefault(e => e.CharacterId == ch.Id && e.Type == (dead ? WorldEventType.Death : WorldEventType.Return));
-            return (dead ? "Died" : "Went back to an ordinary life") + (ev != null ? " in year " + World.YearOf(ev.Season) : "") + ", aged " + ch.AgeYears + ". As they last were:\n";
+            return (dead ? "Died" : "Went back to an ordinary life") + (ev != null ? " in year " + World.YearOf(ev.Season) : "") + ", aged " + ch.AgeAt(ch.EndSeason) + ". As they last were:\n";
         }
 
         /// <summary>The Mind summary: mood, personal wealth, decisions taken.</summary>

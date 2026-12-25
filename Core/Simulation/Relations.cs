@@ -291,14 +291,14 @@ namespace CivSim.Core.Simulation
         /// hostile, preferring standing and mutual opinion; null if the character is married or nobody fits.</summary>
         public static Character BestMatch(World w, Character ch)
         {
-            if (ch.SpouseId > 0 && w.CharacterById(ch.SpouseId).Alive) return null;
+            if (!Families.Unmarried(w, ch)) return null;
             int house = HouseKey(ch);
             Character best = null; double score = double.NegativeInfinity;
             foreach (var s in w.Settlements)
                 foreach (var o in s.Notables)
                 {
                     if (o.Id == ch.Id || o.Status != CharacterStatus.Active || HouseKey(o) == house) continue;
-                    if (o.SpouseId > 0 && w.CharacterById(o.SpouseId).Alive) continue;
+                    if (!Families.Unmarried(w, o) || Families.CloseKin(w, ch, o)) continue;
                     if (HasBond(ch, o.Id, Bond.Kin)) continue;
                     double a = Opinion(ch, o.Id), b = Opinion(o, ch.Id);
                     if (a < -0.2 || b < -0.2 || !InReach(w, ch, o)) continue;
@@ -326,6 +326,7 @@ namespace CivSim.Core.Simulation
                 }
             if (a.HouseId < 0) a.HouseId = a.Id;
             if (b.HouseId < 0) b.HouseId = b.Id;
+            Families.Household(w, a); Families.Household(w, b);
             a.SpouseId = b.Id; b.SpouseId = a.Id;
             Ensure(w, a, b).Bonds |= Bond.Spouse | Bond.Kin;
             Get(b, a.Id).Bonds |= Bond.Spouse | Bond.Kin;
@@ -353,7 +354,7 @@ namespace CivSim.Core.Simulation
             return list;
         }
 
-        private static void KinTie(World w, Character a, Character b, double warmth, ulong cause)
+        internal static void KinTie(World w, Character a, Character b, double warmth, ulong cause)
         {
             Ensure(w, a, b).Bonds |= Bond.Kin;
             Get(b, a.Id).Bonds |= Bond.Kin;
@@ -442,7 +443,8 @@ namespace CivSim.Core.Simulation
                 pa.Clients.Remove(ch.Id);
                 var rp = Get(pa, ch.Id); if (rp != null) rp.Bonds &= ~Bond.Client;
             }
-            if (ch.SpouseId > 0) { var sp = w.CharacterById(ch.SpouseId); if (sp.SpouseId == ch.Id) sp.SpouseId = -1; }
+            // One who goes back to ordinary life is still married (Families.Step tells of their death); older rules took them for gone.
+            if (ch.SpouseId > 0 && !(w.Realism && ch.Status == CharacterStatus.Returned)) { var sp = w.CharacterById(ch.SpouseId); if (sp.SpouseId == ch.Id) sp.SpouseId = -1; }
             if (!p.RelationsEnabled) return;
             var killing = Killing(w, ch, out var killer);
             if (killer == null) return;

@@ -372,16 +372,18 @@ namespace CivSim.Core.Simulation
             for (int b = p.AdultBandMin; b <= p.AdultBandMax; b++)
                 foreach (var c in at.Bands[b]) if (c.Key.Occupation == Economy.Soldier && c.Count > 1 && (from == null || c.Count > from.Count)) from = c;
             if (from == null) return;
+            from = Offices.Pick(w, at, CharacterRole.General, from, c => c.Key.Occupation == Economy.Soldier ? c.Count : 0, out int minAge, out int maxAge);
             var req = new PromotionRequest
             {
                 CohortKey = from.Key, CauseEventId = war.LastEvent, Season = w.Season, CharacterId = w.NextCharacterId++,
-                Temperature = p.RebelTemperature, Candidates = p.RebelCandidates, Profile = Profiles.General(w.Defs),
+                Temperature = p.RebelTemperature, Candidates = p.RebelCandidates, Profile = Profiles.General(w.Defs), MinAge = minAge, MaxAge = maxAge,
             };
             var ch = w.Promoter.Promote(from, req);
             IdeaSystem.TakeIdeas(w, from, ch, rng);
             ch.Role = CharacterRole.General; ch.Settlement = at.Id; ch.RoseSeason = w.Season;
             ch.Standing = ch.PeakStanding = p.GeneralInitialStanding;
             w.Characters.Add(ch); at.Notables.Add(ch); w.LivingNotables++; NotableBudget.Admitted(w, ch);
+            Families.Household(w, ch);
             if (attacker) war.AttackerGeneral = ch.Id; else war.DefenderGeneral = ch.Id;
             var ev = w.NewEvent(WorldEventType.General, at, 0);
             ev.CharacterId = ch.Id; ev.War = war.Id; ev.Polity = pol.Id; ev.Causes.Add(war.LastEvent);

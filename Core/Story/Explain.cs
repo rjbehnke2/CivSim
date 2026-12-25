@@ -277,6 +277,8 @@ namespace CivSim.Core.Story
                 case WorldEventType.Riot: return "anger in " + place + " had been building for longer than anyone remembered a reason for.";
                 case WorldEventType.Migration: return "people move toward towns with more food, land and safety.";
                 case WorldEventType.Founding: return "crowded towns send settlers to found new ones on empty land.";
+                case WorldEventType.Bond when e.Detail == "widowed": return Names.Character(w, e.OtherCharacter) + " had long gone back to ordinary life, and died there as people do.";
+                case WorldEventType.Birth: return "a child of the marriage; the chronicle notes the births of ruling houses, for they may rule one day.";
                 case WorldEventType.Split: return "the people of " + place + " had grown too different to stay one community.";
                 default: return Reasons.Usual(w, e) ?? "the chronicle records no cause for it.";
             }
@@ -307,7 +309,7 @@ namespace CivSim.Core.Story
                 if (prev != null)
                 {
                     string deeds = Deeds(x, prev);
-                    sb.Append(" after " + Names.Character(w, prev.Id) + (deeds != null ? ", who " + deeds : ""));
+                    sb.Append((Family.IsParent(w, prev, ch) ? " and child of " : " after ") + Names.Character(w, prev.Id) + (deeds != null ? ", who " + deeds : ""));
                 }
             }
             sb.Append(".");
