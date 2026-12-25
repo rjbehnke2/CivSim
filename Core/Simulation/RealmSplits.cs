@@ -16,24 +16,43 @@ namespace CivSim.Core.Simulation
         public const ulong SplitStreamTag = 0x5B17;
 
         /// <summary>What weighs for and against a realm breaking apart, each 0..1, and the chance (SimParams.Realms).</summary>
-        public struct SplitRisk { public double Size, Age, Rivals, Weak, Faiths, Ways, Conquests, Heir, Chance; }
+        public struct SplitRisk { public int Heirs; public double Size, Age, Rivals, Weak, Faiths, Ways, Conquests, Heir, Chance; }
+
+        /// <summary>A realm's ruler and house before the year's succession.</summary>
+        private struct Throne
+        {
+            public int Ruler, Dynasty, Since;
+            public double[] Axes;
+            public Throne(Polity pol) { Ruler = pol.Ruler; Dynasty = pol.Dynasty; Since = pol.DynastySince; Axes = pol.DynastyAxes; }
+            public void Restore(Polity pol) { pol.Ruler = Ruler; pol.Dynasty = Dynasty; pol.DynastySince = Since; pol.DynastyAxes = Axes; }
+        }
 
         /// <summary>After a year's rule and succession: did the ruler just go (in a league without one, its leading elder),
         /// and if so does the realm break apart?</summary>
-        private static void Inheritance(World w, Polity pol, int before, Pcg32 rng)
+        private static void Inheritance(World w, Polity pol, Throne old, Pcg32 rng)
         {
             var p = w.Params;
             if (pol.Members.Count < p.SplitMinTowns) return;
             var own = new Pcg32(SeedMix.Of(w.Seed, (ulong)(uint)w.Season, SplitStreamTag, (ulong)pol.Id));
             double uElder = own.NextDouble(), uSplit = own.NextDouble();
-            bool elder = pol.Government == Government.Council && before <= 0 && pol.Ruler <= 0 && uElder * p.SplitElderYears < 1;
-            if (!elder && (before <= 0 || pol.Ruler == before)) return;
-            var risk = Risk(w, pol);
-            if (uSplit < risk.Chance) Split(w, pol, before, risk, own, rng);
+            bool elder = pol.Government == Government.Council && old.Ruler <= 0 && pol.Ruler <= 0 && uElder * p.SplitElderYears < 1;
+            if (!elder && (old.Ruler <= 0 || pol.Ruler == old.Ruler)) return;
+            // The old ruler's kin who were passed over: they have a claim, whoever now holds the capital.
+            var kin = new List<Claimant>();
+            if (pol.Government == Government.Chiefdom)
+            {
+                var now = new Throne(pol);
+                old.Restore(pol);
+                kin = Families.Claimants(w, pol); // the new ruler is no longer among them
+                now.Restore(pol);
+            }
+            var heir = pol.Ruler > 0 ? Families.Of(w, w.CharacterById(pol.Ruler)) : null;
+            var risk = Risk(w, pol, pol.Legitimacy, kin.Count, heir != null && (heir.Parent == old.Ruler || heir.OtherParent == old.Ruler));
+            if (uSplit < risk.Chance) Split(w, pol, old, kin, risk, own, rng);
         }
 
-        /// <summary>The people who could dispute the rule of a realm: its strong riot leaders, generals and merchants, and
-        /// grown members of the ruling house. (Rulers' children belong here once they have names.)</summary>
+        /// <summary>The strong people of a realm who could dispute its rule, besides the ruler's kin (Families.Claimants): riot
+        /// leaders, generals and merchants.</summary>
         public static List<Character> Rivals(World w, Polity pol)
         {
             var list = new List<Character>();
@@ -41,7 +60,7 @@ namespace CivSim.Core.Simulation
                 foreach (var n in w.Settlements[id - 1].Notables)
                 {
                     if (n.Status != CharacterStatus.Active || n.Id == pol.Ruler || n.Role == CharacterRole.Priest || n.Role == CharacterRole.Prophet) continue;
-                    if (n.Standing >= w.Params.SplitRivalStanding || (pol.Dynasty > 0 && n.HouseId == pol.Dynasty)) list.Add(n);
+                    if (n.Standing >= w.Params.SplitRivalStanding) list.Add(n);
                 }
             return list;
         }
@@ -52,13 +71,21 @@ namespace CivSim.Core.Simulation
         /// <summary>As above, were its legitimacy this.</summary>
         public static SplitRisk Risk(World w, Polity pol, double legitimacy)
         {
+            var kin = pol.Government == Government.Chiefdom ? Families.Claimants(w, pol) : new List<Claimant>();
+            return Risk(w, pol, legitimacy, Math.Max(0, kin.Count - 1), kin.Count > 0 && kin[0].OfRuler);
+        }
+
+        /// <summary>heirs: the kin passed over; clear: the old ruler's own child follows.</summary>
+        private static SplitRisk Risk(World w, Polity pol, double legitimacy, int heirs, bool clear)
+        {
             var p = w.Params;
             var r = new SplitRisk();
             int n = pol.Members.Count;
             if (n < p.SplitMinTowns) return r;
             r.Size = Math.Min(1, (n - p.SplitMinTowns + 1.0) / Math.Max(1, p.SplitBigTowns - p.SplitMinTowns + 1));
             r.Age = Math.Min(1, (w.Season - pol.FoundedSeason) / (4.0 * Math.Max(1, p.SplitAgeYears)));
-            r.Rivals = Math.Min(1, Rivals(w, pol).Count / (double)Math.Max(1, p.SplitRivalCount));
+            r.Heirs = heirs;
+            r.Rivals = Math.Min(1, (heirs + Rivals(w, pol).Count) / (double)Math.Max(1, p.SplitRivalCount));
             r.Weak = 1 - legitimacy;
             int faith = FaithOf(w, pol);
             var home = Ways(w, w.Settlements[pol.Capital - 1]);
@@ -75,8 +102,9 @@ namespace CivSim.Core.Simulation
             }
             if (pop > 0) { r.Faiths = other / pop; r.Ways = Math.Min(1, ways / pop / p.SplitWaysReference); }
             r.Conquests = Conquered(w, pol, p.SplitConquestYears) / (double)n;
-            // A house long on the throne has an heir all accept; a new one, a temple and a league have to choose.
-            if (pol.Government == Government.Chiefdom && pol.Dynasty > 0) r.Heir = Math.Min(1, (w.Season - pol.DynastySince) / (4.0 * p.LegitDynastyYears));
+            // A house long on the throne has an heir all accept, most of all the ruler's own child; a new house, a temple and a
+            // league have to choose.
+            if (pol.Government == Government.Chiefdom && pol.Dynasty > 0) r.Heir = Math.Min(1, (w.Season - pol.DynastySince) / (4.0 * p.LegitDynastyYears)) * (clear ? 1 : 0.5);
             r.Chance = r.Size * r.Age * Clamp(p.SplitBase + p.SplitRivals * r.Rivals + p.SplitWeak * r.Weak + p.SplitFaiths * r.Faiths
                 + p.SplitWays * r.Ways + p.SplitConquests * r.Conquests - p.SplitHeir * r.Heir, 0, p.SplitMax);
             return r;
@@ -103,7 +131,7 @@ namespace CivSim.Core.Simulation
             return towns.Count;
         }
 
-        private static void Split(World w, Polity pol, int before, SplitRisk risk, Pcg32 own, Pcg32 rng)
+        private static void Split(World w, Polity pol, Throne old, List<Claimant> kin, SplitRisk risk, Pcg32 own, Pcg32 rng)
         {
             var p = w.Params;
             var parts = Parts(w, pol);
@@ -114,7 +142,7 @@ namespace CivSim.Core.Simulation
             int towns = pol.Members.Count;
             var ev = w.NewEvent(WorldEventType.RealmSplit, cap, 1 - parts[0].Count / (double)towns);
             ev.Polity = pol.Id; ev.CharacterId = pol.Ruler > 0 ? pol.Ruler : -1; ev.Detail = Reasons(p, risk);
-            ulong gone = before > 0 ? DeathOf(w, before) : 0;
+            ulong gone = old.Ruler > 0 ? DeathOf(w, old.Ruler) : 0;
             if (gone != 0) ev.Causes.Add(gone);
 
             var rivals = Rivals(w, pol);
@@ -122,8 +150,12 @@ namespace CivSim.Core.Simulation
             for (int k = 1; k < parts.Count; k++)
             {
                 var seat = w.Settlements[parts[k][0] - 1];
+                // The next of the old ruler's kin to have a claim goes there to lead it; else someone strong of that town.
+                kin.RemoveAll(c => c.Risen != null ? c.Risen.Role == CharacterRole.Ruler : c.Child.CharacterId > 0); // they lead another part
+                bool heir = kin.Count > 0;
+                if (heir) { MoveTo(w, kin[0], seat); kin.RemoveAt(0); }
                 Character rival = null;
-                foreach (var c in rivals) if (c.Settlement == seat.Id && (rival == null || c.Standing > rival.Standing)) rival = c;
+                if (!heir) foreach (var c in rivals) if (c.Settlement == seat.Id && (rival == null || c.Standing > rival.Standing)) rival = c;
                 var temple = ReligionSystem.TempleOf(w, seat);
                 bool holy = pol.Government == Government.Theocracy && temple != null && temple.HighPriest > 0;
                 foreach (int id in parts[k]) RemoveMember(w, pol, w.Settlements[id - 1]);
@@ -136,10 +168,9 @@ namespace CivSim.Core.Simulation
                 else if (rival != null) Crown(w, np, rival, np.FoundedEvent, "claimed the succession to a broken realm");
                 else
                 {
-                    // Another heir of the old house, or in a league its leading merchant if it has one.
-                    np.Dynasty = pol.Government == Government.Chiefdom ? pol.Dynasty : -1;
-                    np.DynastyAxes = pol.DynastyAxes; np.DynastySince = pol.DynastySince;
-                    if (np.Government == Government.Chiefdom) np.Ruler = before;
+                    // That heir (Families.Heir), or a kinsman drawn from the town; in a league its leading merchant if any.
+                    if (np.Government == Government.Chiefdom) old.Restore(np);
+                    if (pol.Government != Government.Chiefdom) np.Dynasty = -1;
                     Rule(w, np, 1, rng);
                     np.Legitimacy = p.SplitLegitimacy;
                 }
@@ -179,13 +210,26 @@ namespace CivSim.Core.Simulation
             return 0;
         }
 
+        /// <summary>A claimant goes to live in the town whose people back them.</summary>
+        private static void MoveTo(World w, Claimant c, Settlement to)
+        {
+            if (c.Risen != null)
+            {
+                if (c.Risen.Settlement != to.Id) ActionSystem.MoveTo(w, c.Risen, w.Settlements[c.Risen.Settlement - 1], to);
+            }
+            else if (c.Child.Settlement != to.Id)
+            {
+                w.Settlements[c.Child.Settlement - 1].Children.Remove(c.Child); to.Children.Add(c.Child); c.Child.Settlement = to.Id;
+            }
+        }
+
         /// <summary>Why it broke apart, the strongest reasons first ("a weak hold on the people, rival claimants").</summary>
         private static string Reasons(SimParams p, SplitRisk r)
         {
             var all = new List<(double x, string why)>
             {
                 (p.SplitWeak * Math.Max(0, r.Weak - 0.4), "the old rule had lost the people's trust"),
-                (p.SplitRivals * r.Rivals * 0.8, "strong rivals claimed the rule"),
+                (p.SplitRivals * r.Rivals * 0.8, r.Heirs > 0 ? "more than one heir claimed the rule" : "strong rivals claimed the rule"),
                 (p.SplitFaiths * r.Faiths, "its towns held different faiths"),
                 (p.SplitWays * Math.Max(0, r.Ways - 0.3), "its towns had grown apart in their ways"),
                 (p.SplitConquests * r.Conquests, "towns lately conquered had no love for it"),

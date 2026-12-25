@@ -238,7 +238,7 @@ namespace CivSim.Editor
                 string mind = ui.CharacterMindText;
                 // Someone gone has a line of its own first: when, and at what age.
                 var gone = ch.Alive ? null : w.Chronicle.LastOrDefault(e => e.CharacterId == ch.Id && e.Type == (ch.Status == CharacterStatus.Dead ? WorldEventType.Death : WorldEventType.Return));
-                string goneLine = ch.Alive ? "" : (ch.Status == CharacterStatus.Dead ? "Died" : "Went back to an ordinary life") + (gone != null ? " in year " + World.YearOf(gone.Season) : "") + ", aged " + ch.AgeYears + ". As they last were:\n";
+                string goneLine = ch.Alive ? "" : (ch.Status == CharacterStatus.Dead ? "Died" : "Went back to an ordinary life") + (gone != null ? " in year " + World.YearOf(gone.Season) : "") + ", aged " + ch.AgeAt(ch.EndSeason) + ". As they last were:\n";
                 if (!mind.StartsWith(goneLine + "Mood " + S2(ch.Mood) + " (") || !mind.Contains("Personal wealth " + T1(ch.Wealth) + " goods") || !mind.Contains("Decisions taken " + ch.Decisions)
                     || !mind.Contains("(" + decs.Count + " in the chronicle)")) miss(n + " mind text '" + mind + "'");
                 for (int k = 0; k < 4; k++)

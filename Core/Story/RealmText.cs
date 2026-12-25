@@ -38,18 +38,35 @@ namespace CivSim.Core.Story
             return null;
         }
 
+        /// <summary>" (child of Missa)" for a claimant who was the old ruler's child, " (kin of Missa)" for another of the
+        /// house, else "".</summary>
+        private static string Kin(StoryIndex x, WorldEvent split, int claimant)
+        {
+            var w = x.World;
+            foreach (var id in split.Causes)
+                if (x.Event(id) is WorldEvent d && d.CharacterId >= 0)
+                {
+                    var c = Names.Find(w, claimant); var ruler = Names.Find(w, d.CharacterId);
+                    if (c == null || ruler == null) return "";
+                    var born = Families.Of(w, c);
+                    if (born != null && (born.Parent == ruler.Id || born.OtherParent == ruler.Id)) return " (child of " + Names.Given(w, ruler.Id) + ")";
+                    return c.HouseId >= 0 && c.HouseId == ruler.HouseId ? " (kin of " + Names.Given(w, ruler.Id) + ")" : "";
+                }
+            return "";
+        }
+
         internal static void Split(StoryIndex x, WorldEvent e, string who, int place, out string noun, out string sentence, List<string> facts)
         {
             var w = x.World;
             string realm = Names.Polity(w, e.Polity), gone = Gone(x, e, place);
             var founded = Founded(x, e);
             noun = "the breaking of " + realm + " in " + Number(founded.Count + 1);
-            sentence = realm + " broke in " + Number(founded.Count + 1) + " over " + Prize(w, e) + (gone != null ? " when " + gone + " was gone" : " when its leading elder died");
+            sentence = realm + " broke in " + Number(founded.Count + 1) + " over " + Prize(w, e) + (gone != null ? " when " + gone + " was gone" : " when its leading elder was gone");
             var held = new List<string> { (who ?? "its elders") + " kept " + Names.Settlement(w, e.Settlement) };
             foreach (var f in founded)
             {
                 bool named = f.CharacterId >= 0;
-                held.Add((named ? Names.CharacterIn(w, f.CharacterId, place) + " took " + Names.Settlement(w, f.Settlement) : "the elders of " + Names.Settlement(w, f.Settlement) + " took it")
+                held.Add((named ? Names.CharacterIn(w, f.CharacterId, place) + Kin(x, e, f.CharacterId) + " took " + Names.Settlement(w, f.Settlement) : "the elders of " + Names.Settlement(w, f.Settlement) + " took it")
                     + (f.Severity > 1 ? " and " + Text.Plural((long)f.Severity - 1, "other town") : ""));
             }
             facts.Add(Text.Join(held));
@@ -64,7 +81,7 @@ namespace CivSim.Core.Story
             string old = Names.Polity(x.World, split.Polity), towns = " with " + Text.Plural((long)Math.Max(1, e.Severity), "town");
             string prize = Prize(x.World, split);
             if (who == null) return realm + " broke from " + old + " at " + place + towns;
-            return who + " claimed " + (prize == "the throne" ? "the throne of " + old : "to lead " + old) + " and founded " + realm + " at " + place + towns;
+            return who + Kin(x, split, e.CharacterId) + " claimed " + (prize == "the throne" ? "the throne of " + old : "to lead " + old) + " and founded " + realm + " at " + place + towns;
         }
 
         private static WorldEvent SplitBehind(StoryIndex x, WorldEvent e)
@@ -80,8 +97,8 @@ namespace CivSim.Core.Story
             string gone = Gone(x, e, e.Settlement);
             var claims = new List<string>();
             claims.Add(e.CharacterId >= 0 ? Names.CharacterIn(w, e.CharacterId, e.Settlement) : "the elders of " + Names.Settlement(w, e.Settlement));
-            foreach (var f in Founded(x, e)) claims.Add(f.CharacterId >= 0 ? Names.CharacterIn(w, f.CharacterId, e.Settlement) : "the elders of " + Names.Settlement(w, f.Settlement));
-            return "What was disputed: " + Prize(w, e) + (gone != null ? ", after " + gone : ", after its leading elder died") + ". " + Text.Cap(Text.Join(claims)) + " would not accept one another"
+            foreach (var f in Founded(x, e)) claims.Add(f.CharacterId >= 0 ? Names.CharacterIn(w, f.CharacterId, e.Settlement) + Kin(x, e, f.CharacterId) : "the elders of " + Names.Settlement(w, f.Settlement));
+            return "What was disputed: " + Prize(w, e) + (gone != null ? ", after " + gone : ", after its leading elder was gone") + ". " + Text.Cap(Text.Join(claims)) + " would not accept one another"
                 + (e.Detail != null ? ", because " + e.Detail : "") + ".";
         }
 

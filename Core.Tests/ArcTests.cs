@@ -334,6 +334,7 @@ public static partial class Program
     {
         // In a real run, characters without ambitions have the same sections as before M12.
         var rw = SmallWorld(31, 8, p => { p.IdeaFoundRate = 0.05; p.AmbitionRate = 0; }); // nobody takes up an ambition
+        rw = World.Create(rw.Defs, rw.Params, rw.Seed, 3); // rules 4 add a Family section (PeopleTests)
         Simulator.Run(rw, 4 * 80);
         var rx = new StoryIndex(rw);
         int plain = 0, shaped = 0;

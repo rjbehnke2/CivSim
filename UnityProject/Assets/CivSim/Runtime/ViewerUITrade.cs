@@ -352,7 +352,7 @@ namespace CivSim.Viewer
 
         public static string MerchantLine(World w, Character ch)
         {
-            return Names.Character(w, ch.Id) + ", " + ch.AgeYears + ", " + (ch.Alive ? "in " : "of ") + Names.Settlement(w, ch.Settlement) + (ch.Alive ? "" : " (" + ch.Status.ToString().ToLowerInvariant() + ")")
+            return Names.Character(w, ch.Id) + ", " + ch.AgeAt(ch.Alive ? w.Season : ch.EndSeason) + ", " + (ch.Alive ? "in " : "of ") + Names.Settlement(w, ch.Settlement) + (ch.Alive ? "" : " (" + ch.Status.ToString().ToLowerInvariant() + ")")
                 + ", standing " + F2(ch.Standing);
         }
 

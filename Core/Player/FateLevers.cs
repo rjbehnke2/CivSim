@@ -439,10 +439,11 @@ namespace CivSim.Core.Player
             for (int b = p.AdultBandMin; b <= p.AdultBandMax && b < s.BandCount; b++)
                 foreach (var c in s.Bands[b]) if (c.Count > 1 && (from == null || c.Count > from.Count)) from = c;
             if (from == null) return null;
+            from = Offices.Pick(w, s, CharacterRole.Prophet, from, Offices.Everyone, out int minAge, out int maxAge);
             var req = new PromotionRequest
             {
                 CohortKey = from.Key, CauseEventId = ev.Id, Season = w.Season, CharacterId = w.NextCharacterId++,
-                Temperature = p.PriestTemperature, Candidates = p.RebelCandidates, Profile = Profiles.Prophet(w.Defs),
+                Temperature = p.PriestTemperature, Candidates = p.RebelCandidates, Profile = Profiles.Prophet(w.Defs), MinAge = minAge, MaxAge = maxAge,
             };
             var ch = w.Promoter.Promote(from, req);
             IdeaSystem.TakeIdeas(w, from, ch, rng);

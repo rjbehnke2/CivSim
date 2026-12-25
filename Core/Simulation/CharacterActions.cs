@@ -177,7 +177,7 @@ namespace CivSim.Core.Simulation
 
         private static bool Unmarried(World w, Character c)
         {
-            return c.SpouseId <= 0 || !w.CharacterById(c.SpouseId).Alive;
+            return Families.Unmarried(w, c);
         }
 
         private static Character MarriageMatch(World w, Character ch, Settlement s)
@@ -189,7 +189,7 @@ namespace CivSim.Core.Simulation
             {
                 if (o == ch || o.Status != CharacterStatus.Active || !Unmarried(w, o) || o.AgeYears < p.MarryAgeMin || o.AgeYears > p.MarryAgeMax) continue;
                 if (ch.HouseId >= 0 && o.HouseId == ch.HouseId) continue;
-                if (RelationSystem.HasBond(ch, o.Id, Bond.Kin)) continue;
+                if (RelationSystem.HasBond(ch, o.Id, Bond.Kin) || Families.CloseKin(w, ch, o)) continue;
                 double theirs = RelationSystem.Opinion(o, ch.Id);
                 if (theirs < p.MarryOpinionMin) continue;
                 double score = o.Standing + 0.5 * RelationSystem.Opinion(ch, o.Id) + (o.HouseId >= 0 ? 0.1 : 0) - (o.Settlement != ch.Settlement ? 0.05 : 0);
@@ -1037,7 +1037,7 @@ namespace CivSim.Core.Simulation
 
         /// <summary>A notable moves to another town (settlers, defectors): the town lists, and the posts that tie them
         /// to the old one (a faction they lead, a war's command, a plot, a council's lead).</summary>
-        private static void MoveTo(World w, Character ch, Settlement from, Settlement to)
+        internal static void MoveTo(World w, Character ch, Settlement from, Settlement to)
         {
             from.Notables.Remove(ch);
             to.Notables.Add(ch);

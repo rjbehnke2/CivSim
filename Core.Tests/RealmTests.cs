@@ -12,6 +12,7 @@ public static partial class Program
     static void RealmTests()
     {
         Run("Realms: a disputed succession breaks a large realm into connected realms with rulers and their share", Test_RealmSplit);
+        Run("Realms: a child of the ruler who is passed over leads a breakaway, still who they were", Test_SiblingSplit);
         Run("Realms: what makes a split likelier, and what does not", Test_SplitRisk);
         Run("Realms: the parts claim the whole or part in peace, and a war between them cites the split", Test_SplitAftermath);
         Run("Realms: a league breaks apart too, when its elder dies", Test_LeagueSplit);
@@ -88,6 +89,29 @@ public static partial class Program
         Check(old.Chronicle.All(e => e.Type != WorldEventType.RealmSplit), "a world under older rules never sees one");
     }
 
+    static void Test_SiblingSplit()
+    {
+        var w = BigRealm(out var pol);
+        w.Params.SuccessionDispute = 0; // the eldest follows
+        var ruler = w.CharacterById(pol.Ruler);
+        foreach (int id in pol.Members) w.Settlements[id - 1].Children.Clear();
+        var heirs = new List<Child>();
+        for (int i = 0; i < 2; i++)
+        {
+            var c = new Child { Id = w.Children.Count + 1, Parent = ruler.Id, HouseId = pol.Dynasty, BirthSeason = w.Season - 4 * (30 - 5 * i), Birthplace = pol.Capital, Settlement = pol.Capital };
+            w.Children.Add(c); w.Settlements[pol.Capital - 1].Children.Add(c); ruler.Children++; heirs.Add(c);
+        }
+        int n = w.Polities.Count, house = pol.Dynasty;
+        var ev = BreakRealm(w, pol);
+        Check(ev != null && w.Polities.Count > n && heirs.All(c => c.CharacterId > 0), "both children rose");
+        if (ev == null || heirs[1].CharacterId <= 0) return;
+        var second = w.CharacterById(heirs[1].CharacterId); var np = w.Polities[n];
+        Check(pol.Ruler == heirs[0].CharacterId && np.Ruler == second.Id, "the eldest kept the capital and the younger leads a breakaway");
+        Check(second.HouseId == house && np.Dynasty == house && second.BirthSeason == heirs[1].BirthSeason && Names.Given(w, second.Id) == Names.ChildGiven(w, heirs[1].Id) && second.Settlement == np.Capital, "with their own name, house and birth");
+        string told = EventText.Sentence(new StoryIndex(w), ev);
+        Check(told.Contains(Names.Given(w, second.Id)) && told.Contains("(child of " + Names.Given(w, ruler.Id) + ")") && ev.Detail.Contains("more than one heir"), told + " " + ev.Detail);
+    }
+
     static void Test_SplitRisk()
     {
         var w = BigRealm(out var pol);
@@ -146,7 +170,7 @@ public static partial class Program
         PolitySystem.Step(w);
         var ev = w.Chronicle.LastOrDefault(e => e.Type == WorldEventType.RealmSplit && e.Polity == pol.Id);
         Check(ev != null, "a great league breaks apart");
-        if (ev != null) Check(EventText.Sentence(new StoryIndex(w), ev).Contains("when its leading elder died"), EventText.Sentence(new StoryIndex(w), ev));
+        if (ev != null) Check(EventText.Sentence(new StoryIndex(w), ev).Contains("when its leading elder was gone"), EventText.Sentence(new StoryIndex(w), ev));
     }
 
     static void Test_RaidGuard()

@@ -91,8 +91,9 @@ namespace CivSim.Core.Save
 
         /// <summary>The world this snapshot holds, with `defs` (the save's data pack, already installed: Replay does
         /// both). With check, the restored world's state hash must be the snapshot's. Throws SnapshotException when the
-        /// snapshot is from another build or another data pack, or damaged.</summary>
-        public World Restore(WorldDefs defs, bool check = true)
+        /// snapshot is from another build or another data pack, or damaged. rules: those the world was begun under, which the
+        /// save keeps and the snapshot doesn't (World.Rules); its hash depends on them.</summary>
+        public World Restore(WorldDefs defs, bool check = true, int rules = World.CurrentRules)
         {
             byte[] raw;
             try { raw = Inflate(Data); }
@@ -115,6 +116,7 @@ namespace CivSim.Core.Save
                 var w = g.Ref() as World;
                 if (w == null || w.Season != Season) throw new SnapshotException("a damaged snapshot (no world at season " + Season + ")");
                 if (!ReferenceEquals(w.Defs, defs)) throw new SnapshotException("a snapshot whose world has other definitions");
+                w.Rules = rules;
                 if (check && w.StateHash() != Hash) throw new SnapshotException("a snapshot that doesn't restore to its hash (" + w.StateHash().ToString("x16") + " vs " + Hash.ToString("x16") + ")");
                 return w;
             }

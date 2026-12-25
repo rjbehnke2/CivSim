@@ -56,6 +56,7 @@ public static partial class Program
     static void Test_MindGrudges()
     {
         var w = SmallWorld(96, 8);
+        w = World.Create(w.Defs, w.Params, w.Seed, 3); // this small world has an active notable at year 40 under these rules
         while (w.Season < 0) Simulator.Step(w);
         Simulator.Run(w, 4 * 40);
         var ch = w.Characters.FirstOrDefault(c => c.Status == CharacterStatus.Active);

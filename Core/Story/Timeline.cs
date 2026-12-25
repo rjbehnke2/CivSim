@@ -152,6 +152,7 @@ namespace CivSim.Core.Story
                         case "betrayed": return 1.0;
                         case "feud inherited": return 0.6;
                         case "married": return 0.5;
+                        case "widowed": return 0.1;
                         case "reconciled": return 0.5;
                         default: return 0.25;
                     }
@@ -161,6 +162,7 @@ namespace CivSim.Core.Story
                     double vf = victim != null ? 0.5 * victim.PeakStanding + (victim.Role == CharacterRole.Ruler ? 0.6 : 0) : 0;
                     return e.Detail == "killed" ? 2.2 + vf : e.Detail == "failed and was executed" ? 1.3 + 0.5 * vf : 0.9 + 0.5 * vf;
                 }
+                case WorldEventType.Birth: return 0.25;
                 default: return 1 + dead;
             }
         }
@@ -378,6 +380,7 @@ namespace CivSim.Core.Story
             (WorldEventType.Ambition, "ambition taken up or ended", "ambitions taken up or ended", false),
             (WorldEventType.Decision, "notable's decision", "notables' decisions", false),
             (WorldEventType.Bond, "tie made or broken", "ties made or broken", false),
+            (WorldEventType.Birth, "birth in a ruling house", "births in ruling houses", false),
             (WorldEventType.Assassination, "assassination or attempt", "assassinations and attempts", true),
         };
 
