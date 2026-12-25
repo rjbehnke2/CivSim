@@ -14,14 +14,14 @@ What testing has found that is still open, and what the owner has decided. The g
 | Q6 | 2026-12-24 | Should the score reward thrift? | |
 | Q7 | 2026-12-24 | Which names to block? (list in the report) | |
 | Q8 | 2026-12-24 | Should rewording a goal or lever make old saves replay on loading? | |
-| Q9 | 2026-12-24 | Realism: should great realms fall (split at disputed successions, strain with size)? One realm holds nearly the whole world by year 1,000 | |
-| Q10 | 2026-12-24 | Realism: should offices have age ranges? 98% of high priests, 93% of generals and 87% of rulers take office before 30 | |
-| Q11 | 2026-12-24 | Realism: who should be notable? 7 in 10 are high priests | |
-| Q12 | 2026-12-24 | Realism: should couples have children, with heirs drawn from them? | |
-| Q13 | 2026-12-24 | May K12, K13 and K14 be fixed, though it changes what existing seeds do and may affect old saves? | |
-| Q14 | 2026-12-24 | Realism: should "Why?" tell the reasons the rules weighed when no event is behind them? 61% of wars cite none | |
-| Q15 | 2026-12-24 | Realism: should worlds begin with some techniques, faiths and realms? | |
-| Q16 | 2026-12-24 | Realism: raids: told as a share of the town, rarer inside strong realms, or bands with homes? | |
+| Q9 | 2026-12-24 | Realism: should great realms fall (split at disputed successions, strain with size)? One realm holds nearly the whole world by year 1,000 | Yes: split at disputed successions first (2026-12-24) |
+| Q10 | 2026-12-24 | Realism: should offices have age ranges? 98% of high priests, 93% of generals and 87% of rulers take office before 30 | Yes, a range for each office (2026-12-24) |
+| Q11 | 2026-12-24 | Realism: who should be notable? 7 in 10 are high priests | Leading priests only, then governors, landowners and scholars. Kinds of leader (kings, presidents, dictators) are a long-term idea, not now (2026-12-24) |
+| Q12 | 2026-12-24 | Realism: should couples have children, with heirs drawn from them? | Yes, ruling families first (2026-12-24) |
+| Q13 | 2026-12-24 | May K12, K13 and K14 be fixed, though it changes what existing seeds do and may affect old saves? | Yes, all in one release (2026-12-24) |
+| Q14 | 2026-12-24 | Realism: should "Why?" tell the reasons the rules weighed when no event is behind them? 61% of wars cite none | Yes (2026-12-24) |
+| Q15 | 2026-12-24 | Realism: should worlds begin with some techniques, faiths and realms? | Yes (2026-12-24) |
+| Q16 | 2026-12-24 | Realism: raids: told as a share of the town, rarer inside strong realms, or bands with homes? | Deaths as a share of the town, and rarer inside strong realms (2026-12-24) |
 
 ## Known issues
 

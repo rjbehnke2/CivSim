@@ -22,13 +22,14 @@ namespace CivSim.Core.Save
     ///
     /// Version 3 (DESIGN 6.38) has the same layout and marks a rule that changed: what becomes of notables in an emptied
     /// town. Games begun under an older version keep the old rule, and version 2, however long they are played on.
+    /// Version 4 (DESIGN 6.41) marks the realism rules in the same way (World.Rules).
     /// </summary>
     public sealed class SaveGame
     {
-        /// <summary>2 (M16): snapshots. 3: the notables of an emptied town die (World.OldEmptyTowns). Older saves still load.</summary>
-        public const int FormatVersion = 3;
-        /// <summary>Whether this is a save of a game begun under the old rule for emptied towns.</summary>
-        internal bool OldEmptyTowns { get { return Version < 3; } }
+        /// <summary>2 (M16): snapshots. 3: the notables of an emptied town die. 4: the realism rules. World.Rules has each. Older saves still load.</summary>
+        public const int FormatVersion = World.CurrentRules;
+        /// <summary>The rules the game was begun under (World.Rules).</summary>
+        internal int Rules { get { return Math.Max(2, Version); } }
 
         public int Version = FormatVersion;
         public ulong Seed;
@@ -56,7 +57,7 @@ namespace CivSim.Core.Save
         {
             var g = new SaveGame
             {
-                Version = w.OldEmptyTowns ? 2 : FormatVersion, Seed = w.Seed, Params = ObjectJson.Write(w.Params, new SimParams()), Data = data ?? DataPack.Current, // the installed pack, if any: worlds are made with it
+                Version = w.Rules, Seed = w.Seed, Params = ObjectJson.Write(w.Params, new SimParams()), Data = data ?? DataPack.Current, // the installed pack, if any: worlds are made with it
                 Season = w.Season, Hash = w.StateHash(), Name = name,
             };
             foreach (var a in w.Player.Log) g.Log.Add(Copy(a));
@@ -240,7 +241,7 @@ namespace CivSim.Core.Save
         public static World Begin(SaveGame g)
         {
             var defs = DataPack.Apply(g.Data); // null: the built-in tables (reset, should a pack be installed)
-            return World.Create(defs, Params(g), g.Seed, g.OldEmptyTowns);
+            return World.Create(defs, Params(g), g.Seed, g.Rules);
         }
 
         /// <summary>
@@ -275,7 +276,7 @@ namespace CivSim.Core.Save
                         if (w.Player.Log.Count != s.LogCount) throw new SnapshotException("a snapshot whose log doesn't match its header");
                         for (int k = 0; k < s.LogCount; k++)
                             if (ActionText(w.Player.Log[k]) != ActionText(g.Log[k])) throw new SnapshotException("a snapshot made on another branch (choice " + (k + 1) + " differs)");
-                        w.OldEmptyTowns = g.OldEmptyTowns;
+                        w.Rules = g.Rules;
                         used = s;
                         return w;
                     }
@@ -314,7 +315,7 @@ namespace CivSim.Core.Save
         public static World To(SaveGame g, int season, World w, Action<World> step)
         {
             if (season > g.Season) season = g.Season;
-            w.OldEmptyTowns = g.OldEmptyTowns; // for a world the caller made itself
+            w.Rules = g.Rules; // for a world the caller made itself
             int next = w.Player.Log.Count; // M16: a restored world has made its first choices already (0 for a new one)
             while (true)
             {

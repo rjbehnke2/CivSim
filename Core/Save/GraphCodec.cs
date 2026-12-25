@@ -611,6 +611,37 @@ namespace CivSim.Core.Save
         private readonly IList<object> _ext;
         private readonly GraphCodec.Shape[] _types;
 
+        /// <summary>How to read a type that has gained fields since the snapshot was written: which of its fields are
+        /// there, in order, and which are not and take the value a new object has.</summary>
+        private sealed class Plan { public int[] There, Added; public bool New; }
+        private Dictionary<Type, Plan> _plans; // null when no type has changed
+
+        /// <summary>Fields may only have been added: one gone, renamed or of another type refuses the snapshot.</summary>
+        private static Plan PlanFor(GraphCodec.Shape s, string name, string schema)
+        {
+            var here = (s.Schema ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+            var saved = schema.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+            var there = new List<int>(); var added = new List<int>();
+            for (int i = 0; i < here.Length; i++) if (there.Count < saved.Length && here[i] == saved[there.Count]) there.Add(i); else added.Add(i);
+            if (there.Count < saved.Length || s.Fields == null)
+                throw new SnapshotException("the snapshot's " + name + " has other fields than this build's (" + FirstDifference(schema, s.Schema ?? "") + ")");
+            return new Plan { There = there.ToArray(), Added = added.ToArray(), New = s.Type.IsValueType || s.Type.GetConstructor(Type.EmptyTypes) != null };
+        }
+
+        /// <summary>As Fields, for a type that has gained some (a fresh object each time: a list must not be shared).</summary>
+        private object Fields(GraphCodec.Shape s, object o, Plan plan)
+        {
+            foreach (int i in plan.There) s.Fields[i].SetValue(o, Value(s.FieldTypes[i]));
+            var made = plan.New ? Activator.CreateInstance(s.Type) : null;
+            foreach (int i in plan.Added)
+            {
+                var t = s.FieldTypes[i];
+                s.Fields[i].SetValue(o, made != null ? s.Fields[i].GetValue(made)
+                    : t.IsValueType || (!t.IsArray && t != typeof(string) && t.GetConstructor(Type.EmptyTypes) != null) ? Activator.CreateInstance(t) : null);
+            }
+            return o;
+        }
+
         public GraphReader(byte[] data, int offset, IList<object> externals)
         {
             _r = new BinaryReader(new MemoryStream(data, offset, data.Length - offset, false), Encoding.UTF8);
@@ -621,8 +652,7 @@ namespace CivSim.Core.Save
             {
                 string name = _r.ReadString(), schema = _r.ReadString();
                 var s = GraphCodec.ShapeOf(GraphCodec.Resolve(name));
-                if ((s.Schema ?? "") != schema)
-                    throw new SnapshotException("the snapshot's " + name + " has other fields than this build's (" + FirstDifference(schema, s.Schema ?? "") + ")");
+                if ((s.Schema ?? "") != schema) (_plans ??= new Dictionary<Type, Plan>())[s.Type] = PlanFor(s, name, schema);
                 _types[i] = s;
             }
         }
@@ -697,6 +727,7 @@ namespace CivSim.Core.Save
 
         private object Fields(GraphCodec.Shape s, object o)
         {
+            if (_plans != null && _plans.TryGetValue(s.Type, out var plan)) return Fields(s, o, plan);
             var f = s.Fields;
             for (int i = 0; i < f.Length; i++) f[i].SetValue(o, Value(s.FieldTypes[i]));
             return o;

@@ -158,7 +158,7 @@ public static partial class Program
             Simulator.Step(w);
         }
         var now = SaveGame.Of(w, null, null, false);
-        Check(now.Version == 3 && now.Hash != at640 && w.LivingNotables == 0, "played now, the notable dies with the town");
+        Check(now.Version == SaveGame.FormatVersion && now.Hash != at640 && w.LivingNotables == 0, "played now, the notable dies with the town");
         Check(Replay.Load(SaveGame.Parse(now.Write())).StateHash() == now.Hash, "and that game's save replays");
 
         var old = SaveGame.Parse(now.Write()); // its log is the same: nothing is left to strike once the town is empty

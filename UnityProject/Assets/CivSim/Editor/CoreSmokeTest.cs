@@ -50,7 +50,7 @@ namespace CivSim.Editor
 
             // Seasonal loop (M2b): 100 years of a small world must match the .NET reference exactly.
             var p = new SimParams { Settlements = 8, PopulationPerSettlement = 10_000 };
-            var world = World.Create(Create(), p, 7);
+            var world = World.Create(Create(), p, 7, 3);
             Simulator.Run(world, 400);
             ulong wh = world.StateHash();
             Debug.Log("[CivSim] seasonal loop, seed 7, 100 years: population " + world.Population + ", " + world.Chronicle.Count
@@ -60,7 +60,7 @@ namespace CivSim.Editor
             // Cohort groups (M4): movements and statistical splits (forced on by a low threshold) must match .NET too.
             var gp = new SimParams { Settlements = 10, PopulationPerSettlement = 10_000, LandPerPerson = 0.6, PreventiveLow = 0.6, PreventiveHigh = 0.8,
                                      FactionStanding = 0.5, SplitStdRatio = 0.95, SplitCheckYears = 5 };
-            var gw = World.Create(Create(), gp, 11);
+            var gw = World.Create(Create(), gp, 11, 3);
             Simulator.Run(gw, 400);
             ulong gh = gw.StateHash();
             Debug.Log("[CivSim] groups reference world: " + gw.Groups.Count + " groups, state hash " + gh.ToString("x16"));

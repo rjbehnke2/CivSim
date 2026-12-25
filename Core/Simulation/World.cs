@@ -25,10 +25,18 @@ namespace CivSim.Core.Simulation
         public int MindCursor;
         /// <summary>The player (M13): influence, interventions, storyteller and scenario.</summary>
         public readonly Player.PlayerState Player = new Player.PlayerState();
-        /// <summary>True for a game begun before save version 3: notables left in an emptied town with no neighbour stay
-        /// there undying (Links.Abandon), as they did when it was played, so that its log replays to the same world. Kept
-        /// by the save's version (SaveGame.Of, Replay) and not in snapshots, whose layout it would change.</summary>
-        [NonSerialized] public bool OldEmptyTowns;
+        /// <summary>The rules a new world is made under: the save version that brought them (SaveGame.FormatVersion).
+        /// 2: the first. 3: notables left in an emptied town with no neighbour die with it (Links.Abandon). 4: the
+        /// realism rules (DESIGN 6.41).</summary>
+        public const int CurrentRules = 4;
+        /// <summary>The rules this world runs under. A game keeps those it was begun under, however long it is played on,
+        /// so that its log replays to the same world: a rule that changes what happens asks here first. Kept by the
+        /// save's version (SaveGame.Of, Replay) and not in snapshots.</summary>
+        [NonSerialized] public int Rules = CurrentRules;
+        /// <summary>A game begun before save version 3: an emptied town's notables stay there undying.</summary>
+        public bool OldEmptyTowns { get { return Rules < 3; } }
+        /// <summary>Whether the realism rules (DESIGN 6.41) hold here.</summary>
+        public bool Realism { get { return Rules >= 4; } }
         /// <summary>The notable budget's bookkeeping (M13).</summary>
         public readonly NotableLedger Budget = new NotableLedger();
         /// <summary>The map (M5): sites by id (Sites[id - 1]) and every link once.</summary>
@@ -123,13 +131,13 @@ namespace CivSim.Core.Simulation
         /// Build a world: settlements with a stationary-ish age pyramid, per-settlement land, climate, raid exposure,
         /// and personality offsets. Skills per band follow the same growth table the loop uses for aging.
         /// </summary>
-        public static World Create(WorldDefs defs, SimParams p, ulong seed) { return Create(defs, p, seed, false); }
+        public static World Create(WorldDefs defs, SimParams p, ulong seed) { return Create(defs, p, seed, CurrentRules); }
 
-        /// <summary>As Create, for replaying a save: under the rule for emptied towns it was made with (OldEmptyTowns).</summary>
-        internal static World Create(WorldDefs defs, SimParams p, ulong seed, bool oldEmptyTowns)
+        /// <summary>As Create, under the rules given (Rules): for replaying a save, and for tests of older rules.</summary>
+        public static World Create(WorldDefs defs, SimParams p, ulong seed, int rules)
         {
             p.Validate();
-            var w = new World(defs, p, seed) { OldEmptyTowns = oldEmptyTowns };
+            var w = new World(defs, p, seed) { Rules = rules };
             w.Player.Influence = p.PlayerInfluenceStart; w.Player.InfluenceMax = p.PlayerInfluenceMax;
             int nA = defs.Axes.Length, nS = defs.Skills.Length, nB = p.AgeBandCount;
             w.GlobalClimate = new Pcg32(SeedMix.Of(seed, 0xC11A)).NextGaussian();

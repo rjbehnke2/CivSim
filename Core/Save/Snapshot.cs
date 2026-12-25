@@ -18,7 +18,7 @@ namespace CivSim.Core.Save
     /// Format: compact binary rather than JSON, because a 300-year world holds about a million objects and the bytes
     /// must round-trip exactly (doubles as their bits, ids, list order, dictionary slots); the codec walks fields by
     /// reflection so nothing is left out by hand, and its type table names every field, so a snapshot from a build
-    /// whose classes differ is refused (and loading falls back to replaying the log). Layout before deflating:
+    /// whose classes differ, other than by fields added since (GraphReader.Plan), is refused (and loading falls back to replaying the log). Layout before deflating:
     ///   "CSNP", format version (int32), season (int32), state hash (uint64), log count (int32: the player's choices
     ///   already in the world), externals (int32: objects of the definitions, written by number) and their
     ///   fingerprint (uint64: FNV-1a over the definitions written by the same codec), then the type table and the
@@ -133,7 +133,7 @@ namespace CivSim.Core.Save
             var list = new object[ext.Count];
             foreach (var kv in ext) list[kv.Value] = kv.Key;
             var twin = (World)new GraphReader(g.Finish(), 0, list).Ref();
-            twin.OldEmptyTowns = w.OldEmptyTowns; // not in the graph
+            twin.Rules = w.Rules; // not in the graph
             return twin;
         }
 

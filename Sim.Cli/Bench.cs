@@ -219,11 +219,11 @@ public static class Bench
     static int Hashes()
     {
         var p = new SimParams { Settlements = 8, PopulationPerSettlement = 10_000 };
-        var w = World.Create(DefaultDefs.Create(), p, 7);
+        var w = World.Create(DefaultDefs.Create(), p, 7, 3);
         Simulator.Run(w, 400);
         var gp = new SimParams { Settlements = 10, PopulationPerSettlement = 10_000, LandPerPerson = 0.6, PreventiveLow = 0.6, PreventiveHigh = 0.8,
                                  FactionStanding = 0.5, SplitStdRatio = 0.95, SplitCheckYears = 5 };
-        var g = World.Create(DefaultDefs.Create(), gp, 11);
+        var g = World.Create(DefaultDefs.Create(), gp, 11, 3);
         Simulator.Run(g, 400);
         Console.WriteLine("loop   " + w.StateHash().ToString("x16") + " (reference 37c64e3c06998bc0)");
         Console.WriteLine("groups " + g.StateHash().ToString("x16") + " (reference 42809229dbe85832)");
