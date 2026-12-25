@@ -289,6 +289,8 @@ namespace CivSim.Core.Simulation
             foreach (var iv in Player.Interventions) { h = Mix(h, (ulong)iv.Plan.Kind); h = Mix(h, (ulong)(uint)iv.Season); h = Mix(h, iv.Ended ? 1UL : 0UL); }
             if (Player.Scenario != null) { h = Mix(h, Bits(Player.Scenario.Score)); h = Mix(h, Bits(Player.Scenario.Progress)); h = Mix(h, (ulong)(uint)Player.Scenario.Outcome); }
             h = Budget.Hash(h);
+            // Only those there are: older rules have none, and a world being restored doesn't know its rules yet.
+            foreach (var s in Settlements) if (s.Governor != 0) { h = Mix(h, (ulong)s.Id); h = Mix(h, (ulong)s.Governor); }
             return h;
         }
 

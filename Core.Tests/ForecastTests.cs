@@ -103,7 +103,7 @@ public static partial class Program
         int n = 16; double fd = 0, od = 0, ff = 0, of = 0, fdFixed = 0;
         for (int i = 0; i < n; i++)
         {
-            ulong seed = 1510 + (ulong)i;
+            ulong seed = 13000 + (ulong)i;
             var probe = LeverWorld(seed, 30, null, 16);
             var towns = probe.Settlements.Where(s => s.Alive && s.Population > 0).ToList();
             var plan = LeverPlan(LeverKind.Drought, towns[i % towns.Count].Id, 0.8, 2, 1);
@@ -147,7 +147,7 @@ public static partial class Program
         int n = 16; double fd = 0, od = 0, fd2 = 0;
         for (int i = 0; i < n; i++)
         {
-            ulong seed = 1550 + (ulong)i;
+            ulong seed = 1566 + (ulong)i;
             var probe = LeverWorld(seed, 30, null, 16);
             var towns = probe.Settlements.Where(s => s.Alive && s.Population > 0 && s.SoilQuality > 0.7).ToList();
             if (towns.Count == 0) continue;

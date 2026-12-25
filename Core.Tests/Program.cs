@@ -114,6 +114,7 @@ public static partial class Program
         OldWorldTests();
         PlaytestTests();
         RulesTests();
+        NotablesTests();
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
         return _failures == 0 ? 0 : 1;
@@ -660,6 +661,7 @@ public static partial class Program
         {
             for (int b = 0; b < p.AgeBandCount; b++) { p.MortalityAnnual[b] = 0; p.FertilityAnnual[b] = 0; }
             p.HungerMortality = 0; p.PlagueRate = 0; p.RaidRate = 0; p.LandPerPerson = 50; p.BurnInYears = 0; p.TradeEnabled = false;
+            p.LandownerRise = 0; // nor notables, who have lives of their own
         });
         long pop0 = w.Population, band0 = 0, band2 = 0;
         foreach (var s in w.Settlements) band0 += s.CountInBand(0);

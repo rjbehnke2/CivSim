@@ -95,16 +95,17 @@ namespace CivSim.Core.Simulation
                 if (!s.Alive || s.Population <= 0) continue;
                 Remember(w, s);
                 if (w.Season < 0) continue;
-                double general = General(w, s);
+                double general = General(w, s), scholar = LocalFigures.Invention(w, s);
                 for (int t = 0; t < nT; t++)
                 {
                     var d = Techs.All[t];
                     if (s.Techs[t] || d.Disabled || !PrereqsKnown(s, d)) continue; // M16 data: a disabled technique is never invented
                     double rate = Rate(w, s, d, general);
-                    if (u[t] >= rate) continue;
+                    if (u[t] >= rate * scholar) continue;
                     Learn(w, s, t, s.Id);
                     var ev = w.NewEvent(WorldEventType.TechInvented, s, 0);
                     ev.Detail = d.Name;
+                    if (u[t] >= rate) LocalFigures.Invented(w, s, ev);
                     var cause = NeedEvent(s, d);
                     if (cause != null) ev.Causes.Add(cause.Id);
                     s.TechEvent[t] = ev.Id;
@@ -126,7 +127,7 @@ namespace CivSim.Core.Simulation
                 double need = Simulator.AnnualConsumption(a, p) + Simulator.AnnualConsumption(b, p);
                 double trade = p.TradeEnabled ? TradeSystem.LinkTrade(w, a, b) // M11: techniques travel with merchants
                     : Math.Min(1, (a.FoodTradedYear + b.FoodTradedYear + a.GoodsTradedYear + b.GoodsTradedYear) / Math.Max(1, 0.1 * need));
-                double chance = p.TechSpread * Map.Access(e.Distance, p) * (1 + p.TechTradeWeight * trade);
+                double chance = p.TechSpread * Map.Access(e.Distance, p) * (1 + p.TechTradeWeight * trade) * LocalFigures.Teaching(w, a, b);
                 // One draw per direction picks the first teachable technology in a shuffled-by-draw order.
                 SpreadOne(w, known[a.Id - 1], b, a.Id, chance, ua);
                 SpreadOne(w, known[b.Id - 1], a, b.Id, chance, ub);
@@ -151,6 +152,7 @@ namespace CivSim.Core.Simulation
             {
                 if (!s.Alive || s.Population <= 0) continue;
                 long pop = s.Population;
+                double lossYears = LocalFigures.LossYears(w, s);
                 for (int t = 0; t < nT; t++)
                 {
                     if (!s.Techs[t]) continue;
@@ -158,7 +160,7 @@ namespace CivSim.Core.Simulation
                     double keep = p.TechKeepPopulation[d.Tier - 1] * p.PopulationPerSettlement;
                     bool deficit = pop < keep || (d.Domain == TechDomain.Craft && Economy.Labor(w, s, Economy.Artisan) < p.TechKeepArtisans * pop);
                     s.TechDeficit[t] = deficit ? s.TechDeficit[t] + 1 : 0;
-                    if (s.TechDeficit[t] < p.TechLossYears || Dependents(s, t)) continue;
+                    if (s.TechDeficit[t] < lossYears || Dependents(s, t)) continue;
                     s.Techs[t] = false; s.TechDeficit[t] = 0;
                     var ev = w.NewEvent(WorldEventType.TechLost, s, 0);
                     ev.Detail = d.Name;
@@ -183,7 +185,7 @@ namespace CivSim.Core.Simulation
             Ensure(s);
             var d = Techs.All[tech];
             if (s.Techs[tech] || d.Disabled || !PrereqsKnown(s, d)) return 0; // M16 data
-            return Rate(w, s, d, General(w, s));
+            return Rate(w, s, d, General(w, s)) * LocalFigures.Invention(w, s);
         }
 
         private static double Rate(World w, Settlement s, TechDef d, double general)

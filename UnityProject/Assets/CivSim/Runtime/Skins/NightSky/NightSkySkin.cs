@@ -37,7 +37,7 @@ namespace CivSim.Viewer
                 OtherGoods = k => Color.HSVToRGB((0.13f + 0.618034f * k) % 1f, 0.5f, 0.92f),
                 Staples = new Color(0.86f, 0.76f, 0.45f), TradeLink = new Color(1f, 0.86f, 0.5f), RoadRim = new Color(0.08f, 0.08f, 0.1f, 0.95f), Danger = new Color(0.95f, 0.15f, 0.12f, 0.95f),
                 Pact = new Color(0.3f, 0.88f, 0.45f), Embargo = new Color(0.95f, 0.25f, 0.75f), Market = new Color(1f, 0.8f, 0.25f), NoWant = new Color(0.55f, 0.56f, 0.6f),
-                Roles = new[] { new Color(0.95f, 0.45f, 0.25f), new Color(1f, 0.84f, 0.3f), new Color(0.75f, 0.5f, 0.95f), new Color(0.95f, 0.95f, 0.98f), new Color(0.45f, 0.65f, 0.95f), new Color(0.4f, 0.85f, 0.7f) },
+                Roles = new[] { new Color(0.95f, 0.45f, 0.25f), new Color(1f, 0.84f, 0.3f), new Color(0.75f, 0.5f, 0.95f), new Color(0.95f, 0.95f, 0.98f), new Color(0.45f, 0.65f, 0.95f), new Color(0.4f, 0.85f, 0.7f), new Color(0.95f, 0.55f, 0.7f), new Color(0.75f, 0.8f, 0.35f), new Color(0.35f, 0.85f, 0.95f) },
                 MoodStops = new[] { new Color(0.93f, 0.25f, 0.2f), new Color(0.62f, 0.63f, 0.66f), new Color(0.35f, 0.88f, 0.4f) },
                 PeopleStops = new[] { new Color(0.24f, 0.26f, 0.3f), new Color(0.36f, 0.42f, 0.55f) },
                 SpouseTie = new Color(1f, 0.8f, 0.25f, 0.95f), PatronTie = new Color(0.72f, 0.74f, 0.78f, 0.95f), RivalTie = new Color(0.95f, 0.2f, 0.18f, 0.95f),

@@ -92,6 +92,8 @@ namespace CivSim.Core.Simulation
         public double PlayerClimate, PlagueEase, PlayerHazard;
         public ulong PlayerClimateEvent, PlagueEaseEvent, PlayerHazardEvent;
         public int AbandonedSeason;
+        /// <summary>The governor who holds this town for its realm (character id, 0 = none; LocalFigures).</summary>
+        public int Governor;
         public double ClimateVolatility;
         /// <summary>Local AR(1) climate state in standard units, updated each spring.</summary>
         public double ClimateState;

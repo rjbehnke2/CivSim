@@ -67,11 +67,11 @@ public static partial class Program
     }
 
     /// <summary>A world played with people and environment levers, the storyteller and a scenario.</summary>
-    static World PlayedWorld(ulong seed, int years, Action<SimParams> tweak = null)
+    static World PlayedWorld(ulong seed, int years, Action<SimParams> tweak = null, int rules = World.CurrentRules)
     {
         var p = new SimParams { Settlements = 12 };
         tweak?.Invoke(p);
-        var w = World.Create(CivSim.Core.Definitions.DefaultDefs.Create(), p, seed);
+        var w = World.Create(CivSim.Core.Definitions.DefaultDefs.Create(), p, seed, rules);
         Simulator.Run(w, 4 * 40);
         w.Player.Influence = 100;
         var big = w.Settlements.Where(s => s.Alive).OrderByDescending(s => s.Population).First();

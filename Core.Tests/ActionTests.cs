@@ -339,6 +339,7 @@ public static partial class Program
         Check(ByConvention(rally, ActionKind.RallyUnrest, a) && cap.Agitation > 0 && cap.Agitation <= p.RallyAgitationMax, "stirring up the people adds agitation (within its cap)");
         if (pol.Ruler <= 0 || !w.CharacterById(pol.Ruler).Alive) { var r = Stage(w, Spare(w, a, b), cap, CharacterRole.Ruler, 0.5); pol.Ruler = r.Id; }
         if (pol.Plotter == b.Id) pol.Plotter = -1;
+        RelationSystem.Ensure(w, b, w.CharacterById(pol.Ruler)).Opinion = 0; // they have met: the first impression is not the backing's
         pol.Support = 0; double op0 = RelationSystem.Opinion(b, pol.Ruler);
         var back = ApplyAs(w, b, ActionKind.BackRuler);
         Check(ByConvention(back, ActionKind.BackRuler, b) && back.OtherCharacter == pol.Ruler && pol.Support > 0 && RelationSystem.Opinion(b, pol.Ruler) > op0, "backing the ruler adds support and warms them to each other");

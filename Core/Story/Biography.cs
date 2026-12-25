@@ -76,7 +76,7 @@ namespace CivSim.Core.Story
             var life = new List<(int season, ulong id, string text)>();
             var acts = new List<(int season, ulong id, string text, double score)>();
             WorldEvent promo = null, death = null, ret = null;
-            foreach (var e in events) if (e.Type == WorldEventType.Promotion || e.Type == WorldEventType.HighPriest || e.Type == WorldEventType.Prophet || e.Type == WorldEventType.Succession || e.Type == WorldEventType.General || e.Type == WorldEventType.Merchant) { promo = e; break; }
+            foreach (var e in events) if (e.Type == WorldEventType.Promotion || e.Type == WorldEventType.HighPriest || e.Type == WorldEventType.Prophet || e.Type == WorldEventType.Succession || e.Type == WorldEventType.General || e.Type == WorldEventType.Merchant || e.Type == WorldEventType.Governor || e.Type == WorldEventType.Landowner || e.Type == WorldEventType.Scholar) { promo = e; break; }
             int riots = 0;
             foreach (var e in events)
             {
@@ -107,8 +107,10 @@ namespace CivSim.Core.Story
                         string faith = e.Detail != null && e.Detail.StartsWith("high priest of ") ? e.Detail.Substring("high priest of ".Length) : "the faith";
                         var temple = e.Causes.Count > 0 ? x.Event(e.Causes[0]) : null;
                         bool founding = temple != null && temple.Season == e.Season;
+                        var hunger = e.Causes.Count > 1 ? x.Event(e.Causes[1]) : null; // an ordinary priest made known by it
                         life.Add((e.Season, e.Id, at + given + " became high priest of " + faith + " in " + Names.Settlement(w, e.Settlement)
-                            + (founding ? ", at the founding of its temple" : temple != null ? ", at its temple founded in " + Names.Year(temple.Season) : "") + "."));
+                            + (founding ? ", at the founding of its temple" : temple != null ? ", at its temple founded in " + Names.Year(temple.Season) : "")
+                            + (hunger != null ? ", known for feeding the hungry in the famine of " + Names.Year(hunger.Season) : "") + "."));
                         break;
                     }
                     case WorldEventType.Succession:
@@ -123,6 +125,11 @@ namespace CivSim.Core.Story
                     case WorldEventType.Merchant:
                     case WorldEventType.TradePact:
                     case WorldEventType.Embargo:
+                    case WorldEventType.Governor:
+                    case WorldEventType.GovernorOut:
+                    case WorldEventType.Landowner:
+                    case WorldEventType.Scholar:
+                    case WorldEventType.TechInvented:
                         // Rulers (M9): taking power, seizing it, leading a secession, laws.
                         if (e.Type == WorldEventType.Law && e.Detail == null) break;
                         life.Add((e.Season, e.Id, at + EventText.Sentence(x, e, home).TrimEnd('.') + "."));
@@ -340,12 +347,14 @@ namespace CivSim.Core.Story
             else if (c.Status == CharacterStatus.Imprisoned)
                 sb.AppendLine("  In prison in " + Names.Year(w.Season) + ", aged " + c.AgeYears + ".");
             else if (c.Status == CharacterStatus.Active)
-                sb.AppendLine("  Still leading in " + Names.Year(w.Season) + ", aged " + c.AgeYears + ", with " + Standing(c.Standing) + " following.");
+                sb.AppendLine("  Still " + (c.Role == CharacterRole.Governor && w.Settlements[c.Settlement - 1].Governor == c.Id ? "governing " + Names.Settlement(w, c.Settlement)
+                    : c.Role == CharacterRole.Landowner ? "holding the land" : c.Role == CharacterRole.Scholar ? "teaching" : "leading") + " in " + Names.Year(w.Season) + ", aged " + c.AgeYears + ", with " + Standing(c.Standing) + " following.");
             else sb.AppendLine("  " + Text.Cap(Explain.Fate(x, c) ?? "unknown") + ".");
 
             // ---- legacy ----
             var legacy = new List<string>();
-            legacy.Add("Led " + Text.Plural(Math.Max(riots, c.RiotsLed), "riot") + " and at the peak commanded " + Standing(c.PeakStanding) + " following.");
+            int led = Math.Max(riots, c.RiotsLed);
+            legacy.Add((led == 0 && SimParams.LocalRole(c.Role) ? "At the peak" : "Led " + Text.Plural(led, "riot") + " and at the peak") + " commanded " + Standing(c.PeakStanding) + " following.");
             var heirs = new List<string>();
             foreach (var o in w.Characters)
                 if (o.HeirOf == c.Id && o.Id != c.Id) heirs.Add(Names.Character(w, o.Id) + " (rose in " + Names.Year(o.RoseSeason) + ")");
@@ -377,7 +386,7 @@ namespace CivSim.Core.Story
         private static bool IsRise(WorldEventType t)
         {
             return t == WorldEventType.Promotion || t == WorldEventType.Merchant || t == WorldEventType.General || t == WorldEventType.HighPriest
-                || t == WorldEventType.Prophet || t == WorldEventType.Succession;
+                || t == WorldEventType.Prophet || t == WorldEventType.Succession || t == WorldEventType.Governor || t == WorldEventType.Landowner || t == WorldEventType.Scholar;
         }
 
         /// <summary>The n most significant lines (ties to the earlier; each repeat of the same kind of deed counts

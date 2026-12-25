@@ -20,7 +20,7 @@ namespace CivSim.Viewer
     /// </summary>
     public sealed partial class MapView
     {
-        /// <summary>Role colours (CharacterRole order: rebel, priest, prophet, ruler, general, merchant).</summary>
+        /// <summary>Role colours (CharacterRole order: rebel, priest, prophet, ruler, general, merchant, governor, landowner, scholar).</summary>
         public static Color[] RoleColors { get { return Skins.Palette.Roles; } }
         public static Color SpouseTieColor { get { return Skins.Palette.SpouseTie; } }
         public static Color PatronTieColor { get { return Skins.Palette.PatronTie; } }

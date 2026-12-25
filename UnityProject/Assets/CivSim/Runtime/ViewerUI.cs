@@ -784,7 +784,7 @@ namespace CivSim.Viewer
             notableGroups.Clear();
             if (s == null) return;
             if (s.Notables.Count == 0) { notablesList.Add(new Label("(none)")); return; }
-            foreach (var role in new[] { CharacterRole.Rebel, CharacterRole.Priest, CharacterRole.Prophet, CharacterRole.Ruler, CharacterRole.General, CharacterRole.Merchant })
+            foreach (var role in new[] { CharacterRole.Rebel, CharacterRole.Priest, CharacterRole.Prophet, CharacterRole.Ruler, CharacterRole.General, CharacterRole.Merchant, CharacterRole.Governor, CharacterRole.Landowner, CharacterRole.Scholar })
             {
                 int n = 0;
                 foreach (var ch in s.Notables) if (ch.Role == role) n++;
@@ -809,7 +809,8 @@ namespace CivSim.Viewer
 
         public static string RoleGroup(CharacterRole role)
         {
-            return role == CharacterRole.Priest ? "Priests" : role == CharacterRole.Prophet ? "Prophets" : role == CharacterRole.Ruler ? "Rulers" : role == CharacterRole.General ? "Generals" : role == CharacterRole.Merchant ? "Merchants" : "Rebels";
+            return role == CharacterRole.Priest ? "Priests" : role == CharacterRole.Prophet ? "Prophets" : role == CharacterRole.Ruler ? "Rulers" : role == CharacterRole.General ? "Generals" : role == CharacterRole.Merchant ? "Merchants"
+                : role == CharacterRole.Governor ? "Governors" : role == CharacterRole.Landowner ? "Landowners" : role == CharacterRole.Scholar ? "Scholars" : "Rebels";
         }
 
         static string NotableLine(World w, Character ch)
@@ -824,6 +825,9 @@ namespace CivSim.Viewer
             else if (ch.Role == CharacterRole.Prophet) role = ", prophet";
             else if (ch.Role == CharacterRole.General) role = ", general";
             else if (ch.Role == CharacterRole.Merchant) role = ", merchant";
+            else if (ch.Role == CharacterRole.Governor) role = ch.Settlement > 0 && w.Settlements[ch.Settlement - 1].Governor == ch.Id ? ", governor" : ", former governor";
+            else if (ch.Role == CharacterRole.Landowner) role = ", landowner";
+            else if (ch.Role == CharacterRole.Scholar) role = ", scholar";
             else if (ch.Role == CharacterRole.Ruler)
             {
                 var s = ch.Settlement > 0 ? w.Settlements[ch.Settlement - 1] : null;

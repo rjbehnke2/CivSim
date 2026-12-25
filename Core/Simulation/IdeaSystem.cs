@@ -53,7 +53,7 @@ namespace CivSim.Core.Simulation
                 {
                     var ch = s.Notables[i];
                     double u = rng.NextDouble();
-                    if (ch.Status != CharacterStatus.Active || ch.FoundedIdea >= 0 || ch.Role == CharacterRole.Priest || ch.Role == CharacterRole.Merchant) continue; // priests keep their faith; merchants carry ideas, they don't found them (M11)
+                    if (ch.Status != CharacterStatus.Active || ch.FoundedIdea >= 0 || ch.Role == CharacterRole.Priest || ch.Role == CharacterRole.Merchant || ch.Role == CharacterRole.Governor || ch.Role == CharacterRole.Landowner) continue; // priests keep their faith; merchants carry ideas, they don't found them (M11), nor do the great of a town
                     var c = s.Main(Math.Max(0, Math.Min(s.BandCount - 1, ch.AgeYears / AgeBands.Width)));
                     var eff = ch.EffectiveAxes(w.Defs);
                     double curZ = Math.Max(-3, Math.Min(3, c.AxisZ(DefaultDefs.Curiosity, eff[DefaultDefs.Curiosity])));

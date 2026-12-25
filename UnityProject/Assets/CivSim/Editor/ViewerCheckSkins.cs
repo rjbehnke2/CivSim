@@ -60,7 +60,7 @@ namespace CivSim.Editor
 
         static void CheckPalette(Skin s)
         {
-            var sizes = new Dictionary<string, int> { { "TechStops", 4 }, { "SoilStops", 3 }, { "TradeStops", 4 }, { "ResourceStops", 3 }, { "Commodities", 5 }, { "Roles", 6 }, { "MoodStops", 3 }, { "PeopleStops", 2 }, { "Categories", 6 }, { "Cues", 11 }, { "Events", 4 }, { "Decisions", 4 } };
+            var sizes = new Dictionary<string, int> { { "TechStops", 4 }, { "SoilStops", 3 }, { "TradeStops", 4 }, { "ResourceStops", 3 }, { "Commodities", 5 }, { "Roles", 9 }, { "MoodStops", 3 }, { "PeopleStops", 2 }, { "Categories", 6 }, { "Cues", 11 }, { "Events", 4 }, { "Decisions", 4 } };
             var p = s.Palette; var missing = new List<string>();
             foreach (var f in typeof(SkinPalette).GetFields(BindingFlags.Public | BindingFlags.Instance))
             {

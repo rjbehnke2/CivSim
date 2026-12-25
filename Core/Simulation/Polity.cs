@@ -177,6 +177,7 @@ namespace CivSim.Core.Simulation
             foreach (var n in s.Notables)
                 if (n.Status == CharacterStatus.Active && (n.Role == CharacterRole.Rebel || (n.Role == CharacterRole.Priest && temple != null && temple.HighPriest == n.Id))
                     && (best == null || n.Standing > best.Standing)) best = n;
+            if (w.Realism && ReligionSystem.UnnamedLeads(w, s, best, u)) best = ReligionSystem.Name(w, s, temple, rng) ?? best; // the priest who does this is known from now on
             if (best == null) return false;
             bool priest = best.Role == CharacterRole.Priest;
             if (best.Standing < (priest ? p.PriestUniteAuthority : p.UniteStanding) || u >= (priest ? p.PriestUniteRate : p.UniteRate) * best.Standing) return false;
@@ -236,7 +237,7 @@ namespace CivSim.Core.Simulation
             var p = w.Params;
             double g = Simulator.AdultGrievance(w, s);
             if (g <= p.SecessionGrievance) return;
-            double rate = p.SecessionRate * (g - p.SecessionGrievance) / (1 - p.SecessionGrievance) * (1 - pol.Legitimacy);
+            double rate = p.SecessionRate * (g - p.SecessionGrievance) / (1 - p.SecessionGrievance) * (1 - pol.Legitimacy) * LocalFigures.Hold(w, pol, s);
             if (u >= rate) return;
             RemoveMember(w, pol, s);
             var ev = w.NewEvent(WorldEventType.Secession, s, g);

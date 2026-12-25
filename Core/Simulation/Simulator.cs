@@ -80,6 +80,7 @@ namespace CivSim.Core.Simulation
                 ReligionSystem.Step(w); probe?.Invoke("religion");
                 TechSystem.Step(w); probe?.Invoke("tech");
                 NotableBudget.Step(w);
+                LocalFigures.Step(w);
                 foreach (var hs in w.Settlements) hs.Houses.RemoveAll(x => w.Season - x.Season > 4 * w.Params.HouseMemoryYears); // houses forgotten even where nobody ends now (M12: notables move)
                 probe?.Invoke("budget+houses");
                 MindSystem.Step(w); // M12: notables' needs, ambitions, ties and decisions, which press on what follows
@@ -340,7 +341,7 @@ namespace CivSim.Core.Simulation
             foreach (var n in s.Notables)
                 if (n.Status == CharacterStatus.Active && n.Role == CharacterRole.Rebel && (lead == null || n.Standing > lead.Standing)) lead = n;
             double S = lead != null ? lead.Standing : 0;
-            double threshold = p.RiotThreshold - p.LeaderThresholdDrop * S + ReligionSystem.Order(w, s) + PolitySystem.Order(w, s);
+            double threshold = p.RiotThreshold - p.LeaderThresholdDrop * S + ReligionSystem.Order(w, s) + PolitySystem.Order(w, s) + LocalFigures.Order(w, s);
             if (g <= threshold) return;
             double temperament = Math.Exp(p.RiotTemperament * ((agg - pat) / adults
                 + p.IdeaTemperament * (IdeaSystem.Effect(s, DefaultDefs.Aggression) - IdeaSystem.Effect(s, DefaultDefs.Patience))));
@@ -505,6 +506,7 @@ namespace CivSim.Core.Simulation
                 else if (ch.Role == CharacterRole.General) drive = PolitySystem.Of(w, s) is Polity gp && gp.AtWar > 0 ? p.GeneralWarDrive : 0; // generals fade in peace
                 else if (ch.Role == CharacterRole.Prophet) drive = ch.FoundedIdea > 0 ? Math.Min(1, 2 * IdeaSystem.Share(s, ch.FoundedIdea)) : 0;
                 else if (ch.Role == CharacterRole.Merchant) drive = TradeSystem.MerchantDrive(w, s); // M11: a fortune rises and falls with trade
+                else if (SimParams.LocalRole(ch.Role)) drive = LocalFigures.Drive(w, s, ch);
                 ch.Standing = ch.Standing * (1 - p.StandingDecay) + p.StandingGain * drive * (1 - ch.Standing);
                 ch.PeakStanding = Math.Max(ch.PeakStanding, ch.Standing);
                 ch.QuietSeasons = ch.Standing < p.DemoteStanding ? ch.QuietSeasons + 1 : 0;
@@ -762,6 +764,35 @@ namespace CivSim.Core.Simulation
             var p = PromotionProfile.Zeros(d);
             p.AxisWeights[DefaultDefs.Ambition] = 0.8; p.AxisWeights[DefaultDefs.Patience] = 0.4; p.AxisWeights[DefaultDefs.Curiosity] = 0.4;
             p.SkillWeights[DefaultDefs.Leadership] = 0.6;
+            return p;
+        }
+
+        /// <summary>Governor: able to lead, patient, ambitious enough to want office; keeps to the old ways.</summary>
+        public static PromotionProfile Governor(WorldDefs d)
+        {
+            var p = PromotionProfile.Zeros(d);
+            p.AxisWeights[DefaultDefs.Patience] = 0.6; p.AxisWeights[DefaultDefs.Ambition] = 0.4; p.AxisWeights[DefaultDefs.Orthodoxy] = 0.3;
+            p.SkillWeights[DefaultDefs.Leadership] = 0.8;
+            p.TraitTilts[DefaultDefs.Defiant] = 0.3;
+            return p;
+        }
+
+        /// <summary>Great landowner: a skilled farmer, ambitious and patient; keeps what they have.</summary>
+        public static PromotionProfile Landowner(WorldDefs d)
+        {
+            var p = PromotionProfile.Zeros(d);
+            p.AxisWeights[DefaultDefs.Ambition] = 0.6; p.AxisWeights[DefaultDefs.Patience] = 0.5; p.AxisWeights[DefaultDefs.Empathy] = -0.3;
+            p.SkillWeights[DefaultDefs.Farming] = 0.8;
+            p.TraitTilts[DefaultDefs.Hoarder] = 2.0;
+            return p;
+        }
+
+        /// <summary>Scholar: learned and curious, patient, not violent.</summary>
+        public static PromotionProfile Scholar(WorldDefs d)
+        {
+            var p = PromotionProfile.Zeros(d);
+            p.AxisWeights[DefaultDefs.Curiosity] = 1.0; p.AxisWeights[DefaultDefs.Patience] = 0.4; p.AxisWeights[DefaultDefs.Aggression] = -0.4;
+            p.SkillWeights[DefaultDefs.Scholarship] = 1.0;
             return p;
         }
 

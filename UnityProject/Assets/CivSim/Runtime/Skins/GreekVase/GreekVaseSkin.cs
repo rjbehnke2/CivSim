@@ -53,7 +53,7 @@ namespace CivSim.Viewer
                 TradeStops = new[] { C(0x5a3a2a), C(0xa86a38), C(0xe6ac4a), C(0xfbeabf) }, ResourceStops = new[] { C(0x9aac5c), C(0xf0c04c), C(0xe8402c) }, Commodities = new[] { C(0xf6efe4), C(0xe89a58), C(0x86c0b0), C(0x9aa4c0), C(0xc890cc) },
                 OtherGoods = k => Color.HSVToRGB((0.13f + 0.618034f * k) % 1f, 0.45f, 0.9f), Staples = C(0xe6d2a0),
                 TradeLink = C(0xf6e2b4), RoadRim = black, Danger = C(0xe8402c), Pact = C(0xb8cc78), Embargo = C(0xe48ac0), Market = C(0xffcc50), NoWant = C(0xa08c7a),
-                Roles = new[] { C(0xe8402c), C(0xffd25c), C(0xc8a0d8), C(0xf6efe4), C(0x8fb4c8), C(0x9cc48a) }, MoodStops = new[] { C(0xe8402c), C(0xc8b49a), C(0xa4c070) }, PeopleStops = new[] { C(0x2c1c15), C(0xeab080) },
+                Roles = new[] { C(0xe8402c), C(0xffd25c), C(0xc8a0d8), C(0xf6efe4), C(0x8fb4c8), C(0x9cc48a), C(0xe08a9c), C(0xb8a83c), C(0x6cc8c0) }, MoodStops = new[] { C(0xe8402c), C(0xc8b49a), C(0xa4c070) }, PeopleStops = new[] { C(0x2c1c15), C(0xeab080) },
                 SpouseTie = C(0xffd25c), PatronTie = C(0xd8c8b0), RivalTie = C(0xe8402c), FriendTie = C(0xb8cc78), KinTie = C(0xb8d4d8),
                 Categories = new[] { C(0x9cc4d0), C(0xb8c468), C(0xe6a468), C(0xe8a0b0), C(0xf0cc68), C(0xc4aee0) },
                 Reach = C(0xffec9c), ReachBlocked = C(0xb8a894), Region = C(0xb4dcd0), RegionLost = C(0x9c4030), ClosedPass = C(0xc42c22),

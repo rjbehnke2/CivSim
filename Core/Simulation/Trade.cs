@@ -539,6 +539,7 @@ namespace CivSim.Core.Simulation
                 double g = r > 1 ? a * (1 - a) * (r - 1) / (1 + a * (r - 1)) : 0;
                 var m = MerchantOf(w, s);
                 if (m != null) g += p.MerchantInequality * m.Standing;
+                g += LocalFigures.Inequality(w, s);
                 s.Inequality = Math.Min(1, g);
             }
         }

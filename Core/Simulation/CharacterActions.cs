@@ -256,7 +256,7 @@ namespace CivSim.Core.Simulation
         {
             target = 0;
             var p = w.Params;
-            if (ch.Role == CharacterRole.Merchant || ch.Standing < 0.2) return 0;
+            if (ch.Role == CharacterRole.Merchant || ch.Role == CharacterRole.Landowner || s.Governor == ch.Id || ch.Standing < 0.2) return 0;
             var pol = PolitySystem.Of(w, s);
             if (pol != null && pol.Ruler == ch.Id) return 0;
             var t = ReligionSystem.TempleOf(w, s);
@@ -335,7 +335,7 @@ namespace CivSim.Core.Simulation
         private static double EvalFoundFaith(World w, Character ch, Settlement s)
         {
             var p = w.Params;
-            if (ch.FoundedIdea >= 0 || ch.Role == CharacterRole.Priest || ch.Role == CharacterRole.Merchant) return 0;
+            if (ch.FoundedIdea >= 0 || ch.Role == CharacterRole.Priest || ch.Role == CharacterRole.Merchant || ch.Role == CharacterRole.Governor || ch.Role == CharacterRole.Landowner) return 0;
             bool visionary = Array.IndexOf(ch.Traits, DefaultDefs.Visionary) >= 0;
             if (!visionary && Z(w, ch, s, DefaultDefs.Curiosity) < p.FoundFaithCuriosity) return 0;
             return p.FoundFaithValue * (visionary ? 2 : 1) * (0.5 + ch.Standing);
@@ -438,7 +438,7 @@ namespace CivSim.Core.Simulation
         {
             target = 0;
             var p = w.Params;
-            if (ch.Role == CharacterRole.Priest || ch.Role == CharacterRole.Merchant || ch.Standing < p.RaidLeadMinStanding) return 0;
+            if (ch.Role == CharacterRole.Priest || ch.Role == CharacterRole.Merchant || ch.Role == CharacterRole.Landowner || ch.Role == CharacterRole.Scholar || ch.Standing < p.RaidLeadMinStanding) return 0;
             var pol = PolitySystem.Of(w, s);
             if (pol != null && pol.Ruler == ch.Id) return 0; // rulers make war, not raids
             var o = RaidTarget(w, ch, s, out double value);
@@ -496,7 +496,7 @@ namespace CivSim.Core.Simulation
         {
             target = 0;
             var p = w.Params;
-            if (ch.Role == CharacterRole.Priest) return 0;
+            if (ch.Role == CharacterRole.Priest || ch.Role == CharacterRole.Landowner) return 0; // land can't be taken along
             var pol = PolitySystem.Of(w, s);
             if (pol == null || pol.Ruler == ch.Id) return 0;
             bool war = pol.AtWar > 0;

@@ -14,7 +14,7 @@ namespace CivSim.Core.Simulation
     ///    toward this year's quotas, so it crowds out natural promotions that year.
     /// 3. Rulers, generals and the high priest of a theocracy's capital (the state needs them) are allowed under the
     ///    hard cap; they too count.
-    /// 4. Everyone else (high priests, prophets, merchants, riot leaders) must fit, with their role's share
+    /// 4. Everyone else (high priests, prophets, merchants, riot leaders, local figures) must fit, with their role's share
     ///    (BudgetRoleShare: the n-th place of a limit L is open to a role only while n &lt;= share x L), under each of:
     ///    the scaled budget (living notables, BudgetPerSettlement x living settlements), the settlement's living
     ///    notables (BudgetPerTown), this year's promotions world-wide (BudgetYearPerSettlement x living settlements)
@@ -72,7 +72,7 @@ namespace CivSim.Core.Simulation
             led.Year1++;
             led.Add(ch.Settlement);
             int r = (int)ch.Role;
-            if (r >= 0 && r < led.ByRole.Length) { led.ByRole[r]++; led.TotalByRole[r]++; }
+            led.Count(r);
             led.Total++;
         }
 
@@ -97,6 +97,7 @@ namespace CivSim.Core.Simulation
 
         private static double Share(SimParams p, CharacterRole role)
         {
+            if (SimParams.LocalRole(role)) return p.BudgetLocalShare;
             int r = (int)role;
             return p.BudgetRoleShare != null && r >= 0 && r < p.BudgetRoleShare.Length ? p.BudgetRoleShare[r] : 1.0;
         }
@@ -118,14 +119,14 @@ namespace CivSim.Core.Simulation
         /// <summary>Promotions this year, world-wide.</summary>
         public int Year1;
         /// <summary>Promotions this year by role (CharacterRole order).</summary>
-        public readonly int[] ByRole = new int[6];
+        public int[] ByRole = new int[6];
         /// <summary>Promotions this year by settlement id (index = id; grows as settlements are founded).</summary>
         public int[] ByTown = new int[0];
         /// <summary>Promotions last year, and in the busiest year so far.</summary>
         public int LastYear, PeakYear;
         /// <summary>All promotions so far, and by role.</summary>
         public int Total;
-        public readonly int[] TotalByRole = new int[6];
+        public int[] TotalByRole = new int[6];
 
         /// <summary>Promotions so far in the world's current year (0 if the ledger still holds an older year).</summary>
         public int ThisYear(World w) { return Year == w.Year ? Year1 : 0; }
@@ -140,6 +141,15 @@ namespace CivSim.Core.Simulation
             Year = year; Year1 = 0;
             Array.Clear(ByRole, 0, ByRole.Length);
             Array.Clear(ByTown, 0, ByTown.Length);
+        }
+
+        /// <summary>One more of a role; the arrays grow when the first of a newer role rises (a world without them, and
+        /// an old snapshot, keep the six of rules 3).</summary>
+        internal void Count(int role)
+        {
+            if (role < 0) return;
+            if (role >= ByRole.Length) { Array.Resize(ref ByRole, role + 1); Array.Resize(ref TotalByRole, role + 1); }
+            ByRole[role]++; TotalByRole[role]++;
         }
 
         internal void Add(int settlement)
