@@ -147,7 +147,7 @@ namespace CivSim.Core.Simulation
             return pol.Ruler == ch.Id ? 2 : pol.Dynasty >= 0 && pol.Dynasty == ch.HouseId ? 1 : 0;
         }
 
-        /// <summary>The children someone already has when they come to notice as a ruler, merchant, general or riot leader,
+        /// <summary>The children someone already has when they come to notice as a ruler, merchant, general, riot leader, governor or landowner,
         /// or first marry: most rise in middle age, long after people start a family. One never married on the record and
         /// with no child there has had the family their years suggest, of whom the chronicle names those still living. It
         /// doesn't name the other parent, who is taken to be gone (they may marry). Children of the years after they rose

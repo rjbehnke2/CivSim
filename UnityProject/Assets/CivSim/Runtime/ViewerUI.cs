@@ -649,7 +649,7 @@ namespace CivSim.Viewer
             else
             {
                 sb.Append(TempleFaithLine(w, t)).Append('\n');
-                sb.Append("Founded year ").Append(World.YearOf(t.FoundedSeason)).Append('\n');
+                sb.Append("Founded ").Append(When(t.FoundedSeason)).Append('\n');
                 sb.Append("Authority ").Append(Pct(t.Authority)).Append('\n');
                 sb.Append("Stores ").Append(N((long)Math.Round(t.Food))).Append(" food");
                 if (need > 0) sb.Append(" (").Append((t.Food / need).ToString("0.00", Inv)).Append(" years of need)");
@@ -784,7 +784,7 @@ namespace CivSim.Viewer
             notableGroups.Clear();
             if (s == null) return;
             if (s.Notables.Count == 0) { notablesList.Add(new Label("(none)")); return; }
-            foreach (var role in new[] { CharacterRole.Rebel, CharacterRole.Priest, CharacterRole.Prophet, CharacterRole.Ruler, CharacterRole.General, CharacterRole.Merchant })
+            foreach (var role in new[] { CharacterRole.Rebel, CharacterRole.Priest, CharacterRole.Prophet, CharacterRole.Ruler, CharacterRole.General, CharacterRole.Merchant, CharacterRole.Governor, CharacterRole.Landowner, CharacterRole.Scholar })
             {
                 int n = 0;
                 foreach (var ch in s.Notables) if (ch.Role == role) n++;
@@ -809,7 +809,8 @@ namespace CivSim.Viewer
 
         public static string RoleGroup(CharacterRole role)
         {
-            return role == CharacterRole.Priest ? "Priests" : role == CharacterRole.Prophet ? "Prophets" : role == CharacterRole.Ruler ? "Rulers" : role == CharacterRole.General ? "Generals" : role == CharacterRole.Merchant ? "Merchants" : "Rebels";
+            return role == CharacterRole.Priest ? "Priests" : role == CharacterRole.Prophet ? "Prophets" : role == CharacterRole.Ruler ? "Rulers" : role == CharacterRole.General ? "Generals" : role == CharacterRole.Merchant ? "Merchants"
+                : role == CharacterRole.Governor ? "Governors" : role == CharacterRole.Landowner ? "Landowners" : role == CharacterRole.Scholar ? "Scholars" : "Rebels";
         }
 
         static string NotableLine(World w, Character ch)
@@ -824,6 +825,9 @@ namespace CivSim.Viewer
             else if (ch.Role == CharacterRole.Prophet) role = ", prophet";
             else if (ch.Role == CharacterRole.General) role = ", general";
             else if (ch.Role == CharacterRole.Merchant) role = ", merchant";
+            else if (ch.Role == CharacterRole.Governor) role = ch.Settlement > 0 && w.Settlements[ch.Settlement - 1].Governor == ch.Id ? ", governor" : ", former governor";
+            else if (ch.Role == CharacterRole.Landowner) role = ", landowner";
+            else if (ch.Role == CharacterRole.Scholar) role = ", scholar";
             else if (ch.Role == CharacterRole.Ruler)
             {
                 var s = ch.Settlement > 0 ? w.Settlements[ch.Settlement - 1] : null;
@@ -906,7 +910,7 @@ namespace CivSim.Viewer
             string where = from == s.Id ? "invented here"
                 : from == s.FoundedFrom && s.TechSince[t] == s.FoundedSeason ? "brought by its founders from " + Names.Settlement(w, from)
                 : from > 0 ? "from " + Names.Settlement(w, from) : "known";
-            return Techs.All[t].Name + ": year " + World.YearOf(s.TechSince[t]) + ", " + where;
+            return Techs.All[t].Name + ": " + When(s.TechSince[t]) + ", " + where;
         }
 
         public static string DomainName(TechDomain d) { return d.ToString(); }
@@ -1127,7 +1131,7 @@ namespace CivSim.Viewer
         public static string RulerLine(StoryIndex x, Polity pol)
         {
             var w = x.World;
-            string house = pol.Government == Government.Chiefdom && pol.Dynasty > 0 ? Names.House(w, pol.Dynasty) + " since year " + World.YearOf(pol.DynastySince) : null;
+            string house = pol.Government == Government.Chiefdom && pol.Dynasty > 0 ? Names.House(w, pol.Dynasty) + " since " + When(pol.DynastySince) : null;
             if (pol.Ended) return "Ended year " + World.YearOf(pol.EndSeason);
             if (pol.Ruler <= 0)
                 return (pol.Government == Government.Council ? "Ruled by a council of elders" : "No ruler at present") + (house != null ? "; " + house : "");
@@ -1170,9 +1174,9 @@ namespace CivSim.Viewer
             var w = x.World;
             var sb = new StringBuilder();
             sb.Append("Capital: ").Append(Names.Settlement(w, pol.Capital)).Append(pol.Capital == s.Id ? " (here)" : "").Append('\n');
-            sb.Append(pol.Members.Count).Append(pol.Members.Count == 1 ? " member, " : " members, ").Append(N(PolitySystem.Population(w, pol))).Append(" people; founded year ")
-              .Append(World.YearOf(pol.FoundedSeason)).Append('\n');
-            sb.Append(s.Id == pol.Origin && s.JoinedSeason == pol.FoundedSeason ? "Founding member, year " : "Member since year ").Append(World.YearOf(s.JoinedSeason)).Append('\n');
+            sb.Append(pol.Members.Count).Append(pol.Members.Count == 1 ? " member, " : " members, ").Append(N(PolitySystem.Population(w, pol))).Append(" people; founded ")
+              .Append(When(pol.FoundedSeason)).Append('\n');
+            sb.Append(s.Id == pol.Origin && s.JoinedSeason == pol.FoundedSeason ? "Founding member, " : "Member since ").Append(When(s.JoinedSeason)).Append('\n');
             sb.Append(RulerLine(x, pol)).Append('\n');
             sb.Append(LegitimacyText(w, pol)).Append('\n');
             sb.Append("Laws: ").Append(LawsText(w, pol));
@@ -1257,7 +1261,7 @@ namespace CivSim.Viewer
         {
             var w = x.World;
             var sb = new StringBuilder();
-            sb.Append(Cap(Names.Polity(w, pol.Id))).Append(" (").Append(GovernmentName(pol.Government)).Append(", year ").Append(World.YearOf(pol.FoundedSeason));
+            sb.Append(Cap(Names.Polity(w, pol.Id))).Append(" (").Append(GovernmentName(pol.Government)).Append(", ").Append(When(pol.FoundedSeason));
             if (pol.Ended) sb.Append("-").Append(World.YearOf(pol.EndSeason));
             sb.Append(")\n");
             if (pol.Ended) sb.Append("At its peak ").Append(pol.PeakMembers).Append(pol.PeakMembers == 1 ? " member" : " members").Append("; capital ").Append(Names.Settlement(w, pol.Capital)).Append('\n');
@@ -1272,7 +1276,7 @@ namespace CivSim.Viewer
         /// <summary>"Founded year 34 at Ulby. Why?"</summary>
         public static string FoundedLine(World w, Polity pol)
         {
-            return "Founded year " + World.YearOf(pol.FoundedSeason) + " at " + Names.Settlement(w, pol.Origin) + (pol.FoundedEvent != 0 ? ". Why?" : ".");
+            return "Founded " + When(pol.FoundedSeason) + " at " + Names.Settlement(w, pol.Origin) + (pol.FoundedEvent != 0 ? ". Why?" : ".");
         }
 
         /// <summary>The Polities tab: standing polities by size, then recently ended ones. Rebuilt once a year.</summary>
@@ -1405,7 +1409,7 @@ namespace CivSim.Viewer
             {
                 var s = w.Settlements[m - 1];
                 int sid = m;
-                var row = new Label(Names.Settlement(w, m) + (m == pol.Capital ? " (capital)" : "") + ": " + N(s.Population) + " people, joined year " + World.YearOf(s.JoinedSeason));
+                var row = new Label(Names.Settlement(w, m) + (m == pol.Capital ? " (capital)" : "") + ": " + N(s.Population) + " people, joined " + When(s.JoinedSeason));
                 row.AddToClassList("tech-row");
                 row.AddToClassList("link");
                 Action select = () => app.Select(sid);
@@ -2131,7 +2135,7 @@ namespace CivSim.Viewer
             if (IsReligion(idea))
                 religion = "\nReligion: " + idea.Temples + (idea.Temples == 1 ? " temple" : " temples")
                     + (idea.HolySite > 0 ? ", holy site " + Names.Settlement(w, idea.HolySite) : ", no holy site");
-            return idea.Name + " (" + (IsReligion(idea) ? "religion" : idea.IsBelief ? "belief" : "custom") + ", year " + World.YearOf(idea.FoundedSeason) + ")\n"
+            return idea.Name + " (" + (IsReligion(idea) ? "religion" : idea.IsBelief ? "belief" : "custom") + ", " + When(idea.FoundedSeason) + ")\n"
                 + N(idea.Holders) + " holders; held by 10%+ in " + held + " settlements" + (idea.IsBelief ? ", majority in " + majority : "")
                 + " (peak " + idea.PeakSettlements + "); " + origin + " in " + Names.Settlement(w, idea.OriginSettlement) + religion;
         }
@@ -2784,6 +2788,8 @@ namespace CivSim.Viewer
         // ---------- formatting ----------
 
         static string Cap(string s) { return string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1); }
+        /// <summary>"year 40", or "before memory" for what a world began with (Beginnings).</summary>
+        internal static string When(int season) { return season < 0 ? EventText.BeforeMemory : "year " + World.YearOf(season); }
         static string N(long v) { return v.ToString("N0", Inv); }
         static string F2(double v) { return v.ToString("0.00", Inv); }
         static string Pct(double v) { return (v * 100).ToString("0", Inv) + "%"; }

@@ -750,7 +750,7 @@ namespace CivSim.Core.Player
             vuln /= pop; births0 /= pop; qBase /= pop;
             double g0 = Simulator.AdultGrievance(w, s), decay = p.GrievanceDecay;
             double baseGain = Math.Max(0, decay * g0 / Math.Max(1e-6, 1 - g0) - p.GrievanceFromHunger * (1 - s.FoodSatisfaction));
-            double thr = p.RiotThreshold + ReligionSystem.Order(w, s) + PolitySystem.Order(w, s);
+            double thr = p.RiotThreshold + ReligionSystem.Order(w, s) + PolitySystem.Order(w, s) + LocalFigures.Order(w, s);
             double zNat = s.Climate - s.PlayerClimate, extraNow = s.PlayerClimate;
             int K = Math.Max(1, p.LeverForecastScenarios);
             const double Golden = 0.6180339887498949;

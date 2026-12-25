@@ -52,6 +52,7 @@ namespace CivSim.Core.Story
                 int a = World.YearOf(e.Season), b = World.YearOf(e.EndSeason);
                 if (b > a) return "years " + a + "-" + b;
             }
+            if (Old(e)) return BeforeMemory;
             return Names.Year(e.Season);
         }
 
@@ -108,6 +109,7 @@ namespace CivSim.Core.Story
             string agent = who ?? "someone";
             var idea = x.IdeaOf(e);
             string ideaName = idea != null ? idea.Name : null;
+            if (Old(e)) { OldParts(x, e, place, agent, out noun, out sentence, facts); return; }
             switch (e.Type)
             {
                 case WorldEventType.Famine:
@@ -336,6 +338,7 @@ namespace CivSim.Core.Story
                     string tech = e.Detail ?? "a new technique";
                     noun = "the invention of " + tech + " in " + place;
                     sentence = place + " invented " + tech;
+                    if (who != null) facts.Add("the work of " + who);
                     int t = Array.FindIndex(Techs.All, d => d.Name == e.Detail);
                     if (t >= 0)
                     {
@@ -550,6 +553,32 @@ namespace CivSim.Core.Story
                     string name = Text.After(e.Detail, "high priest of ") ?? "the faith";
                     noun = "the ordination of " + agent;
                     sentence = agent + " became high priest of " + name + " in " + place;
+                    if (e.Causes.Count > 1) facts.Add("known for feeding the hungry");
+                    break;
+                }
+                case WorldEventType.Governor:
+                {
+                    noun = "the appointment of " + agent + " as governor of " + place;
+                    sentence = agent + " became governor of " + place + (e.Polity > 0 ? " for " + Names.Polity(w, e.Polity) : "");
+                    break;
+                }
+                case WorldEventType.GovernorOut:
+                {
+                    noun = "the end of " + agent + "'s rule as governor of " + place;
+                    sentence = agent + " lost the office of governor of " + place;
+                    if (e.Detail != null) facts.Add(e.Detail);
+                    break;
+                }
+                case WorldEventType.Landowner:
+                {
+                    noun = "the rise of the landowner " + agent;
+                    sentence = agent + " became the greatest landowner of " + place;
+                    break;
+                }
+                case WorldEventType.Scholar:
+                {
+                    noun = "the rise of the scholar " + agent;
+                    sentence = agent + " won a name as a scholar in " + place;
                     break;
                 }
                 case WorldEventType.Prophet:
@@ -571,6 +600,7 @@ namespace CivSim.Core.Story
                     var c = Names.Find(w, e.CharacterId);
                     string goal = Arcs.Goal(x, c, Arcs.ArcFor(x, e));
                     var cause = e.Causes.Count > 0 ? x.Event(e.Causes[0]) : null;
+                    if (cause != null && Reasons.OwnBeginning(e, cause)) cause = null; // it would run in a circle
                     switch (e.Detail)
                     {
                         case "achieved":

@@ -47,7 +47,7 @@ namespace CivSim.Core.Simulation
     /// people remember the conquest. Taking the capital absorbs the losing polity. Peace comes by exhaustion, a decisive
     /// score (the loser pays tribute) or the war's age. Long wars weigh on grievance and legitimacy.
     /// </summary>
-    public static class WarSystem
+    public static partial class WarSystem
     {
         public const ulong WarStreamTag = 0x3A27, CampaignStreamTag = 0xBA77;
 
@@ -148,7 +148,9 @@ namespace CivSim.Core.Simulation
                 double pick = uPick * total, acc = 0;
                 var c = cands[cands.Count - 1];
                 foreach (var x in cands) { acc += x.rate; if (pick < acc) { c = x; break; } }
+                var weighed = Weigh(w, a, c.b, strength[a.Id], strength[c.b.Id]);
                 Declare(w, a, c.b, c.cause);
+                MindSystem.EventById(w, w.Wars[a.AtWar - 1].StartEvent).Weighed = weighed;
             }
         }
 

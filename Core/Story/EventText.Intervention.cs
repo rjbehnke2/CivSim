@@ -370,10 +370,12 @@ namespace CivSim.Core.Story
             return -1;
         }
 
-        /// <summary>Events that bring a person to notice: promotions, prophets, generals, merchants, high priests.</summary>
+        /// <summary>Events that bring a person to notice: promotions, prophets, generals, merchants, high priests and
+        /// local figures.</summary>
         internal static bool IsRising(WorldEventType t)
         {
-            return t == WorldEventType.Promotion || t == WorldEventType.Prophet || t == WorldEventType.General || t == WorldEventType.Merchant || t == WorldEventType.HighPriest;
+            return t == WorldEventType.Promotion || t == WorldEventType.Prophet || t == WorldEventType.General || t == WorldEventType.Merchant || t == WorldEventType.HighPriest
+                || t == WorldEventType.Governor || t == WorldEventType.Landowner || t == WorldEventType.Scholar;
         }
 
         /// <summary>"to rule X" -> "ruling X"; "to grow rich" -> "growing rich".</summary>

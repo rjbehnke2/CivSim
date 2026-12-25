@@ -22,7 +22,7 @@ public static partial class Program
         {
             p.IdeaFoundRate = 0; p.IdeaVariantChance = 0; p.SyncretismRate = 0; p.IdeaDropRate = 0; p.IdeaSpreadRate = 0;
             tweak?.Invoke(p);
-        });
+        }, 3); // rules 3: no faith but those the tests give
     }
 
     /// <summary>Give an idea to share of every cohort of a settlement; share 0 gives it to one person.</summary>

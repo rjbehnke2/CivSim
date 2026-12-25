@@ -248,6 +248,9 @@ namespace CivSim.Core.Story
                     case WorldEventType.General: return "general";
                     case WorldEventType.HighPriest: return "priest";
                     case WorldEventType.Prophet: return "prophet";
+                    case WorldEventType.Governor: return "governor";
+                    case WorldEventType.Landowner: return "landowner";
+                    case WorldEventType.Scholar: return "scholar";
                     case WorldEventType.Succession: return "heir";
                 }
             return RoleWord(c.Role);
@@ -262,6 +265,9 @@ namespace CivSim.Core.Story
                 case CharacterRole.Ruler: return "ruler";
                 case CharacterRole.General: return "general";
                 case CharacterRole.Merchant: return "merchant";
+                case CharacterRole.Governor: return "governor";
+                case CharacterRole.Landowner: return "landowner";
+                case CharacterRole.Scholar: return "scholar";
                 default: return "rebel";
             }
         }
@@ -289,9 +295,11 @@ namespace CivSim.Core.Story
             var acts = new int[Actions.Count];
             int coups = 0, battles = 0;
             var killed = new List<int>();
+            var invented = new List<string>(); // a scholar's
             foreach (var e in x.OfCharacter(c.Id))
             {
                 if (e.Type == WorldEventType.Decision && TryAction(e, out var k)) acts[(int)k]++;
+                else if (e.Type == WorldEventType.TechInvented) invented.Add(e.Detail);
                 else if (e.Type == WorldEventType.Coup) coups++;
                 else if (e.Type == WorldEventType.Battle) battles++;
                 else if (e.Type == WorldEventType.Assassination && e.Detail == "killed" && e.OtherCharacter >= 0) killed.Add(e.OtherCharacter);
@@ -364,7 +372,7 @@ namespace CivSim.Core.Story
                 case AmbitionKind.Glory:
                     if (a.Outcome == 1) s = c.Role == CharacterRole.General || origin == "general"
                         ? "Remembered as the general who won glory" + (battles > 0 ? " in " + Text.Plural(battles, "battle") : "")
-                        : "Remembered as the " + role + " who won glory in war";
+                        : "Remembered as the " + role + " who won glory" + (SimParams.LocalRole(c.Role) ? " in " + Names.Settlement(w, c.Settlement) : " in war");
                     else if (a.Outcome == -1) s = violent ? "Died seeking glory" : "Remembered as a " + role + " who sought glory and never found it";
                     else if (a.Outcome == -2) s = "Remembered as a " + role + " who gave up dreams of glory";
                     else s = gone ? left + " still seeking glory" : "Still seeking glory";
@@ -385,6 +393,7 @@ namespace CivSim.Core.Story
             if (killed.Count > 0 && a.Kind != AmbitionKind.Revenge) deeds.Add("had " + Names.CharacterIn(w, killed[killed.Count - 1], home) + " killed");
             if (acts[(int)ActionKind.Defect] > 0) deeds.Add("changed sides");
             if (c.FoundedIdea >= 0 && a.Kind != AmbitionKind.Faith && x.Idea(c.FoundedIdea) is Idea fi) deeds.Add("founded " + fi.Name);
+            if (invented.Count > 0) deeds.Add("invented " + Text.Join(invented));
             if (deeds.Count > 0) s += "; " + Text.Join(deeds);
             return s + ".";
         }

@@ -132,6 +132,9 @@ namespace CivSim.Core.Story
                 case WorldEventType.Rivalry: return 1.2;
                 case WorldEventType.Prophet: return 1.4;
                 case WorldEventType.HighPriest: return 0.2;
+                case WorldEventType.Governor: case WorldEventType.GovernorOut: return 0.2;
+                case WorldEventType.Landowner: return 0.3;
+                case WorldEventType.Scholar: return 0.4;
                 case WorldEventType.Decision: return DecisionScore(x, e);
                 case WorldEventType.Intervention: return InterventionScore(x, e, dead, fame);
                 case WorldEventType.Ambition:

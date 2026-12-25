@@ -11,7 +11,8 @@ namespace CivSim.Core.Simulation
     /// <summary>
     /// Religion (M7): beliefs with institutions. Once a year in spring, after the ideas step:
     ///   1. temples: close where their faith has faded; grow authority; collect the tithe; found new ones where a belief
-    ///      holds a majority; keep a high priest in each (promoted from the faithful: orthodox and kind)
+    ///      holds a majority; keep a high priest in each leading one (promoted from the faithful: orthodox and kind);
+    ///      others have an unnamed priest, who becomes known by a deed (relief in a famine, founding a theocracy)
     ///   2. prophets: a settlement hit by a severe famine or plague in the past year may raise a prophet, who founds a
     ///      new belief
     ///   3. holy sites: a religion's birthplace draws pilgrims' offerings from linked settlements (and, in the ideas
@@ -34,12 +35,13 @@ namespace CivSim.Core.Simulation
             var p = w.Params;
             var rng = new Pcg32(SeedMix.Of(w.Seed, (ulong)(uint)w.Season, ReligionStreamTag));
             int n = w.Settlements.Count;
+            var leading = LeadingTemples(w);
             for (int si = 0; si < n; si++)
             {
                 var s = w.Settlements[si];
                 double uFound = rng.NextDouble(), uProphet = rng.NextDouble();
                 if (!s.Alive || s.Population <= 0) { if (s.TempleId > 0) Close(w, s, TempleOf(w, s), "the settlement was abandoned"); continue; }
-                Temples(w, s, uFound, rng);
+                Temples(w, s, uFound, leading, rng);
                 Prophets(w, s, uProphet, rng);
             }
             Pilgrimage(w);
@@ -48,7 +50,7 @@ namespace CivSim.Core.Simulation
 
         // ---------- temples ----------
 
-        private static void Temples(World w, Settlement s, double uFound, Pcg32 rng)
+        private static void Temples(World w, Settlement s, double uFound, HashSet<int> leading, Pcg32 rng)
         {
             var p = w.Params;
             var t = TempleOf(w, s);
@@ -65,7 +67,14 @@ namespace CivSim.Core.Simulation
                     t.Food = (t.Food + tithe) * (1 - p.TempleSpoilage);
                     s.FoodStores -= tithe;
                     s.TitheYear = tithe;
-                    EnsureHighPriest(w, s, t, rng);
+                    WorldEvent fame = null;
+                    if (w.Realism)
+                    {
+                        // Relief that carried the town through a hungry year may make its priest's name.
+                        if (uFound < p.PriestFameRate && t.ReliefGiven - t.ReliefSeen >= p.PriestFameRelief * need) fame = LastFamine(s);
+                        t.ReliefSeen = t.ReliefGiven;
+                    }
+                    EnsureHighPriest(w, s, t, leading == null || leading.Contains(t.Id) || fame != null, fame, rng);
                     return;
                 }
             }
@@ -93,7 +102,7 @@ namespace CivSim.Core.Simulation
             }
             t.FoundedEvent = ev.Id;
             Simulator.Remember(s, ev, w.Params);
-            EnsureHighPriest(w, s, t, rng);
+            EnsureHighPriest(w, s, t, !w.Realism || first || IsCapital(w, s), null, rng);
         }
 
         private static void Close(World w, Settlement s, Temple t, string why)
@@ -116,8 +125,56 @@ namespace CivSim.Core.Simulation
             }
         }
 
-        /// <summary>Promote a high priest when the temple has none (founding, or the last one died or left).</summary>
-        private static void EnsureHighPriest(World w, Settlement s, Temple t, Pcg32 rng)
+        /// <summary>The temples whose high priest is a notable, or null if all are (before the realism rules): in each realm's
+        /// capital; each faith's seat (its holy site, else its oldest temple); and the PriestGreatShare with the largest
+        /// flocks. A priest once named stays so for life, whatever becomes of the temple's rank.</summary>
+        public static HashSet<int> LeadingTemples(World w)
+        {
+            if (!w.Realism) return null;
+            var leading = new HashSet<int>();
+            var seats = new Dictionary<int, Temple>();
+            var flocks = new List<(double flock, int id)>();
+            foreach (var t in w.Temples) // in id order, so the oldest first
+            {
+                if (t.Closed) continue;
+                var s = w.Settlements[t.Settlement - 1];
+                if (IsCapital(w, s)) leading.Add(t.Id);
+                if (!seats.ContainsKey(t.Faith) || w.IdeaById(t.Faith).HolySite == s.Id) seats[t.Faith] = t;
+                flocks.Add((IdeaSystem.Share(s, t.Faith) * s.Population, t.Id));
+            }
+            foreach (var t in seats.Values) leading.Add(t.Id);
+            flocks.Sort((a, b) => a.flock != b.flock ? b.flock.CompareTo(a.flock) : a.id.CompareTo(b.id));
+            for (int i = 0; i < w.Params.PriestGreatShare * flocks.Count; i++) leading.Add(flocks[i].id);
+            return leading;
+        }
+
+        private static bool IsCapital(World w, Settlement s) { var pol = PolitySystem.Of(w, s); return pol != null && !pol.Ended && pol.Capital == s.Id; }
+
+        private static WorldEvent LastFamine(Settlement s)
+        {
+            for (int i = s.Recent.Count - 1; i >= 0; i--) if (s.Recent[i].Type == WorldEventType.Famine) return s.Recent[i];
+            return null;
+        }
+
+        /// <summary>Whether an independent town's unnamed priest founds a theocracy this year (PolitySystem.Unite): on the
+        /// same terms as a named one, against the strongest rebel there.</summary>
+        internal static bool UnnamedLeads(World w, Settlement s, Character rebel, double u)
+        {
+            var t = TempleOf(w, s);
+            var p = w.Params;
+            return t != null && t.HighPriest < 0 && t.Authority >= p.PriestUniteAuthority && (rebel == null || t.Authority > rebel.Standing) && u < p.PriestUniteRate * t.Authority;
+        }
+
+        /// <summary>An ordinary temple's priest becomes known: a notable high priest, or null if none can rise.</summary>
+        internal static Character Name(World w, Settlement s, Temple t, Pcg32 rng)
+        {
+            EnsureHighPriest(w, s, t, true, null, rng);
+            return t.HighPriest > 0 ? w.CharacterById(t.HighPriest) : null;
+        }
+
+        /// <summary>Promote a high priest when the temple has none (founding, or the last one died or left) and it is one
+        /// whose priest is known: a leading temple, or for a deed (the famine they fed the town in).</summary>
+        private static void EnsureHighPriest(World w, Settlement s, Temple t, bool known, WorldEvent famine, Pcg32 rng)
         {
             var p = w.Params;
             if (t.HighPriest >= 0)
@@ -126,7 +183,7 @@ namespace CivSim.Core.Simulation
                 if (hp.Status == CharacterStatus.Active && hp.Settlement == s.Id) return;
                 t.HighPriest = -1;
             }
-            if (!NotableBudget.Allow(w, s, CharacterRole.Priest)) return;
+            if (!known || !NotableBudget.Allow(w, s, CharacterRole.Priest)) return;
             var from = Faithful(s, t.Faith, p);
             if (from == null) return;
             from = Offices.Pick(w, s, CharacterRole.Priest, from, c => c.Ideas.Get(t.Faith), out int minAge, out int maxAge);
@@ -139,6 +196,7 @@ namespace CivSim.Core.Simulation
             var ev = w.NewEvent(WorldEventType.HighPriest, s, 0);
             ev.CharacterId = ch.Id;
             ev.Causes.Add(t.FoundedEvent);
+            if (famine != null) ev.Causes.Add(famine.Id);
             ev.Detail = "high priest of " + w.IdeaById(t.Faith).Name;
             ch.Biography.Add("Season " + w.Season + ": became high priest of " + w.IdeaById(t.Faith).Name + " in settlement " + s.Id + " (event " + ev.Id + ").");
         }

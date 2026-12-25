@@ -188,7 +188,7 @@ public static partial class Program
 
     static void Test_L2RulerDeath()
     {
-        var (w, twin) = L2Ready(1404, 20, x => L2Chief(x) != null);
+        var (w, twin) = L2Ready(1406, 20, x => L2Chief(x) != null);
         var pol = L2Chief(w);
         if (pol == null) { Check(false, "a chiefdom with a ruler"); return; }
         var ruler = RealmLevers.RulerOf(w, pol);
@@ -542,7 +542,7 @@ public static partial class Program
 
     static void Test_L2Save()
     {
-        ulong seed = 1405;
+        ulong seed = 1406; // a world that comes to a war within 160 years
         Action<SimParams> tw = L2Tweak;
         // One world taking every lever, saved and replayed.
         var w = SmallWorld(seed, 20, tw);

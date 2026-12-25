@@ -26,7 +26,7 @@ public static partial class Program
     /// <summary>A small world at year 0 with the living budget out of the way (tests set the limit they look at).</summary>
     static World BudgetWorld(Action<SimParams> tweak = null)
     {
-        return SmallWorld(7, 10, p => { p.BurnInYears = 20; p.BudgetPerSettlement = 100; p.BudgetPerTown = 100; p.BudgetTownYear = 100; p.BudgetYearPerSettlement = 0; p.BudgetYearMin = 100; tweak?.Invoke(p); });
+        return SmallWorld(7, 10, p => { p.BurnInYears = 20; p.BudgetPerSettlement = 100; p.BudgetPerTown = 100; p.BudgetTownYear = 100; p.BudgetYearPerSettlement = 0; p.BudgetYearMin = 100; tweak?.Invoke(p); }, 3); // rules 3: no ruler from before memory in the ledger
     }
 
     /// <summary>A staged notable of a role, admitted to the ledger as a promotion would be.</summary>
@@ -208,8 +208,7 @@ public static partial class Program
     {
         Func<(ulong, int, int)> run = () =>
         {
-            var w = ScarceWorld(5, p => { p.PlagueRate *= 5; p.BudgetYearMin = 2; p.BudgetYearPerSettlement = 0; p.BudgetTownYear = 1; });
-            w = World.Create(w.Defs, w.Params, w.Seed, 3); // few such worlds promote anyone; this one does under these rules
+            var w = ScarceWorld(6, p => { p.PlagueRate *= 5; p.BudgetYearMin = 2; p.BudgetYearPerSettlement = 0; p.BudgetTownYear = 1; });
             Simulator.Run(w, 4 * 120);
             return (w.StateHash(), w.Budget.Total, w.Budget.PeakYear);
         };

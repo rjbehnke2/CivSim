@@ -222,7 +222,9 @@ namespace CivSim.Core.Player
             {
                 case CharacterRole.Ruler: case CharacterRole.General: return AmbitionKind.Glory;
                 case CharacterRole.Priest: case CharacterRole.Prophet: return AmbitionKind.Faith;
-                case CharacterRole.Merchant: return AmbitionKind.Wealth;
+                case CharacterRole.Merchant: case CharacterRole.Landowner: return AmbitionKind.Wealth;
+                case CharacterRole.Governor: return AmbitionKind.Power;
+                case CharacterRole.Scholar: return AmbitionKind.Glory;
                 default: return AmbitionKind.Power;
             }
         }

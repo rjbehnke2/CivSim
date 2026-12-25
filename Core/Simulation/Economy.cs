@@ -110,12 +110,12 @@ namespace CivSim.Core.Simulation
             double eF = EffectiveLabor(w, s, Farmer) * (1 - s.Levy), eA = EffectiveLabor(w, s, Artisan), eS = EffectiveLabor(w, s, Soldier);
             double vol = s.ClimateVolatility;
             double climate = Math.Exp(vol * s.Climate - 0.5 * vol * vol);
-            double harvest = s.Land * (1 - Math.Exp(-p.BaseProductivity * eF * ToolMultiplier(w, s) / s.Land)) * climate * s.TechYield;
+            double harvest = s.Land * (1 - Math.Exp(-p.BaseProductivity * eF * ToolMultiplier(w, s) / s.Land)) * climate * s.TechYield * LocalFigures.Yield(w, s);
             double made = p.GoodsProductivity * eA * s.Materials * s.TechCraft;
             s.FoodStores += harvest;
             s.Goods = s.Goods * (1 - p.GoodsDecay) + made;
             TradeSystem.Produce(w, s, s.Population); // M11: deposits worked by artisans
-            s.LastHarvest = harvest; s.LastGoodsMade = made;
+            s.LastHarvest = harvest; s.LastGoodsMade = made; s.HarvestWeather = climate;
             s.FarmLabor = eF; s.CraftLabor = eA; s.SoldierLabor = eS;
             return harvest;
         }

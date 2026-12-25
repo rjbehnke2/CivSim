@@ -199,6 +199,7 @@ namespace CivSim.Core.Simulation
             // Prehistory: run the loop from -BurnInYears to year 0.
             w.Season = -4 * Math.Max(0, p.BurnInYears);
             Simulator.Run(w, -w.Season);
+            if (w.Realism) Beginnings.Setup(w); // what some towns have known, believed and belonged to since before memory
             return w;
         }
 
@@ -292,6 +293,8 @@ namespace CivSim.Core.Simulation
             if (Player.Scenario != null) { h = Mix(h, Bits(Player.Scenario.Score)); h = Mix(h, Bits(Player.Scenario.Progress)); h = Mix(h, (ulong)(uint)Player.Scenario.Outcome); }
             if (Realism) h = Families.Hash(this, h);
             h = Budget.Hash(h);
+            // Only those there are: older rules have none, and a world being restored doesn't know its rules yet.
+            foreach (var s in Settlements) if (s.Governor != 0) { h = Mix(h, (ulong)s.Id); h = Mix(h, (ulong)s.Governor); }
             return h;
         }
 

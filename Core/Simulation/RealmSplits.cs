@@ -16,7 +16,7 @@ namespace CivSim.Core.Simulation
         public const ulong SplitStreamTag = 0x5B17;
 
         /// <summary>What weighs for and against a realm breaking apart, each 0..1, and the chance (SimParams.Realms).</summary>
-        public struct SplitRisk { public int Heirs; public double Size, Age, Rivals, Weak, Faiths, Ways, Conquests, Heir, Chance; }
+        public struct SplitRisk { public int Heirs, Others; public double Size, Age, Rivals, Weak, Faiths, Ways, Conquests, Heir, Chance; }
 
         /// <summary>A realm's ruler and house before the year's succession.</summary>
         private struct Throne
@@ -52,14 +52,14 @@ namespace CivSim.Core.Simulation
         }
 
         /// <summary>The strong people of a realm who could dispute its rule, besides the ruler's kin (Families.Claimants): riot
-        /// leaders, generals and merchants.</summary>
+        /// leaders, generals, merchants, governors and landowners.</summary>
         public static List<Character> Rivals(World w, Polity pol)
         {
             var list = new List<Character>();
             foreach (int id in pol.Members)
                 foreach (var n in w.Settlements[id - 1].Notables)
                 {
-                    if (n.Status != CharacterStatus.Active || n.Id == pol.Ruler || n.Role == CharacterRole.Priest || n.Role == CharacterRole.Prophet) continue;
+                    if (n.Status != CharacterStatus.Active || n.Id == pol.Ruler || n.Role == CharacterRole.Priest || n.Role == CharacterRole.Prophet || n.Role == CharacterRole.Scholar) continue;
                     if (n.Standing >= w.Params.SplitRivalStanding) list.Add(n);
                 }
             return list;
@@ -85,7 +85,8 @@ namespace CivSim.Core.Simulation
             r.Size = Math.Min(1, (n - p.SplitMinTowns + 1.0) / Math.Max(1, p.SplitBigTowns - p.SplitMinTowns + 1));
             r.Age = Math.Min(1, (w.Season - pol.FoundedSeason) / (4.0 * Math.Max(1, p.SplitAgeYears)));
             r.Heirs = heirs;
-            r.Rivals = Math.Min(1, (heirs + Rivals(w, pol).Count) / (double)Math.Max(1, p.SplitRivalCount));
+            r.Others = Rivals(w, pol).Count;
+            r.Rivals = Math.Min(1, (heirs + r.Others) / (double)Math.Max(1, p.SplitRivalCount));
             r.Weak = 1 - legitimacy;
             int faith = FaithOf(w, pol);
             var home = Ways(w, w.Settlements[pol.Capital - 1]);
@@ -141,7 +142,7 @@ namespace CivSim.Core.Simulation
             var cap = w.Settlements[pol.Capital - 1];
             int towns = pol.Members.Count;
             var ev = w.NewEvent(WorldEventType.RealmSplit, cap, 1 - parts[0].Count / (double)towns);
-            ev.Polity = pol.Id; ev.CharacterId = pol.Ruler > 0 ? pol.Ruler : -1; ev.Detail = Reasons(p, risk);
+            ev.Polity = pol.Id; ev.CharacterId = pol.Ruler > 0 ? pol.Ruler : -1; ev.Weighed = WeighSplit(p, risk, towns);
             ulong gone = old.Ruler > 0 ? DeathOf(w, old.Ruler) : 0;
             if (gone != 0) ev.Causes.Add(gone);
 
@@ -223,24 +224,18 @@ namespace CivSim.Core.Simulation
             }
         }
 
-        /// <summary>Why it broke apart, the strongest reasons first ("a weak hold on the people, rival claimants").</summary>
-        private static string Reasons(SimParams p, SplitRisk r)
+        /// <summary>What weighed in a realm breaking apart, the heaviest first.</summary>
+        private static WeighedReason[] WeighSplit(SimParams p, SplitRisk r, int towns)
         {
-            var all = new List<(double x, string why)>
-            {
-                (p.SplitWeak * Math.Max(0, r.Weak - 0.4), "the old rule had lost the people's trust"),
-                (p.SplitRivals * r.Rivals * 0.8, r.Heirs > 0 ? "more than one heir claimed the rule" : "strong rivals claimed the rule"),
-                (p.SplitFaiths * r.Faiths, "its towns held different faiths"),
-                (p.SplitWays * Math.Max(0, r.Ways - 0.3), "its towns had grown apart in their ways"),
-                (p.SplitConquests * r.Conquests, "towns lately conquered had no love for it"),
-                (p.SplitBase * r.Size, "it had grown too large for one successor to hold"),
-            };
-            all.RemoveAll(a => a.x < 0.03);
-            if (all.Count == 0) return "no successor was accepted by all";
-            all.Sort((a, b) => a.x != b.x ? b.x.CompareTo(a.x) : string.CompareOrdinal(a.why, b.why));
-            string s = all[0].why;
-            for (int i = 1; i < all.Count && i < 3; i++) s += (i == Math.Min(3, all.Count) - 1 ? " and " : ", ") + all[i].why;
-            return s;
+            var all = new Weighing();
+            void Add(WeighedKind k, double size, double weight, int n = 0) { if (weight >= 0.03) all.Add(k, size, weight, n); }
+            Add(WeighedKind.Mistrust, 1 - r.Weak, p.SplitWeak * Math.Max(0, r.Weak - 0.4));
+            if (r.Heirs > 0) Add(WeighedKind.Heirs, r.Rivals, p.SplitRivals * r.Rivals * 0.8, r.Heirs); else Add(WeighedKind.Rivals, r.Rivals, p.SplitRivals * r.Rivals * 0.8, r.Others);
+            Add(WeighedKind.OtherFaiths, r.Faiths, p.SplitFaiths * r.Faiths);
+            Add(WeighedKind.OtherWays, r.Ways, p.SplitWays * Math.Max(0, r.Ways - 0.3));
+            Add(WeighedKind.Conquests, r.Conquests, p.SplitConquests * r.Conquests, (int)Math.Round(r.Conquests * towns));
+            Add(WeighedKind.Overgrown, r.Size, p.SplitBase * r.Size, towns);
+            return all.Result();
         }
 
         // ---------- the parts ----------

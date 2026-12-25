@@ -20,7 +20,7 @@ namespace CivSim.Core.Simulation
     ///      and saves still resolve it), majority beliefs (chronicled), each settlement's idea effects
     /// Migration, aging, births and deaths carry ideas with the people (cohort idea counts).
     /// </summary>
-    public static class IdeaSystem
+    public static partial class IdeaSystem
     {
         public const ulong IdeaStreamTag = 0x1DEA;
         private static readonly string[] Syllables = { "ka", "lo", "mi", "ra", "tu", "sen", "dar", "vel", "or", "an", "is", "el", "mor", "ta", "ne", "ush", "ri", "pa", "zon", "ith" };
@@ -53,7 +53,7 @@ namespace CivSim.Core.Simulation
                 {
                     var ch = s.Notables[i];
                     double u = rng.NextDouble();
-                    if (ch.Status != CharacterStatus.Active || ch.FoundedIdea >= 0 || ch.Role == CharacterRole.Priest || ch.Role == CharacterRole.Merchant) continue; // priests keep their faith; merchants carry ideas, they don't found them (M11)
+                    if (ch.Status != CharacterStatus.Active || ch.FoundedIdea >= 0 || ch.Role == CharacterRole.Priest || ch.Role == CharacterRole.Merchant || ch.Role == CharacterRole.Governor || ch.Role == CharacterRole.Landowner) continue; // priests keep their faith; merchants carry ideas, they don't found them (M11), nor do the great of a town
                     var c = s.Main(Math.Max(0, Math.Min(s.BandCount - 1, ch.AgeYears / AgeBands.Width)));
                     var eff = ch.EffectiveAxes(w.Defs);
                     double curZ = Math.Max(-3, Math.Min(3, c.AxisZ(DefaultDefs.Curiosity, eff[DefaultDefs.Curiosity])));
@@ -384,6 +384,9 @@ namespace CivSim.Core.Simulation
             _resistance[idea.Id] = Math.Exp(-Math.Max(0, idea.Effects[DefaultDefs.Orthodoxy]));
         }
 
+        /// <summary>The appeal a variant or a blend is handed by its parents (SimParams.AppealKeep).</summary>
+        private static double Handed(World w, double appeal) { return w.Realism ? Math.Pow(appeal, w.Params.AppealKeep) : appeal; }
+
         /// <summary>A variant arising as an idea reaches a new settlement (no founder): the parent's effects plus noise.</summary>
         private static Idea Variant(World w, Settlement s, Idea parent, Pcg32 rng)
         {
@@ -391,7 +394,7 @@ namespace CivSim.Core.Simulation
             var idea = new Idea
             {
                 Id = w.Ideas.Count + 1, Kind = parent.Kind, Effects = new double[parent.Effects.Length], OriginSettlement = s.Id, FoundedSeason = w.Season,
-                Appeal = parent.Appeal * Math.Exp(0.5 * p.AppealSpread * rng.NextGaussian()),
+                Appeal = Handed(w, parent.Appeal) * Math.Exp(0.5 * p.AppealSpread * rng.NextGaussian()),
             };
             for (int a = 0; a < idea.Effects.Length; a++) idea.Effects[a] = parent.Effects[a] + p.IdeaMutationNoise * rng.NextGaussian();
             idea.Parents.Add(parent.Id);
@@ -432,7 +435,7 @@ namespace CivSim.Core.Simulation
                 var idea = new Idea
                 {
                     Id = w.Ideas.Count + 1, Kind = IdeaKind.Belief, Effects = new double[A.Effects.Length], OriginSettlement = s.Id, FoundedSeason = w.Season,
-                    Appeal = Math.Sqrt(A.Appeal * B.Appeal) * Math.Exp(0.5 * p.AppealSpread * rng.NextGaussian()),
+                    Appeal = Handed(w, Math.Sqrt(A.Appeal * B.Appeal)) * Math.Exp(0.5 * p.AppealSpread * rng.NextGaussian()),
                 };
                 for (int x = 0; x < idea.Effects.Length; x++) idea.Effects[x] = 0.5 * (A.Effects[x] + B.Effects[x]) + p.IdeaMutationNoise * rng.NextGaussian();
                 idea.Parents.Add(A.Id); idea.Parents.Add(B.Id);

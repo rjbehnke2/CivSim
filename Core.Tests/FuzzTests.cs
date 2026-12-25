@@ -149,7 +149,7 @@ public static partial class Program
     {
         const ulong at640 = 0xaf15e3904795926cUL, at480 = 0x72f7a8f6d6b6ce23UL, at720 = 0xcad735f802aeb550UL;
         var p = new SimParams { Settlements = 1, PlayerInfluenceStart = 5000, PlayerInfluenceMax = 20000, PlayerInfluenceRate = 2000 };
-        var w = World.Create(CivSim.Core.Definitions.DefaultDefs.Create(), p, 35);
+        var w = World.Create(CivSim.Core.Definitions.DefaultDefs.Create(), p, 35, 3); // rules 3: the log that version-2 game had
         for (int i = 0; i < 640; i++)
         {
             if (i > 240 && w.Settlements[0].Alive)
@@ -158,7 +158,7 @@ public static partial class Program
             Simulator.Step(w);
         }
         var now = SaveGame.Of(w, null, null, false);
-        Check(now.Version == SaveGame.FormatVersion && now.Hash != at640 && w.LivingNotables == 0, "played now, the notable dies with the town");
+        Check(now.Version == 3 && now.Hash != at640 && w.LivingNotables == 0, "played now, the notable dies with the town");
         Check(Replay.Load(SaveGame.Parse(now.Write())).StateHash() == now.Hash, "and that game's save replays");
 
         var old = SaveGame.Parse(now.Write()); // its log is the same: nothing is left to strike once the town is empty

@@ -12,8 +12,8 @@ namespace CivSim.Core.Simulation
         /// SplitConquestYears - SplitHeir x how clear the heir is), at most SplitMax. Size grows to 1 at SplitBigTowns
         /// towns, age to 1 at SplitAgeYears; rivals counts to 1 at SplitRivalCount claimants of standing
         /// SplitRivalStanding or more.</summary>
-        public int SplitMinTowns = 10, SplitBigTowns = 36, SplitAgeYears = 60, SplitElderYears = 25, SplitConquestYears = 25, SplitRivalCount = 3;
-        public double SplitBase = 0.05, SplitRivals = 0.25, SplitWeak = 0.4, SplitFaiths = 0.3, SplitWays = 0.2, SplitConquests = 0.4, SplitHeir = 0.25, SplitMax = 0.8;
+        public int SplitMinTowns = 12, SplitBigTowns = 44, SplitAgeYears = 60, SplitElderYears = 25, SplitConquestYears = 25, SplitRivalCount = 3;
+        public double SplitBase = 0.05, SplitRivals = 0.25, SplitWeak = 0.35, SplitFaiths = 0.3, SplitWays = 0.2, SplitConquests = 0.4, SplitHeir = 0.25, SplitMax = 0.8;
         public double SplitRivalStanding = 0.35, SplitWaysReference = 0.6;
         /// <summary>It breaks into 2 parts, and one more for every SplitPartTowns towns, at most SplitMaxParts, each of at
         /// least SplitMinPart towns. Parts gather round strong towns far from each other (one with a claimant, or of

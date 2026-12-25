@@ -158,7 +158,7 @@ public static partial class Program
         }
         Kid(ruler.Id, 40, abroad); Kid(ruler.Id, 10, cap);
         Check(Families.Claimants(w, pol).Count == 0, "a small child, and one living under another realm, have no claim");
-        var nephew = Kid(1000000, 45, cap); nephew.Parent = 1;
+        var nephew = Kid(1000000, 45, cap); nephew.Parent = w.Characters.First(c => c.Id != ruler.Id).Id;
         var second = Kid(ruler.Id, 20, cap); var eldest = Kid(ruler.Id, 24, other);
         var claims = Families.Claimants(w, pol);
         Check(claims.Select(c => c.Child).SequenceEqual(new[] { eldest, second, nephew }) && claims[0].OfRuler && !claims[2].OfRuler, "the ruler's children come first, the eldest before the younger, then the rest of the house");

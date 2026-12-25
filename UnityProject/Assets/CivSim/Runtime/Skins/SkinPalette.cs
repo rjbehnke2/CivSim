@@ -36,7 +36,8 @@ namespace CivSim.Viewer
         public Color[] TradeStops, ResourceStops, Commodities;
         public Func<int, Color> OtherGoods;
         public Color Staples, TradeLink, RoadRim, Danger, Pact, Embargo, Market, NoWant;
-        /// <summary>People: roles in CharacterRole's order (rebel, priest, prophet, ruler, general, merchant), ties, mood
+        /// <summary>People: roles in CharacterRole's order (rebel, priest, prophet, ruler, general, merchant,
+        /// governor, landowner, scholar), ties, mood
         /// (bad, even, good) and a town's disc by its notables (none, many).</summary>
         public Color[] Roles, MoodStops, PeopleStops;
         public Color SpouseTie, PatronTie, RivalTie, FriendTie, KinTie;

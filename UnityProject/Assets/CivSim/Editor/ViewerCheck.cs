@@ -556,7 +556,7 @@ namespace CivSim.Editor
                 string text = ui.TempleText;
                 var want = new List<string>
                 {
-                    ViewerUI.TempleFaithLine(w, t), "Founded year " + World.YearOf(t.FoundedSeason), "Authority " + (t.Authority * 100).ToString("0", Inv) + "%",
+                    ViewerUI.TempleFaithLine(w, t), "Founded " + ViewerUI.When(t.FoundedSeason), "Authority " + (t.Authority * 100).ToString("0", Inv) + "%",
                     "Stores " + N0(t.Food) + " food", "Relief given " + N0(t.ReliefGiven) + " food", "Tithe this year " + N0(s.TitheYear) + " food",
                     "Pilgrims' offerings this year " + N0(s.PilgrimGoodsYear) + " goods",
                 };
@@ -1211,7 +1211,7 @@ namespace CivSim.Editor
                 }
                 else want.Add("-" + World.YearOf(pol.EndSeason) + ")");
                 var missing = want.Where(s => !texts[i].Contains(s)).ToList();
-                string fw = "Founded year " + World.YearOf(pol.FoundedSeason) + " at " + Names.Settlement(w, pol.Origin);
+                string fw = "Founded " + ViewerUI.When(pol.FoundedSeason) + " at " + Names.Settlement(w, pol.Origin);
                 if (missing.Count > 0 || !founded[i].StartsWith(fw) || RawId.IsMatch(texts[i])) { bad++; firstBad = firstBad ?? pol.Id + ": missing [" + string.Join("; ", missing) + "] / '" + founded[i] + "'"; }
             }
             Check(sameOrder && bad == 0 && texts.Count == ids.Count && ids.Count > 0,
@@ -1250,7 +1250,7 @@ namespace CivSim.Editor
                 && expectEv.Select((id, i) => evTexts[i] == "Y" + World.YearOf(x.Event(id).Season) + "  " + EventText.Sentence(x, x.Event(id), -1) && !RawId.IsMatch(evTexts[i])).All(b => b);
             var memTexts = ui.PolityMemberTexts.ToList();
             bool memOk = ui.PolityMemberIds.SequenceEqual(pick.Members) && pick.Members.Select((m, i) => memTexts[i].StartsWith(Names.Settlement(w, m))
-                && memTexts[i].Contains("joined year " + World.YearOf(w.Settlements[m - 1].JoinedSeason))).All(b => b);
+                && memTexts[i].Contains("joined " + ViewerUI.When(w.Settlements[m - 1].JoinedSeason))).All(b => b);
             var types = all.GroupBy(e => e.Type).Select(g => g.Key + " " + g.Count());
             Check(ui.PolityDetailVisible && ui.PolityDetailTitle == CapS(Names.Polity(w, pick.Id)) && memOk && evOk && ui.PolityDetailText.Contains("Legitimacy "),
                 "detail view of " + ui.PolityDetailTitle + ": " + ui.PolityMemberIds.Count + " members (joining year) and the newest " + ui.PolityEventIds.Count + " of " + all.Count

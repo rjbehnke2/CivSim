@@ -81,7 +81,7 @@ public static partial class Program
         string told = EventText.Sentence(x, ev), why = Explain.Why(x, ev.Id);
         var heir = born[0].Ruler;
         Check(told.Contains("throne") && told.Contains(Names.Given(w, ruler)) && told.Contains(Names.Given(w, heir)) && told.Contains(Names.Given(w, pol.Ruler)), "who disputed what: " + told);
-        Check(why.Contains("What was disputed: the throne") && why.Contains(ev.Detail), "and why: " + ev.Detail);
+        Check(why.Contains("What was disputed: the throne") && why.Contains(", because ") && ev.Weighed != null && ev.Weighed.Length > 0, "and why: " + why);
         Check(Biography.Of(w, heir).Contains("claimed the throne of " + Names.Polity(w, pol.Id)), "a claimant's life says so");
 
         var old = BigRealm(out var was, 3);
@@ -109,7 +109,7 @@ public static partial class Program
         Check(pol.Ruler == heirs[0].CharacterId && np.Ruler == second.Id, "the eldest kept the capital and the younger leads a breakaway");
         Check(second.HouseId == house && np.Dynasty == house && second.BirthSeason == heirs[1].BirthSeason && Names.Given(w, second.Id) == Names.ChildGiven(w, heirs[1].Id) && second.Settlement == np.Capital, "with their own name, house and birth");
         string told = EventText.Sentence(new StoryIndex(w), ev);
-        Check(told.Contains(Names.Given(w, second.Id)) && told.Contains("(child of " + Names.Given(w, ruler.Id) + ")") && ev.Detail.Contains("more than one heir"), told + " " + ev.Detail);
+        Check(told.Contains(Names.Given(w, second.Id)) && told.Contains("(child of " + Names.Given(w, ruler.Id) + ")") && ev.Weighed.Any(r => r.Kind == WeighedKind.Heirs) && Explain.Why(new StoryIndex(w), ev.Id).Contains("more than one heir"), told + " " + Explain.Why(new StoryIndex(w), ev.Id));
     }
 
     static void Test_SplitRisk()
@@ -153,6 +153,7 @@ public static partial class Program
                 if (truce) peace++; else claims++;
             }
             if (claim < 1) continue;
+            if (WarSystem.Of(w, pol) is War old) { old.Ended = true; old.EndSeason = w.Season; w.Polities[old.Attacker - 1].AtWar = w.Polities[old.Defender - 1].AtWar = 0; } // an earlier war is over
             w.Params.WarRate = 100; // and everyone else keeps the peace
             for (int a = 1; a <= w.Polities.Count; a++) for (int b = a + 1; b <= w.Polities.Count; b++) if (a != pol.Id && b != pol.Id || b <= n) w.Truces[a * 1_000_000L + b] = int.MaxValue;
             WarSystem.Step(w);

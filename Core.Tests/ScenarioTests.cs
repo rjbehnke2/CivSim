@@ -197,7 +197,7 @@ public static partial class Program
                 Check(st.Outcome == 1, "holding the share wins One land");
                 // M18: the first of a few seeds where the realm holds part of the goal (ideas dying changed seed 314's).
                 World w2 = null; ScenarioState st2 = null;
-                for (ulong seed = 314; seed < 322; seed++)
+                for (ulong seed = 314; seed < 334; seed++)
                 {
                     w2 = ScenarioWorld(seed, 100);
                     st2 = Scenarios.Start(w2, Scenarios.Unite);

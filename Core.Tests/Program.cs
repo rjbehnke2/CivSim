@@ -115,7 +115,9 @@ public static partial class Program
         PlaytestTests();
         RulesTests();
         RealmTests();
+        BeginningsTests();
         PeopleTests();
+        NotablesTests();
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
         return _failures == 0 ? 0 : 1;
@@ -611,11 +613,11 @@ public static partial class Program
 
     // ---------- seasonal loop (M2b) ----------
 
-    static World SmallWorld(ulong seed, int settlements, Action<SimParams> tweak = null)
+    static World SmallWorld(ulong seed, int settlements, Action<SimParams> tweak = null, int rules = World.CurrentRules)
     {
         var p = new SimParams { Settlements = settlements, PopulationPerSettlement = 10_000 };
         tweak?.Invoke(p);
-        return World.Create(Create(), p, seed);
+        return World.Create(Create(), p, seed, rules);
     }
 
     static void Test_CohortFlows()
@@ -662,6 +664,7 @@ public static partial class Program
         {
             for (int b = 0; b < p.AgeBandCount; b++) { p.MortalityAnnual[b] = 0; p.FertilityAnnual[b] = 0; }
             p.HungerMortality = 0; p.PlagueRate = 0; p.RaidRate = 0; p.LandPerPerson = 50; p.BurnInYears = 0; p.TradeEnabled = false;
+            p.LandownerRise = 0; // nor notables, who have lives of their own
         });
         long pop0 = w.Population, band0 = 0, band2 = 0;
         foreach (var s in w.Settlements) band0 += s.CountInBand(0);
@@ -775,7 +778,7 @@ public static partial class Program
         long early = 0, late = 0; bool prehistoryOk = true, foundersMarked = true;
         for (ulong seed = 1; seed <= 12; seed++)
         {
-            var w = SmallWorld(100 + seed, 20, p => p.FoundingRate = 0);
+            var w = SmallWorld(100 + seed, 20, p => p.FoundingRate = 0, 3); // rules 3: the burn-in alone, before what a world begins with (rules 4)
             Check(w.Season == 0, "world starts at season 0 after burn-in");
             foreach (var e in w.Chronicle) if (e.Season >= 0 || e.Type == WorldEventType.Promotion) prehistoryOk = false;
             int hist = 0; foreach (var s in w.Settlements) hist += s.History.Count;

@@ -7,9 +7,10 @@ namespace CivSim.Core.Simulation
     public sealed partial class SimParams
     {
         /// <summary>The ages between which people come to each office, by CharacterRole: rebel (only those the player
-        /// raises; riots draw by anger as ever), priest, prophet, ruler of a new house, general, merchant. A role beyond
+        /// raises; riots draw by anger as ever), priest, prophet, ruler of a new house, general, merchant, governor,
+        /// landowner, scholar. A role beyond
         /// the arrays' end has no range of its own.</summary>
-        public int[] OfficeAgeMin = { 18, 35, 25, 30, 30, 28 }, OfficeAgeMax = { 59, 60, 55, 55, 50, 55 };
+        public int[] OfficeAgeMin = { 18, 35, 25, 30, 30, 28, 35, 30, 30 }, OfficeAgeMax = { 59, 60, 55, 55, 50, 55, 60, 65, 65 };
         /// <summary>An heir of the house who is nobody's named child (a sibling, a nephew) is of these ages.</summary>
         public int KinAgeMin = 18, KinAgeMax = 50;
 

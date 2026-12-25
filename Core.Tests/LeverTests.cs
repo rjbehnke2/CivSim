@@ -345,7 +345,7 @@ public static partial class Program
 
     static void Test_LeverSoil()
     {
-        var w = LeverWorld(985);
+        var w = LeverWorld(986);
         var p = w.Params;
         var s = w.Settlements[0];
         s.SoilQuality = 0.7; s.Land = s.LandBase * 0.7;

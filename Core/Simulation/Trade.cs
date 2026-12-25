@@ -311,7 +311,9 @@ namespace CivSim.Core.Simulation
                 long pop = s.Population;
                 for (int k = 0; k < Commodities.Count; k++)
                 {
-                    s.PrevSupply[k] = s.Supply[k];
+                    // A good not wanted last year counts as fully supplied (Supply 1), so the first year it was wanted read as
+                    // a shortage of something the town had never had; nor was it supplied then (B2, DESIGN 6.41).
+                    s.PrevSupply[k] = w.Realism && s.Wanted[k] < 0.5 ? 0 : s.Supply[k];
                     s.Wanted[k] = p.TradeEnabled ? Wanted(w, s, k) : 0;
                     double need = Commodities.All[k].Need * pop * s.Wanted[k];
                     double use = Math.Min(s.Stock[k], need);
@@ -544,6 +546,7 @@ namespace CivSim.Core.Simulation
                 double g = r > 1 ? a * (1 - a) * (r - 1) / (1 + a * (r - 1)) : 0;
                 var m = MerchantOf(w, s);
                 if (m != null) g += p.MerchantInequality * m.Standing;
+                g += LocalFigures.Inequality(w, s);
                 s.Inequality = Math.Min(1, g);
             }
         }
@@ -741,8 +744,13 @@ namespace CivSim.Core.Simulation
 
         /// <summary>What a polity could gain by war on another (M11, a cause of war): the market towns and deposits on
         /// the other side of the border that it is short of, and an embargo against it.</summary>
-        public static double TradeLure(World w, Polity a, Polity b)
+        public static double TradeLure(World w, Polity a, Polity b) { return TradeLure(w, a, b, out _, out _, out _); }
+
+        /// <summary>As above, telling which: the town on the border, the good it has most of what a lacks (-1: none a
+        /// tenth short), whether b's embargo is part of it.</summary>
+        internal static double TradeLure(World w, Polity a, Polity b, out int town, out int good, out bool embargo)
         {
+            town = 0; good = -1; embargo = false;
             if (!w.Params.TradeEnabled) return 0;
             var lack = new double[Commodities.Count];
             int n = 0;
@@ -764,10 +772,12 @@ namespace CivSim.Core.Simulation
                 if (!border) continue;
                 double v = o.Market ? 0.5 : 0;
                 for (int k = 0; k < Commodities.Count; k++) if (HasDeposit(w, o, k)) v += lack[k] / n;
-                best = Math.Max(best, v);
+                if (v <= best) continue;
+                best = v; town = o.Id; good = -1;
+                for (int k = 0; k < Commodities.Count; k++) if (HasDeposit(w, o, k) && lack[k] / n >= (good < 0 ? 0.1 : lack[good] / n)) good = k;
             }
             var acc = Accord(w, a.Id, b.Id);
-            if (acc != null && acc.Embargo && acc.By == b.Id) best += 0.5;
+            if (acc != null && acc.Embargo && acc.By == b.Id) { best += 0.5; embargo = true; }
             return best;
         }
 

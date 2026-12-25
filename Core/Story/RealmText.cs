@@ -99,7 +99,29 @@ namespace CivSim.Core.Story
             claims.Add(e.CharacterId >= 0 ? Names.CharacterIn(w, e.CharacterId, e.Settlement) : "the elders of " + Names.Settlement(w, e.Settlement));
             foreach (var f in Founded(x, e)) claims.Add(f.CharacterId >= 0 ? Names.CharacterIn(w, f.CharacterId, e.Settlement) + Kin(x, e, f.CharacterId) : "the elders of " + Names.Settlement(w, f.Settlement));
             return "What was disputed: " + Prize(w, e) + (gone != null ? ", after " + gone : ", after its leading elder was gone") + ". " + Text.Cap(Text.Join(claims)) + " would not accept one another"
-                + (e.Detail != null ? ", because " + e.Detail : "") + ".";
+                + Because(e) + ".";
+        }
+
+        /// <summary>", because ...": the three heaviest of what weighed in a split.</summary>
+        private static string Because(WorldEvent e)
+        {
+            var said = new List<string>();
+            if (e.Weighed != null)
+                foreach (var r in e.Weighed)
+                {
+                    if (said.Count == 3) break;
+                    switch (r.Kind)
+                    {
+                        case WeighedKind.Mistrust: said.Add("the old rule had lost the people's trust (its legitimacy stood at " + Text.Pct(r.Size) + ")"); break;
+                        case WeighedKind.Heirs: said.Add("more than one heir claimed the rule"); break;
+                        case WeighedKind.Rivals: said.Add("strong rivals claimed the rule"); break;
+                        case WeighedKind.OtherFaiths: said.Add(Text.Pct(r.Size) + " of its people held another faith than its court"); break;
+                        case WeighedKind.OtherWays: said.Add("its towns had grown apart in their ways"); break;
+                        case WeighedKind.Conquests: said.Add(Text.Plural(r.A, "town") + " lately conquered had no love for it"); break;
+                        case WeighedKind.Overgrown: said.Add("it had grown too large for one successor to hold"); break;
+                    }
+                }
+            return said.Count > 0 ? ", because " + Text.Join(said) : "";
         }
 
         // ---------- raids ----------

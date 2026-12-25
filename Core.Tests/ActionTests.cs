@@ -258,7 +258,7 @@ public static partial class Program
 
     static void Test_ActionsPolitical()
     {
-        var w = ActionWorld(302);
+        var w = ActionWorld(312);
         var p = w.Params;
         var pol = w.Polities.Where(x => !x.Ended).OrderByDescending(x => x.Members.Count).First();
         var cap = w.Settlements[pol.Capital - 1];
@@ -339,7 +339,9 @@ public static partial class Program
         Check(ByConvention(rally, ActionKind.RallyUnrest, a) && cap.Agitation > 0 && cap.Agitation <= p.RallyAgitationMax, "stirring up the people adds agitation (within its cap)");
         if (pol.Ruler <= 0 || !w.CharacterById(pol.Ruler).Alive) { var r = Stage(w, Spare(w, a, b), cap, CharacterRole.Ruler, 0.5); pol.Ruler = r.Id; }
         if (pol.Plotter == b.Id) pol.Plotter = -1;
-        pol.Support = 0; double op0 = RelationSystem.Opinion(b, pol.Ruler);
+        pol.Support = 0;
+        RelationSystem.Change(w, b, w.CharacterById(pol.Ruler), 0, 0, false); // they have met: a first impression may be cool
+        double op0 = RelationSystem.Opinion(b, pol.Ruler);
         var back = ApplyAs(w, b, ActionKind.BackRuler);
         Check(ByConvention(back, ActionKind.BackRuler, b) && back.OtherCharacter == pol.Ruler && pol.Support > 0 && RelationSystem.Opinion(b, pol.Ruler) > op0, "backing the ruler adds support and warms them to each other");
 
@@ -456,7 +458,7 @@ public static partial class Program
 
     static void Test_ActionsViolence()
     {
-        var w = ActionWorld(307);
+        var w = ActionWorld(308);
         var p = w.Params;
         var (bs, bo) = BorderPair(w);
         Check(bs != null, "two polities share a border");
@@ -487,7 +489,7 @@ public static partial class Program
             }
             return n;
         }
-        var x1 = ActionWorld(307); var x2 = ActionWorld(307);
+        var x1 = ActionWorld(308); var x2 = ActionWorld(308);
         int urged = Declarations(x1, true), plain = Declarations(x2, false);
         Check(urged > plain, "an urged polity declares war on its target more often (" + urged + " vs " + plain + ")");
         p.WarEnabled = false;

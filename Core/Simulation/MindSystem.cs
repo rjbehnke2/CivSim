@@ -198,12 +198,16 @@ namespace CivSim.Core.Simulation
                 case CharacterRole.Merchant: return 3;
                 case CharacterRole.Priest: return 1.5;
                 case CharacterRole.General: return 1.5;
+                case CharacterRole.Governor: return 2;
+                case CharacterRole.Landowner: return 3;
+                case CharacterRole.Scholar: return 1;
                 default: return 0.6;
             }
         }
 
         /// <summary>A year's income: WealthIncome x (0.2 + standing) x town goods per head (capped at WealthGoodsCap) x
-        /// role (ruler 4, merchant 3, priest and general 1.5, others 0.6); WealthDecay a year is spent or lost.</summary>
+        /// role (ruler 4, merchant 3, priest and general 1.5, governor 2,
+        /// landowner 3, scholar 1, others 0.6); WealthDecay a year is spent or lost.</summary>
         private static void Earn(World w, Character ch)
         {
             var p = w.Params;
@@ -331,12 +335,12 @@ namespace CivSim.Core.Simulation
             int faith = FaithOf(w, ch);
             var grudge = Strongest(ch);
             bool canRevenge = grudge != null && grudge.Strength >= p.RevengeGrudge && grudge.Kind != GrudgeTarget.Raiders;
-            weights[(int)AmbitionKind.Power] = ruler ? 0 : Math.Max(0, 0.4 + 0.5 * amb + (r == CharacterRole.Rebel || r == CharacterRole.General ? 0.5 : r == CharacterRole.Merchant ? 0.3 : r == CharacterRole.Priest ? -0.3 : 0) + (Has(DefaultDefs.Defiant) ? 0.5 : 0));
-            weights[(int)AmbitionKind.Wealth] = Math.Max(0, 0.3 + 0.3 * amb + (Has(DefaultDefs.Hoarder) ? 1 : 0) + (r == CharacterRole.Merchant ? 1 : 0) + 0.5 * (1 - ch.Needs[(int)Need.Wealth]) - (Has(DefaultDefs.Kind) ? 0.3 : 0));
+            weights[(int)AmbitionKind.Power] = ruler ? 0 : Math.Max(0, 0.4 + 0.5 * amb + (r == CharacterRole.Rebel || r == CharacterRole.General ? 0.5 : r == CharacterRole.Merchant ? 0.3 : r == CharacterRole.Priest || r == CharacterRole.Scholar ? -0.3 : r == CharacterRole.Governor ? 0.2 : 0) + (Has(DefaultDefs.Defiant) ? 0.5 : 0));
+            weights[(int)AmbitionKind.Wealth] = Math.Max(0, 0.3 + 0.3 * amb + (Has(DefaultDefs.Hoarder) ? 1 : 0) + (r == CharacterRole.Merchant || r == CharacterRole.Landowner ? 1 : 0) + 0.5 * (1 - ch.Needs[(int)Need.Wealth]) - (Has(DefaultDefs.Kind) ? 0.3 : 0));
             weights[(int)AmbitionKind.Faith] = faith == 0 ? 0 : Math.Max(0, -0.2 + 0.4 * orth + (Has(DefaultDefs.Zealot) ? 0.8 : 0) + (r == CharacterRole.Priest || r == CharacterRole.Prophet ? 0.8 : 0));
             weights[(int)AmbitionKind.Revenge] = canRevenge ? Math.Max(0, 1.5 * grudge.Strength + 0.3 * agg - 0.3 * emp + (Has(DefaultDefs.Cruel) ? 0.4 : 0)) : 0;
-            weights[(int)AmbitionKind.Glory] = Math.Max(0, 0.1 + 0.5 * agg + (Has(DefaultDefs.Brave) ? 0.8 : 0) + (r == CharacterRole.General ? 1 : ruler ? 0.3 : 0) - (Has(DefaultDefs.Craven) ? 0.5 : 0));
-            weights[(int)AmbitionKind.Protect] = Math.Max(0, 0.2 + 0.5 * emp + (Has(DefaultDefs.Kind) ? 0.8 : 0) + (ruler ? 0.5 : 0) + 0.5 * (1 - ch.Needs[(int)Need.Safety]));
+            weights[(int)AmbitionKind.Glory] = Math.Max(0, 0.1 + 0.5 * agg + (Has(DefaultDefs.Brave) ? 0.8 : 0) + (r == CharacterRole.General ? 1 : ruler || r == CharacterRole.Scholar ? 0.3 : 0) - (Has(DefaultDefs.Craven) ? 0.5 : 0));
+            weights[(int)AmbitionKind.Protect] = Math.Max(0, 0.2 + 0.5 * emp + (Has(DefaultDefs.Kind) ? 0.8 : 0) + (ruler || r == CharacterRole.Governor ? 0.5 : 0) + 0.5 * (1 - ch.Needs[(int)Need.Safety]));
             double tot = 0;
             for (int k = 1; k < 7; k++) tot += weights[k];
             if (tot <= 0) return;
