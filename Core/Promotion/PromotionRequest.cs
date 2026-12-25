@@ -49,5 +49,9 @@ namespace CivSim.Core.Promotion
         /// in cohort-relative z: z = Heritability * z_founder + sqrt(1 - Heritability^2) * z_drawn. Null = no pull.</summary>
         public double[] InheritAxes;
         public double Heritability;
+        /// <summary>Only people of these ages (rules 4: Offices), as far as the cohort's band has them; both 0: any.</summary>
+        public int MinAge, MaxAge;
+        /// <summary>The season this very person was born (rules 4: a notable's child rises), or none.</summary>
+        public int? Born;
     }
 }

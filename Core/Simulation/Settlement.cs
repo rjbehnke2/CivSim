@@ -152,6 +152,8 @@ namespace CivSim.Core.Simulation
         public readonly List<WorldEvent> Recent = new List<WorldEvent>();
         /// <summary>Living notables here (active or imprisoned), in promotion order.</summary>
         public readonly List<Characters.Character> Notables = new List<Characters.Character>();
+        /// <summary>Notables' named children living here who have not risen (Families, rules 4), eldest record first.</summary>
+        public readonly List<Characters.Child> Children = new List<Characters.Child>();
         /// <summary>Live cohort groups here (factions, statistical splits), in creation order (M4).</summary>
         public readonly List<int> GroupIds = new List<int>();
         public bool Alive { get { return !Abandoned; } }

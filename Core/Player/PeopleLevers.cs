@@ -138,10 +138,11 @@ namespace CivSim.Core.Player
             var p = w.Params;
             var from = Adults(w, s);
             if (from == null) return null;
+            from = Offices.Pick(w, s, CharacterRole.Rebel, from, Offices.Everyone, out int minAge, out int maxAge);
             var req = new PromotionRequest
             {
                 CohortKey = from.Key, CauseEventId = ev.Id, Season = w.Season, CharacterId = w.NextCharacterId++,
-                Temperature = p.RebelTemperature, Candidates = p.RebelCandidates, Profile = Profiles.Rebel(w.Defs),
+                Temperature = p.RebelTemperature, Candidates = p.RebelCandidates, Profile = Profiles.Rebel(w.Defs), MinAge = minAge, MaxAge = maxAge,
             };
             var ch = w.Promoter.Promote(from, req);
             IdeaSystem.TakeIdeas(w, from, ch, rng);

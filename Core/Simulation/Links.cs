@@ -348,6 +348,7 @@ namespace CivSim.Core.Simulation
                 }
                 else if (!w.OldEmptyTowns) // no one is left and there is nowhere to go: the last notables die with the town
                     foreach (var ch in s.Notables.ToArray()) Simulator.Kill(w, s, ch, ev, "died, the last of an abandoned town, aged " + ch.AgeYears);
+                Families.Abandon(w, s, dest, ev);
                 s.FoodStores = 0; s.Goods = 0;
                 if (s.OpenFamine != null) { s.OpenFamine.IsOpen = false; s.OpenFamine.EndSeason = w.Season; s.OpenFamine = null; }
                 ev.Detail = "abandoned with " + pop + " people left";

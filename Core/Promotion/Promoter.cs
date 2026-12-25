@@ -99,9 +99,15 @@ namespace CivSim.Core.Promotion
                 CohortOrigin = cohort.Key,
                 BaseAxes = new double[nA],
             };
-            int span = AgeBands.Width;
-            ch.AgeYears = AgeBands.Min(cohort.Key.AgeBand) + rng.NextInt(span);
+            int youngest = AgeBands.Min(cohort.Key.AgeBand), span = AgeBands.Width;
+            if (req.MaxAge > 0)
+            {
+                int lo = Math.Max(youngest, req.MinAge), hi = Math.Min(AgeBands.Max(cohort.Key.AgeBand), req.MaxAge);
+                if (hi >= lo) { youngest = lo; span = hi - lo + 1; }
+            }
+            ch.AgeYears = youngest + rng.NextInt(span);
             ch.BirthSeason = req.Season - ch.AgeYears * 4 - rng.NextInt(4);
+            if (req.Born.HasValue) { ch.BirthSeason = req.Born.Value; ch.AgeYears = (req.Season - ch.BirthSeason) / 4; }
 
             var f = Formative.Build(d, cohort, ch, req.Season, rng, _normTerms ?? (_normTerms = new NormTermCache())); // M16 snapshot: built lazily
 

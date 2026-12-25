@@ -35,6 +35,7 @@
     <Compile Include="../Core.Tests/PlaytestTests.cs" Link="PlaytestTests.cs" />
     <Compile Include="../Core.Tests/OldWorldTests.cs" Link="OldWorldTests.cs" />
     <Compile Include="../Core.Tests/RulesTests.cs" Link="RulesTests.cs" />
+    <Compile Include="../Core.Tests/PeopleTests.cs" Link="PeopleTests.cs" />
     <Compile Include="../Sim.Cli/FuzzGame.cs" Link="FuzzGame.cs" />
   </ItemGroup>
   <ItemGroup>
