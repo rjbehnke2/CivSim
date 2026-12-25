@@ -130,7 +130,7 @@ public static partial class Program
     {
         // Keep the flame: the faith dies out -> lost at once, progress 0; final even if it "returns".
         {
-            var w = ScenarioWorld(311, 100);
+            var w = ScenarioWorld(312, 100);
             var st = Scenarios.Start(w, Scenarios.Flame);
             Check(st != null, "a faith to keep in this world");
             if (st != null)

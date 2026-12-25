@@ -14,7 +14,7 @@ namespace CivSim.Core.Story
         /// the league.</summary>
         private static string Prize(World w, WorldEvent split)
         {
-            switch (w.Polities[split.Polity - 1].Government)
+            switch (split.Polity > 0 && split.Polity <= w.Polities.Count ? w.Polities[split.Polity - 1].Government : Government.Chiefdom)
             {
                 case Government.Theocracy: return "who should lead the faithful";
                 case Government.Council: return "who should lead it";

@@ -37,7 +37,7 @@ public static partial class Program
         }
         if (g == Government.Council) { pol.Government = g; pol.Ruler = -1; foreach (var n in w.Settlements[pol.Capital - 1].Notables) if (n.Role == CharacterRole.Merchant) n.Standing = 0; }
         pol.Treasury = 10_000; pol.Granary = 5_000;
-        w.Params.SplitMax = 1; w.Params.SplitBase = 10; // the next succession is sure to be disputed
+        w.Params.SplitMax = 1; w.Params.SplitBase = 10; w.Params.SplitBigTowns = w.Params.SplitMinTowns; w.Params.SplitAgeYears = 1; // the next succession is sure to be disputed
         return w;
     }
 
@@ -115,7 +115,7 @@ public static partial class Program
     static void Test_SplitRisk()
     {
         var w = BigRealm(out var pol);
-        var p = w.Params; p.SplitBase = new SimParams().SplitBase; p.SplitMax = new SimParams().SplitMax;
+        var p = w.Params; var d = new SimParams(); p.SplitBase = d.SplitBase; p.SplitMax = d.SplitMax; p.SplitAgeYears = d.SplitAgeYears;
         pol.FoundedSeason = w.Season - 4 * 100; pol.DynastySince = w.Season; pol.Legitimacy = 0.5;
         double plain = PolitySystem.Risk(w, pol).Chance;
         Check(plain > 0.05 && plain < 0.8, "a large realm may break at a succession (" + plain.ToString("P0") + ")");

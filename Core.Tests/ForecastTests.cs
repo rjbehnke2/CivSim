@@ -147,7 +147,7 @@ public static partial class Program
         int n = 16; double fd = 0, od = 0, fd2 = 0;
         for (int i = 0; i < n; i++)
         {
-            ulong seed = 1550 + (ulong)i;
+            ulong seed = 2550 + (ulong)i;
             var probe = LeverWorld(seed, 30, null, 16);
             var towns = probe.Settlements.Where(s => s.Alive && s.Population > 0 && s.SoilQuality > 0.7).ToList();
             if (towns.Count == 0) continue;

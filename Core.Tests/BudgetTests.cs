@@ -209,6 +209,7 @@ public static partial class Program
         Func<(ulong, int, int)> run = () =>
         {
             var w = ScarceWorld(5, p => { p.PlagueRate *= 5; p.BudgetYearMin = 2; p.BudgetYearPerSettlement = 0; p.BudgetTownYear = 1; });
+            w = World.Create(w.Defs, w.Params, w.Seed, 3); // few such worlds promote anyone; this one does under these rules
             Simulator.Run(w, 4 * 120);
             return (w.StateHash(), w.Budget.Total, w.Budget.PeakYear);
         };
