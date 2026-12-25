@@ -542,7 +542,7 @@ public static partial class Program
 
     static void Test_L2Save()
     {
-        ulong seed = 1404;
+        ulong seed = 1406; // a world that comes to a war within 160 years
         Action<SimParams> tw = L2Tweak;
         // One world taking every lever, saved and replayed.
         var w = SmallWorld(seed, 20, tw);

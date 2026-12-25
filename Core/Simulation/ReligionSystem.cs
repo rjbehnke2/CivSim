@@ -186,7 +186,8 @@ namespace CivSim.Core.Simulation
             if (!known || !NotableBudget.Allow(w, s, CharacterRole.Priest)) return;
             var from = Faithful(s, t.Faith, p);
             if (from == null) return;
-            var ch = Promote(w, s, from, Profiles.Priest(w.Defs), t.FoundedEvent, CharacterRole.Priest, p.PriestTemperature, rng);
+            from = Offices.Pick(w, s, CharacterRole.Priest, from, c => c.Ideas.Get(t.Faith), out int minAge, out int maxAge);
+            var ch = Promote(w, s, from, Profiles.Priest(w.Defs), t.FoundedEvent, CharacterRole.Priest, p.PriestTemperature, rng, minAge, maxAge);
             // The high priest holds the faith (and only it, among beliefs).
             ch.Ideas.RemoveAll(id => w.IdeaById(id).IsBelief);
             IdeaSystem.Hold(w, ch, t.Faith);
@@ -213,13 +214,13 @@ namespace CivSim.Core.Simulation
             return best;
         }
 
-        private static Character Promote(World w, Settlement s, Cohort from, PromotionProfile profile, ulong cause, CharacterRole role, double temperature, Pcg32 rng)
+        private static Character Promote(World w, Settlement s, Cohort from, PromotionProfile profile, ulong cause, CharacterRole role, double temperature, Pcg32 rng, int minAge, int maxAge)
         {
             var p = w.Params;
             var req = new PromotionRequest
             {
                 CohortKey = from.Key, CauseEventId = cause, Season = w.Season, CharacterId = w.NextCharacterId++,
-                Temperature = temperature, Candidates = p.RebelCandidates, Profile = profile,
+                Temperature = temperature, Candidates = p.RebelCandidates, Profile = profile, MinAge = minAge, MaxAge = maxAge,
             };
             var ch = w.Promoter.Promote(from, req);
             IdeaSystem.TakeIdeas(w, from, ch, rng);
@@ -245,7 +246,8 @@ namespace CivSim.Core.Simulation
             for (int b = p.AdultBandMin; b <= p.AdultBandMax; b++)
                 foreach (var c in s.Bands[b]) if (c.Count > 1 && c.Count * (0.5 + c.Grievance) > best) { best = c.Count * (0.5 + c.Grievance); from = c; }
             if (from == null) return;
-            var ch = Promote(w, s, from, Profiles.Prophet(w.Defs), crisis.Id, CharacterRole.Prophet, p.PriestTemperature, rng);
+            from = Offices.Pick(w, s, CharacterRole.Prophet, from, c => c.Count * (0.5 + c.Grievance), out int minAge, out int maxAge);
+            var ch = Promote(w, s, from, Profiles.Prophet(w.Defs), crisis.Id, CharacterRole.Prophet, p.PriestTemperature, rng, minAge, maxAge);
             ch.Standing = ch.PeakStanding = p.ProphetInitialStanding;
             var ev = w.NewEvent(WorldEventType.Prophet, s, 0);
             ev.CharacterId = ch.Id;

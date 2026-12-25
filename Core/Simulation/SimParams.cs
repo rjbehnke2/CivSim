@@ -535,6 +535,7 @@ namespace CivSim.Core.Simulation
                 if (a.Length != b) throw new ArgumentException("Per-band arrays must have AgeBandCount entries.");
             if (InitialOccupationShare.Length != 4) throw new ArgumentException("InitialOccupationShare needs farmers, artisans, soldiers, merchants.");
             if (SkillGrowth.Length != b || SkillGrowthVar.Length != b) throw new ArgumentException("Skill growth tables need AgeBandCount rows.");
+            ValidatePeople();
         }
     }
 }

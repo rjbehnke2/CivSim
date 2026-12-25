@@ -486,6 +486,7 @@ namespace CivSim.Core.Simulation
                 for (int b = p.AdultBandMin; b <= p.AdultBandMax; b++)
                     foreach (var c in s.Bands[b]) if (c.Key.Occupation == Economy.Merchant && c.Count > 1 && (from == null || c.Count > from.Count)) from = c;
                 if (from == null) continue;
+                from = Offices.Pick(w, s, CharacterRole.Merchant, from, c => c.Key.Occupation == Economy.Merchant ? c.Count : 0, out int minAge, out int maxAge);
                 House house = null;
                 double tot = 0;
                 foreach (var hh in s.Houses) if (hh.Merchant) tot += hh.PeakStanding + 1e-9;
@@ -498,9 +499,12 @@ namespace CivSim.Core.Simulation
                 {
                     CohortKey = from.Key, CauseEventId = s.MarketEvent, Season = w.Season, CharacterId = w.NextCharacterId++,
                     Temperature = p.RebelTemperature, Candidates = p.RebelCandidates, Profile = Profiles.Merchant(w.Defs),
-                    InheritAxes = house != null ? house.BaseAxes : null, Heritability = p.Heritability,
+                    InheritAxes = house != null ? house.BaseAxes : null, Heritability = p.Heritability, MinAge = minAge, MaxAge = maxAge,
                 };
+                var child = house != null ? Families.HeirIn(w, s, house.Id) : null; // a child of the house first
+                if (child != null) from = Families.Prepare(w, child, req) ?? from;
                 var ch = w.Promoter.Promote(from, req);
+                if (req.Born.HasValue) Families.Risen(w, child, ch);
                 IdeaSystem.TakeIdeas(w, from, ch, new Pcg32(SeedMix.Of(w.Seed, (ulong)s.Id, (ulong)(uint)w.Season, TradeStreamTag + 1)));
                 ch.Role = CharacterRole.Merchant; ch.Settlement = s.Id; ch.RoseSeason = w.Season;
                 ch.Standing = ch.PeakStanding = p.MerchantInitialStanding;
@@ -515,6 +519,7 @@ namespace CivSim.Core.Simulation
                     ch.Biography.Add("Heir to the merchant house of character " + house.Id + ".");
                 }
                 else { ch.HouseId = ch.Id; ev.Detail = "founded a merchant house"; }
+                Families.Household(w, ch);
                 ch.Biography.Add("Season " + w.Season + ": rose as a merchant in settlement " + s.Id + " (event " + ev.Id + ").");
             }
         }

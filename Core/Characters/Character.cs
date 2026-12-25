@@ -71,6 +71,14 @@ namespace CivSim.Core.Characters
         public int PatronId = -1, SpouseId = -1;
         public readonly List<int> Clients = new List<int>();
         public int LastDecisionSeason = int.MinValue / 2, Decisions;
+        /// <summary>The child this notable was (World.Children id), if they grew up on the record; else 0 (rules 4).</summary>
+        public int ChildId;
+        /// <summary>When their latest child was born, and how many they have had.</summary>
+        public int LastBirth = int.MinValue / 2, Children;
+
+        /// <summary>Whole years lived at a season: what the stories tell. AgeYears, which the rules use, goes up every spring
+        /// and so may be a year ahead (never print it).</summary>
+        public int AgeAt(int season) { return (season - BirthSeason) / 4; }
 
         public bool Alive { get { return Status == CharacterStatus.Active || Status == CharacterStatus.Imprisoned; } }
 

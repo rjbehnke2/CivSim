@@ -88,6 +88,7 @@ namespace CivSim.Core.Story
                         if (victim >= 0 && victim != c.Id)
                         {
                             string vn = Names.CharacterIn(w, victim, ctx);
+                            if (Families.Of(w, c) is Child own && (own.Parent == victim || own.OtherParent == victim)) return "to avenge their parent " + vn;
                             if (victim == c.HeirOf) return "to avenge their forebear " + vn;
                             if (victim == c.SpouseId) return "to avenge their spouse " + vn;
                             if (RelationSystem.HasBond(c, victim, Bond.Kin)) return "to avenge their kin " + vn;
@@ -305,6 +306,7 @@ namespace CivSim.Core.Story
             }
             string pol = a.Polity > 0 ? Names.Polity(w, a.Polity) : null;
             string goal = Goal(x, c, a);
+            string left = dead ? "Died" : "Went back to ordinary life"; // someone gone need not be dead
             string s;
             switch (a.Kind)
             {
@@ -320,7 +322,7 @@ namespace CivSim.Core.Story
                     }
                     else if (a.Outcome == -1) s = violent ? "Died reaching for power in " + where : "Remembered as a " + role + " who never came to rule " + where;
                     else if (a.Outcome == -2) s = "Remembered as a " + role + " who gave up the hope of ruling " + where;
-                    else s = gone ? "Died still hoping to rule " + where : "Still reaching for power in " + where;
+                    else s = gone ? left + " still hoping to rule " + where : "Still reaching for power in " + where;
                     break;
                 }
                 case AmbitionKind.Wealth:
@@ -337,7 +339,7 @@ namespace CivSim.Core.Story
                     }
                     else if (a.Outcome == -1) s = "Remembered as a " + role + " whose fortune never came";
                     else if (a.Outcome == -2) s = "Remembered as a " + role + " who gave up chasing a fortune";
-                    else s = gone ? "Died still chasing a fortune" : "Still chasing a fortune in " + town;
+                    else s = gone ? left + " still chasing a fortune" : "Still chasing a fortune in " + town;
                     break;
                 }
                 case AmbitionKind.Faith:
@@ -351,7 +353,7 @@ namespace CivSim.Core.Story
                     }
                     else if (a.Outcome == -1) s = "Remembered as a preacher of " + faith + " who went unheeded";
                     else if (a.Outcome == -2) s = "Remembered as one who lost heart for " + faith;
-                    else s = gone ? "Died still preaching " + faith : "Still preaching " + faith;
+                    else s = gone ? left + " still preaching " + faith : "Still preaching " + faith;
                     break;
                 }
                 case AmbitionKind.Revenge:
@@ -364,7 +366,7 @@ namespace CivSim.Core.Story
                     }
                     else if (a.Outcome == -1) s = violent || dead ? "Died with their revenge unfinished" : avenge != null ? "Remembered as one who never avenged " + avenge : "Remembered as one who never had their revenge";
                     else if (a.Outcome == -2) s = "Remembered as one who let go of their revenge";
-                    else s = gone ? "Died with their revenge unfinished" : avenge != null ? "Still bent on avenging " + avenge : "Still bent on revenge";
+                    else s = gone ? left + " with their revenge unfinished" : avenge != null ? "Still bent on avenging " + avenge : "Still bent on revenge";
                     break;
                 }
                 case AmbitionKind.Glory:
@@ -373,7 +375,7 @@ namespace CivSim.Core.Story
                         : "Remembered as the " + role + " who won glory" + (SimParams.LocalRole(c.Role) ? " in " + Names.Settlement(w, c.Settlement) : " in war");
                     else if (a.Outcome == -1) s = violent ? "Died seeking glory" : "Remembered as a " + role + " who sought glory and never found it";
                     else if (a.Outcome == -2) s = "Remembered as a " + role + " who gave up dreams of glory";
-                    else s = gone ? "Died still seeking glory" : "Still seeking glory";
+                    else s = gone ? left + " still seeking glory" : "Still seeking glory";
                     break;
                 case AmbitionKind.Protect:
                 {
@@ -381,7 +383,7 @@ namespace CivSim.Core.Story
                     if (a.Outcome == 1) s = "Remembered as the protector of " + town;
                     else if (a.Outcome == -1) s = "Remembered as one who could not save " + town;
                     else if (a.Outcome == -2) s = "Remembered as one who gave up the defence of " + town;
-                    else s = gone ? "Died still standing guard over " + town : "Still standing guard over " + town;
+                    else s = gone ? left + " still standing guard over " + town : "Still standing guard over " + town;
                     break;
                 }
                 default: s = "Remembered as a " + role + " of " + Names.Settlement(w, home); break;

@@ -124,7 +124,7 @@ public static partial class Program
         Check(realms.All(x => Held(x) <= Math.Max(1, x.Members.Count / 2) && w.Settlements[x.Capital - 1].Governor == 0) && realms.Where(x => x.Members.Count < 3).All(x => Held(x) == 0), "few, never in the capital, none in small realms");
         var s = w.Settlements.First(x => x.Governor > 0 && PolitySystem.Of(w, x).Ruler > 0);
         var pol = PolitySystem.Of(w, s); var g = LocalFigures.Governor(w, s);
-        Check(g.Role == CharacterRole.Governor && g.AgeYears >= 30, "a grown person holds the office");
+        Check(g.Role == CharacterRole.Governor && g.AgeYears >= 35, "a grown person holds the office");
         Check(LocalFigures.Order(w, s) > 0, "the governor keeps order");
         var ruler = w.CharacterById(pol.Ruler);
         RelationSystem.Change(w, g, ruler, 2, 0, false);
@@ -201,6 +201,7 @@ public static partial class Program
             var all = w.Characters.Where(c => c.Role == role).ToList();
             Check(all.Count > 0, "there have been " + role + "s");
             string word = role.ToString().ToLowerInvariant();
+            Check(all.All(c => c.AgeAt(c.RoseSeason) >= w.Params.OfficeAgeMin[(int)role] && c.AgeAt(c.RoseSeason) <= w.Params.OfficeAgeMax[(int)role]), "each rose at the ages of a " + word);
             foreach (var c in all)
             {
                 string bio = Biography.Of(x, c.Id);

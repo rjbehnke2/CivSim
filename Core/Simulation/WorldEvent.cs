@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace CivSim.Core.Simulation
 {
-    public enum WorldEventType { Famine, Plague, Raid, Riot, Promotion, Pandemic, Suppression, Death, Return, Faction, FactionEnd, Split, Merge, Migration, Founding, Abandonment, IdeaFounded, Schism, Syncretism, Conversion, IdeaExtinct, TempleFounded, TempleClosed, Rivalry, HighPriest, Prophet, TechInvented, TechLost, PolityFounded, PolityJoined, Secession, Succession, Coup, Law, PolityEnded, WarDeclared, Battle, Conquest, Peace, General, MarketTown, MarketLost, Merchant, Route, RouteLost, Caravan, Banditry, TradePact, Embargo, Shortage, Ambition, Decision, Bond, Assassination, Intervention, Governor, GovernorOut, Landowner, Scholar }
+    public enum WorldEventType { Famine, Plague, Raid, Riot, Promotion, Pandemic, Suppression, Death, Return, Faction, FactionEnd, Split, Merge, Migration, Founding, Abandonment, IdeaFounded, Schism, Syncretism, Conversion, IdeaExtinct, TempleFounded, TempleClosed, Rivalry, HighPriest, Prophet, TechInvented, TechLost, PolityFounded, PolityJoined, Secession, Succession, Coup, Law, PolityEnded, WarDeclared, Battle, Conquest, Peace, General, MarketTown, MarketLost, Merchant, Route, RouteLost, Caravan, Banditry, TradePact, Embargo, Shortage, Ambition, Decision, Bond, Assassination, Intervention, Birth, Governor, GovernorOut, Landowner, Scholar }
 
     /// <summary>
     /// A chronicle entry (DESIGN 4.7). Settlement 0 means the whole world (pandemics). Causes link to earlier entries: "why did this happen".
@@ -56,7 +56,7 @@ namespace CivSim.Core.Simulation
                 && Type != WorldEventType.MarketTown && Type != WorldEventType.MarketLost && Type != WorldEventType.Merchant && Type != WorldEventType.Route
                 && Type != WorldEventType.RouteLost && Type != WorldEventType.Caravan && Type != WorldEventType.TradePact && Type != WorldEventType.Embargo
                 && Type != WorldEventType.Ambition && Type != WorldEventType.Decision && Type != WorldEventType.Bond && Type != WorldEventType.Assassination
-                && Type != WorldEventType.Intervention && Type != WorldEventType.Governor && Type != WorldEventType.GovernorOut
+                && Type != WorldEventType.Intervention && Type != WorldEventType.Birth && Type != WorldEventType.Governor && Type != WorldEventType.GovernorOut
                 && Type != WorldEventType.Landowner && Type != WorldEventType.Scholar;
             if (hasSeverity) s += (Type == WorldEventType.Battle ? ", attackers' odds " : Type == WorldEventType.Faction ? ", leader standing " : Type == WorldEventType.Split ? ", spread " : Type == WorldEventType.Migration || Type == WorldEventType.Conversion || Type == WorldEventType.TempleFounded ? ", share " : Type == WorldEventType.Rivalry ? ", strength " : ", severity ") + Severity.ToString("F2");
             if (Action != null) s += ", " + Action + (Reason != null ? " (" + Reason + ")" : "");

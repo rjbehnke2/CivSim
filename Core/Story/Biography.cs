@@ -32,7 +32,9 @@ namespace CivSim.Core.Story
             sb.AppendLine(name + "  (#" + c.Id + ", " + span + ")");
             var intro = new List<string>();
             string trade = Trade(c.CohortOrigin.Occupation);
-            intro.Add("Born in " + Names.Year(c.BirthSeason) + (trade != null ? ", " + trade + " of " : " in ") + Names.Settlement(w, home) + ".");
+            var asChild = Families.Of(w, c);
+            if (asChild != null) intro.Add("Born in " + Names.Year(c.BirthSeason) + " in " + Names.Settlement(w, home) + ", the child of " + Family.Parents(w, asChild, home) + ".");
+            else intro.Add("Born in " + Names.Year(c.BirthSeason) + (trade != null ? ", " + trade + " of " : " in ") + Names.Settlement(w, home) + ".");
             string temper = Temperament(w, c);
             if (temper != null) intro.Add(temper);
             if (c.HeirOf >= 0 && c.HouseId >= 0)
@@ -42,7 +44,7 @@ namespace CivSim.Core.Story
                 if (prev != null)
                 {
                     string deeds = Explain.Deeds(x, prev);
-                    h += ", heir to " + Names.Character(w, prev.Id) + (deeds != null ? ", who " + deeds : "");
+                    h += ", heir to " + (Family.IsParent(w, prev, c) ? "their parent " : "") + Names.Character(w, prev.Id) + (deeds != null ? ", who " + deeds : "");
                 }
                 intro.Add(h + ".");
             }
@@ -321,6 +323,14 @@ namespace CivSim.Core.Story
                 foreach (var a in arcs) sb.AppendLine("  " + Outcome(x, c, a, arcs.Count > 1));
             }
 
+            string family = Family.Children(w, c);
+            if (family != null)
+            {
+                sb.AppendLine();
+                sb.AppendLine("Family");
+                sb.AppendLine("  " + family);
+            }
+
             // ---- fate ----
             sb.AppendLine();
             sb.AppendLine("Fate");
@@ -345,10 +355,10 @@ namespace CivSim.Core.Story
             else if (ret != null)
                 sb.AppendLine("  In " + Names.Year(ret.Season) + ", aged " + (ret.Season - c.BirthSeason) / 4 + ", " + given + "'s following had faded, and " + given + " went back to ordinary life.  #" + ret.Id);
             else if (c.Status == CharacterStatus.Imprisoned)
-                sb.AppendLine("  In prison in " + Names.Year(w.Season) + ", aged " + c.AgeYears + ".");
+                sb.AppendLine("  In prison in " + Names.Year(w.Season) + ", aged " + c.AgeAt(w.Season) + ".");
             else if (c.Status == CharacterStatus.Active)
                 sb.AppendLine("  Still " + (c.Role == CharacterRole.Governor && w.Settlements[c.Settlement - 1].Governor == c.Id ? "governing " + Names.Settlement(w, c.Settlement)
-                    : c.Role == CharacterRole.Landowner ? "holding the land" : c.Role == CharacterRole.Scholar ? "teaching" : "leading") + " in " + Names.Year(w.Season) + ", aged " + c.AgeYears + ", with " + Standing(c.Standing) + " following.");
+                    : c.Role == CharacterRole.Landowner ? "holding the land" : c.Role == CharacterRole.Scholar ? "teaching" : "leading") + " in " + Names.Year(w.Season) + ", aged " + c.AgeAt(w.Season) + ", with " + Standing(c.Standing) + " following.");
             else sb.AppendLine("  " + Text.Cap(Explain.Fate(x, c) ?? "unknown") + ".");
 
             // ---- legacy ----

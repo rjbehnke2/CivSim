@@ -666,7 +666,7 @@ namespace CivSim.Viewer
             if (t != null && t.HighPriest > 0 && t.HighPriest <= w.Characters.Count)
             {
                 var hp = w.CharacterById(t.HighPriest);
-                SetHighPriest(t.HighPriest, "High priest: " + Names.Character(w, t.HighPriest) + ", " + hp.AgeYears + (hp.Alive ? "" : " (" + hp.Status.ToString().ToLowerInvariant() + ")"));
+                SetHighPriest(t.HighPriest, "High priest: " + Names.Character(w, t.HighPriest) + ", " + hp.AgeAt(hp.Alive ? w.Season : hp.EndSeason) + (hp.Alive ? "" : " (" + hp.Status.ToString().ToLowerInvariant() + ")"));
             }
             else SetHighPriest(-1, "");
 
@@ -834,7 +834,7 @@ namespace CivSim.Viewer
                 var pol = PolitySystem.Of(w, s);
                 role = pol != null && pol.Ruler == ch.Id ? ", ruler of " + Names.Polity(w, pol.Id) : ", former ruler";
             }
-            return Names.CharacterIn(w, ch.Id, ch.Settlement) + ", " + ch.AgeYears + role + (ch.Status == CharacterStatus.Imprisoned ? ", imprisoned" : "")
+            return Names.CharacterIn(w, ch.Id, ch.Settlement) + ", " + ch.AgeAt(ch.Alive ? w.Season : ch.EndSeason) + role + (ch.Status == CharacterStatus.Imprisoned ? ", imprisoned" : "")
                 + (ch.FactionGroup >= 0 ? ", faction leader" : "") + (ch.FoundedIdea > 0 ? ", founder of " + w.IdeaById(ch.FoundedIdea).Name : "")
                 + "  (standing " + ch.Standing.ToString("0.00", Inv) + ")";
         }
@@ -1162,7 +1162,7 @@ namespace CivSim.Viewer
             if (pol.Ruler > 0)
             {
                 var r = w.CharacterById(pol.Ruler);
-                SetRuler(pol.Ruler, (pol.Government == Government.Theocracy ? "Led by: " : "Ruler: ") + Names.Character(w, pol.Ruler) + ", " + r.AgeYears
+                SetRuler(pol.Ruler, (pol.Government == Government.Theocracy ? "Led by: " : "Ruler: ") + Names.Character(w, pol.Ruler) + ", " + r.AgeAt(r.Alive ? w.Season : r.EndSeason)
                     + (r.Alive ? "" : " (dead)") + (pol.Government == Government.Chiefdom && pol.Dynasty > 0 ? ", of " + Names.House(w, pol.Dynasty) : ""));
             }
             else SetRuler(-1, "");
@@ -1499,7 +1499,7 @@ namespace CivSim.Viewer
             if (g > 0 && g <= w.Characters.Count)
             {
                 var ch = w.CharacterById(g);
-                SetWarGeneral(g, "Its general: " + Names.Character(w, g) + ", " + ch.AgeYears + (ch.Alive ? "" : " (" + ch.Status.ToString().ToLowerInvariant() + ")")
+                SetWarGeneral(g, "Its general: " + Names.Character(w, g) + ", " + ch.AgeAt(ch.Alive ? w.Season : ch.EndSeason) + (ch.Alive ? "" : " (" + ch.Status.ToString().ToLowerInvariant() + ")")
                     + ", standing " + F2(ch.Standing));
             }
             else SetWarGeneral(-1, "");
@@ -1855,7 +1855,7 @@ namespace CivSim.Viewer
                 Action open = () => ShowCharacter(gid);
                 var b = new Button(open)
                 {
-                    text = (attacker ? "Attackers: " : "Defenders: ") + Names.Character(w, g) + ", " + ch.AgeYears + (ch.Alive ? "" : " (" + ch.Status.ToString().ToLowerInvariant() + ")")
+                    text = (attacker ? "Attackers: " : "Defenders: ") + Names.Character(w, g) + ", " + ch.AgeAt(ch.Alive ? w.Season : ch.EndSeason) + (ch.Alive ? "" : " (" + ch.Status.ToString().ToLowerInvariant() + ")")
                         + ", standing " + F2(ch.Standing)
                 };
                 b.userData = open;
@@ -2414,7 +2414,7 @@ namespace CivSim.Viewer
             characterTitle.text = Names.Character(w, id);
 
             var sb = new StringBuilder();
-            sb.Append(ch.Status).Append(", age ").Append(ch.AgeYears).Append(", in ").Append(Names.Settlement(w, ch.Settlement))
+            sb.Append(ch.Status).Append(", age ").Append(ch.AgeAt(ch.Alive ? w.Season : ch.EndSeason)).Append(", in ").Append(Names.Settlement(w, ch.Settlement))
               .Append("; standing ").Append(F2(ch.Standing)).Append(" (peak ").Append(F2(ch.PeakStanding)).Append(")\n");
             if (ch.Ideas.Count > 0)
             {

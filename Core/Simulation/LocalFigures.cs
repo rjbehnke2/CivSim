@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using CivSim.Core.Characters;
-using CivSim.Core.Cohorts;
 using CivSim.Core.Definitions;
 using CivSim.Core.Promotion;
 using CivSim.Core.Rng;
@@ -179,7 +178,7 @@ namespace CivSim.Core.Simulation
         {
             var p = w.Params;
             if (!NotableBudget.Allow(w, s, role)) return;
-            var from = Grown(s, p, rng.NextDouble());
+            var from = Offices.Pick(w, s, role, null, Offices.Everyone, out int minAge, out int maxAge);
             if (from == null) return;
             bool governor = role == CharacterRole.Governor, land = role == CharacterRole.Landowner;
             var pol = PolitySystem.Of(w, s);
@@ -189,11 +188,13 @@ namespace CivSim.Core.Simulation
                 CohortKey = from.Key, CauseEventId = cause, Season = w.Season, CharacterId = w.NextCharacterId++,
                 Temperature = p.RebelTemperature, Candidates = p.RebelCandidates,
                 Profile = governor ? Profiles.Governor(w.Defs) : land ? Profiles.Landowner(w.Defs) : Profiles.Scholar(w.Defs),
+                MinAge = minAge, MaxAge = maxAge,
             });
             IdeaSystem.TakeIdeas(w, from, ch, rng);
             ch.Role = role; ch.Settlement = s.Id; ch.RoseSeason = w.Season;
             ch.Standing = ch.PeakStanding = governor ? p.GovernorInitialStanding : land ? p.LandownerInitialStanding : p.ScholarInitialStanding;
             w.Characters.Add(ch); s.Notables.Add(ch); w.LivingNotables++; NotableBudget.Admitted(w, ch);
+            if (role != CharacterRole.Scholar) Families.Household(w, ch);
             var ev = w.NewEvent(governor ? WorldEventType.Governor : land ? WorldEventType.Landowner : WorldEventType.Scholar, s, 0);
             ev.CharacterId = ch.Id;
             if (cause != 0) ev.Causes.Add(cause);
@@ -204,25 +205,6 @@ namespace CivSim.Core.Simulation
                 if (pol.Ruler > 0) RelationSystem.Change(w, ch, w.CharacterById(pol.Ruler), p.GovernorFavour, ev.Id, false);
             }
             ch.Biography.Add("Season " + w.Season + ": " + (governor ? "was made governor of" : land ? "became a great landowner in" : "won a name as a scholar in") + " settlement " + s.Id + " (event " + ev.Id + ").");
-        }
-
-        /// <summary>A main cohort of people of 30 to 59, drawn by headcount.</summary>
-        private static Cohort Grown(Settlement s, SimParams p, double u)
-        {
-            long total = 0;
-            for (int pass = 0; ; pass++)
-            {
-                long x = (long)(u * total);
-                for (int b = Math.Max(p.AdultBandMin, 3); b <= Math.Min(p.AdultBandMax, 5); b++)
-                    foreach (var c in s.Bands[b])
-                    {
-                        if (c.Count <= 1) continue;
-                        if (pass == 0) { total += c.Count; continue; }
-                        if (x < c.Count) return c;
-                        x -= c.Count;
-                    }
-                if (total == 0 || pass == 1) return null;
-            }
         }
     }
 }

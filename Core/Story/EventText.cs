@@ -76,6 +76,10 @@ namespace CivSim.Core.Story
             return "";
         }
 
+        /// <summary>How old an event's character was, from their birth, as every other line of the story counts it (the
+        /// chronicle's own note may be a year ahead: Character.AgeAt); -1 if unknown.</summary>
+        private static int AgeThen(World w, WorldEvent e) { var c = Names.Find(w, e.CharacterId); return c != null ? c.AgeAt(e.Season) : -1; }
+
         [ThreadStatic] private static int _nest;
 
         private static void Parts(StoryIndex x, WorldEvent e, int ctx, out string noun, out string sentence, out List<string> facts, bool playerView = false)
@@ -172,14 +176,14 @@ namespace CivSim.Core.Story
                 }
                 case WorldEventType.Death:
                 {
-                    string how = Text.AgedAt(e.Detail ?? "died");
+                    string how = Text.AgedAt(e.Detail ?? "died", AgeThen(w, e));
                     noun = "the death of " + agent;
                     sentence = agent + Epithet(x, e.CharacterId) + (Text.Passive(how) ? " was " : " ") + how;
                     break;
                 }
                 case WorldEventType.Return:
                     noun = agent + "'s return to private life";
-                    sentence = agent + Epithet(x, e.CharacterId) + " " + Text.AgedAt(e.Detail ?? "faded back into the population");
+                    sentence = agent + Epithet(x, e.CharacterId) + " " + Text.AgedAt(e.Detail ?? "faded back into the population", AgeThen(w, e));
                     break;
                 case WorldEventType.Faction:
                 {
@@ -381,6 +385,16 @@ namespace CivSim.Core.Story
                     noun = (who != null ? who + " taking power in " : "a change of rule in ") + pol;
                     sentence = who != null ? agent + " came to rule " + pol : pol + " changed hands";
                     if (e.Detail != null) facts.Add(e.Detail);
+                    if (Families.Of(w, Names.Find(w, e.CharacterId)) is Child heir && e.Detail == "heir of the house") facts.Add("child of " + Family.Parents(w, heir, ctx >= 0 ? ctx : e.Settlement));
+                    break;
+                }
+                case WorldEventType.Birth:
+                {
+                    var c = Family.ChildOf(w, e);
+                    string child = c != null ? Names.ChildGiven(w, c.Id) : "a child", parents = c != null ? Family.Parents(w, c, ctx >= 0 ? ctx : e.Settlement) : agent;
+                    noun = "the birth of " + child + " to " + parents;
+                    sentence = child + " was born to " + parents + " in " + place;
+                    if (c != null) facts.Add("a child of " + Names.House(w, c.HouseId));
                     break;
                 }
                 case WorldEventType.Coup:
@@ -626,6 +640,7 @@ namespace CivSim.Core.Story
                             sentence = client + " became a client of " + patron;
                             break;
                         }
+                        case "widowed": noun = "the death of " + agent + "'s spouse " + b; sentence = agent + " was widowed when " + b + " died in ordinary life"; break;
                         case "feud inherited":
                         {
                             noun = "the feud between " + agent + " and " + b;
@@ -859,11 +874,11 @@ namespace CivSim.Core.Story
             return j > 0 ? rest.Substring(0, j) : null;
         }
 
-        /// <summary>"died of plague aged 61" -> "died of plague at 61".</summary>
-        public static string AgedAt(string s)
+        /// <summary>"died of plague aged 61" -> "died of plague at 61"; age, when 0 or more, is told instead of the text's.</summary>
+        public static string AgedAt(string s, int age = -1)
         {
             int i = s.IndexOf(" aged ", StringComparison.Ordinal);
-            return i < 0 ? s : s.Substring(0, i) + " at " + s.Substring(i + 6);
+            return i < 0 ? s : s.Substring(0, i) + " at " + (age >= 0 ? age.ToString(CultureInfo.InvariantCulture) : s.Substring(i + 6));
         }
 
         /// <summary>What a split along a personality axis was about.</summary>

@@ -316,12 +316,12 @@ public static partial class Program
         Replay.AddSnapshots(bare, 10);
         Check(bare.Snapshots.Count >= 8 && bare.Snapshots.All(s => World.SeasonOfYear(s.Season) == 0 && World.YearOf(s.Season) % 10 == 0) && Replay.To(bare, 4 * 75).StateHash() == Replay.To(g2, 4 * 75, false).StateHash(),
             "AddSnapshots puts one every 10 years (" + bare.Snapshots.Count + ") and they rewind alike");
-        // Version 1 (M14): no snapshots, and still loads. (Of a world under the old rules, as any such save is.)
-        w = PlayedWorld(1641, 60, null, 3);
-        var v1 = JsonValue.Parse(SaveGame.Of(w, null, null, false).Write());
+        // Version 1 (M14): no snapshots, and still loads.
+        var first = PlayedWorld(1641, 60, null, 2); // begun under the rules of its day
+        var v1 = JsonValue.Parse(SaveGame.Of(first).Write());
         v1.Set("version", JsonValue.Of(1L)); v1.Fields.RemoveAll(f => f.Key == "snapshots");
         var g1 = SaveGame.Parse(v1.Write(true));
-        Check(g1.Version == 1 && g1.Snapshots.Count == 0 && Replay.Load(g1).StateHash() == w.StateHash(), "a version-1 save loads by replaying its log");
+        Check(g1.Version == 1 && g1.Snapshots.Count == 0 && g1.Log.Count >= 4 && Replay.Load(g1).StateHash() == first.StateHash(), "a version-1 save loads by replaying its log");
     }
 
     static void Test_SnapRefusals()

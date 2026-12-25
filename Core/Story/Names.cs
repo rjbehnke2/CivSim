@@ -14,7 +14,7 @@ namespace CivSim.Core.Story
     /// </summary>
     public static class Names
     {
-        private const ulong PersonTag = 0x9E55, PlaceTag = 0x91ACE, HouseTag = 0x40E5, BandTag = 0xBA4D;
+        private const ulong PersonTag = 0x9E55, ChildTag = 0x9E56, PlaceTag = 0x91ACE, HouseTag = 0x40E5, BandTag = 0xBA4D;
 
         // ---- syllable tables (entries unique within each table) ----
 
@@ -65,9 +65,11 @@ namespace CivSim.Core.Story
         // ---- pure name functions (seed, id) ----
 
         /// <summary>A given name, e.g. "Asha" or "Kalaris".</summary>
-        public static string Person(ulong seed, int id)
+        public static string Person(ulong seed, int id) { return Person(seed, PersonTag, id); }
+
+        private static string Person(ulong seed, ulong tag, int id)
         {
-            ulong h = SeedMix.Of(seed, PersonTag, (ulong)(uint)id);
+            ulong h = SeedMix.Of(seed, tag, (ulong)(uint)id);
             string first = PersonFirst[(int)(h % (ulong)PersonFirst.Length)];
             h /= (ulong)PersonFirst.Length;
             string end = PersonEnd[(int)(h % (ulong)PersonEnd.Length)];
@@ -96,22 +98,30 @@ namespace CivSim.Core.Story
         /// <summary>A settlement's name; settlement 0 is the whole world.</summary>
         public static string Settlement(World w, int id) { return id <= 0 ? "the world" : Place(w.Seed, id); }
 
-        /// <summary>A character's given name.</summary>
-        public static string Given(World w, int characterId) { return Person(w.Seed, characterId); }
+        /// <summary>A character's given name: the one they were born with, for a child who grew up on the record.</summary>
+        public static string Given(World w, int characterId) { return Given(w, Find(w, characterId), characterId); }
+
+        private static string Given(World w, Character c, int id) { return c != null && c.ChildId > 0 ? ChildGiven(w, c.ChildId) : Person(w.Seed, id); }
+
+        /// <summary>The given name of a notable's child (World.Children id), risen or not.</summary>
+        public static string ChildGiven(World w, int childId) { return Person(w.Seed, ChildTag, childId); }
+
+        /// <summary>A child's name in full, as Character gives it once they rise: "Asha of Velmor".</summary>
+        public static string Child(World w, int childId) { return ChildGiven(w, childId) + " of " + Settlement(w, w.Children[childId - 1].Birthplace); }
 
         /// <summary>A character's full name: given name and home settlement, e.g. "Asha of Velmor".</summary>
         public static string Character(World w, int characterId)
         {
             var c = Find(w, characterId);
             if (c == null) return characterId < 0 ? "no one" : Person(w.Seed, characterId);
-            return Person(w.Seed, characterId) + " of " + Settlement(w, c.CohortOrigin.Settlement);
+            return Given(w, c, characterId) + " of " + Settlement(w, c.CohortOrigin.Settlement);
         }
 
         /// <summary>The given name alone when the character is from the place being talked about, else the full name.</summary>
         public static string CharacterIn(World w, int characterId, int settlement)
         {
             var c = Find(w, characterId);
-            return c != null && c.CohortOrigin.Settlement == settlement ? Person(w.Seed, characterId) : Character(w, characterId);
+            return c != null && c.CohortOrigin.Settlement == settlement ? Given(w, c, characterId) : Character(w, characterId);
         }
 
         /// <summary>A house (named for its founding character's id), e.g. "the house of Taren".</summary>

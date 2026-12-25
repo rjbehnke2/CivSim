@@ -114,6 +114,7 @@ public static partial class Program
         OldWorldTests();
         PlaytestTests();
         RulesTests();
+        PeopleTests();
         NotablesTests();
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED (" + _checks + " checks)" : _failures + " FAILED of " + _checks + " checks");
@@ -983,6 +984,7 @@ public static partial class Program
     static void Test_LoopHeirs()
     {
         var w = ScarceWorld(71, p => { p.HeirChance = 1.0; });
+        w = World.Create(w.Defs, w.Params, w.Seed, 3); // since rules 4 an heir may have risen before their parent's end (PeopleTests)
         Simulator.Run(w, 1600);
         var chars = new Dictionary<int, Character>(); foreach (var ch in w.Characters) chars[ch.Id] = ch;
         int heirs = 0, ok = 0, chain = 0;
