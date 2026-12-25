@@ -9,10 +9,12 @@ Approved by the owner on 2026-12-24. The tester's brief is `.claude/agents/gamep
 - Ledger and reports in `docs/qa/`: open issues, questions for you, your decisions.
 - Stall log in the game, to explain any future freeze.
 
-## When each runs
-- Every change: `tools/check.sh quick`, about 4 minutes.
-- Before merging to `main`: the full `tools/check.sh`, with no failures.
-- After each feature and before each release: the gameplay tester, then your own 20-minute play in full screen.
+## When it runs: ask first
+- Nothing here runs by itself after a commit or a push. Claude asks the owner whether to run it, and waits for the answer.
+- The question says what changed, what Claude would run and why, and about how long it takes: the quick check (about 4 minutes), the full check (about 15), or a playtest (an hour or more).
+- Good moments to ask: a feature or a batch of fixes is finished, before merging to `main`, before a release.
+- If the answer is no, Claude carries on and says plainly in its summary what was not tested.
+- While working on a change, Claude still runs the few tests that cover that change.
 
 ## Release bar
 - No open major bugs; no lost or damaged saves; saves from earlier versions open.
@@ -40,7 +42,7 @@ Approved by the owner on 2026-12-24. The tester's brief is `.claude/agents/gamep
 1. Finish making the interface checks safe to run side by side: the first full run had 3 failures. The two save ones came from a shared temp file (fix committed, not yet rerun side by side); the third was a timing check on a busy Mac (fixed too). Both await a full side-by-side run.
 2. Realism is in the tester's brief; run it as its own pass after the first playtest.
 3. Review the tester's first report; you answer its questions; merge `gameplay-qa`.
-4. Run the simulation tests on GitHub at every push.
+4. Simulation tests on GitHub, started by hand when the owner says so.
 5. Compare screenshots of each skin with approved ones.
 6. Record load and frame times per version, to catch slow drift.
 7. Balance report: hundreds of games per goal, checked against its Gentle, Fair or Hard label.

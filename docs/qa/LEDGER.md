@@ -49,4 +49,5 @@ What testing has found that is still open, and what the owner has decided. The g
 
 | Date | Decision |
 |---|---|
+| 2026-12-24 | QA does not run after every commit or push: ask the owner each time whether to run it |
 | 2026-12-24 | Atlas is the default skin; the looks and the music of all three skins are approved as they are |

@@ -1,8 +1,7 @@
-# The simulation's tests at every push (docs/qa/PLAN.md). The Unity checks need a licensed editor and stay local: tools/check.sh.
+# The simulation's tests, started by hand only: the owner decides when (docs/qa/PLAN.md). The Unity checks need a licensed editor and stay local: tools/check.sh.
 name: Core tests
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
