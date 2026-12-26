@@ -281,7 +281,7 @@
         <ui:SliderInt name="speedSlider" low-value="1" high-value="40" value="4" class="speed-slider" />
         <ui:Toggle name="fastForwardToggle" label="As fast as it can" class="bar-toggle" />
       </ui:VisualElement>
-      <ui:VisualElement name="timelineHost" class="timeline-host" />
+      <ui:VisualElement name="timelineHost" class="timeline-host" picking-mode="Ignore" />
     </ui:VisualElement>
     <ui:VisualElement name="outcomeBanner" class="outcome-banner hidden">
       <ui:VisualElement class="outcome-words">

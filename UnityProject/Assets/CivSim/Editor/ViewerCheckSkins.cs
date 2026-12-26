@@ -8,6 +8,7 @@ using CivSim.Core.Simulation;
 using CivSim.Viewer;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace CivSim.Editor
 {
@@ -155,6 +156,9 @@ namespace CivSim.Editor
                     if (round == 0)
                     {
                         CheckMap(app, "in " + s.Name);
+                        // The timeline may lie over the map (the vase's does): what holds it must let clicks through.
+                        bool through = true; for (var e = ui.DockTimeline.parent; e != null; e = e.parent) if (e.name == "timelineHost") through = e.pickingMode == PickingMode.Ignore;
+                        Check(through, s.Name + ": clicks go through what holds the timeline, to the map");
                         int hit = 0; foreach (var t in w.Settlements) if (t.Alive && map.PickSettlement(w, map.DiscCentre(t.SiteId - 1)) == t.Id) hit++;
                         Check(hit == w.Settlements.Count(t => t.Alive), s.Name + ": every town's disc picks that town (" + hit + ")");
                         var dim = Enumerable.Range(1, 40).Where(id => Contrast(ui.Panels.RealmNameColor(s.Palette.Polity(id)), s.Palette.Backdrop) < 3).ToList();

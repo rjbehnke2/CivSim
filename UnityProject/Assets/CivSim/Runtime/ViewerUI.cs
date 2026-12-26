@@ -2753,6 +2753,14 @@ namespace CivSim.Viewer
             return new Vector2(x, y);
         }
 
+        /// <summary>What a click in the middle of a town's disc lands on: null when it is the map, as it should be, else the
+        /// element in the way. Needs the panels laid out (a player, not the headless checks).</summary>
+        public VisualElement InTheWay(int site)
+        {
+            var hit = root.panel.Pick(mapArea.worldBound.position + MapToLocal(app.Map.DiscCentre(site)));
+            return hit == mapArea ? null : hit ?? root;
+        }
+
         void OnMapPointerDown(PointerDownEvent e)
         {
             if (e.button != 0 || e.target != mapArea) return;

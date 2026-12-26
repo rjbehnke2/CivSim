@@ -151,6 +151,8 @@ namespace CivSim.Viewer
                 yield return WaitBuilt();
                 yield return PlayFor(2);
                 EndPhase("start");
+                yield return ClicksReachTowns();
+                EndPhase("clicks on the map");
 
                 if (years > 1000) { yield return Centuries(1e9); EndPhase("centuries"); Finish(); yield break; } // -kleioSoakYears: one long game only
                 yield return Tour();
@@ -175,6 +177,34 @@ namespace CivSim.Viewer
                 heavy = true;
                 yield return WaitBuilt();
                 heavy = false;
+            }
+
+            // In every skin a click on a town must reach the map: the vase's timeline once lay over it and took them all.
+            IEnumerator ClicksReachTowns()
+            {
+                bool persist = SoundSettings.Persist; SoundSettings.Persist = false;
+                var was = Skins.Current;
+                yield return NewGame(0, "5");
+                foreach (var skin in Skins.All)
+                {
+                    yield return Do("putting on a skin", () => { UI.PickSkin(skin); app.Clock.Playing = false; UI.HideHint(); }, true);
+                    heavy = true;
+                    var wait = Stopwatch.StartNew(); while (app.SkinPending && wait.Elapsed.TotalSeconds < 30) yield return Frame(); // it goes on a moment later
+                    heavy = false;
+                    yield return Play(20);
+                    int towns = 0, reached = 0; var over = new HashSet<string>();
+                    for (int i = 0; i < W.Sites.Count; i++)
+                    {
+                        if (app.Map.PickSettlement(W, app.Map.DiscCentre(i)) <= 0) continue;
+                        towns++;
+                        var e = UI.InTheWay(i);
+                        if (e == null) reached++; else over.Add(string.IsNullOrEmpty(e.name) ? e.GetType().Name : e.name);
+                    }
+                    Check(Skins.Current == skin && towns > 0 && reached >= 0.9 * towns, skin.Name + ": a click on a town reaches the map (" + reached + " of " + towns + (over.Count > 0 ? "; in the way: " + string.Join(", ", over) : "") + ")");
+                }
+                yield return Do("putting on a skin", () => UI.PickSkin(was), true);
+                heavy = true; while (app.SkinPending) yield return Frame(); heavy = false;
+                SoundSettings.Persist = persist;
             }
 
             // Every goal; in each, every tab over every map view, levers, a save, a load, a rewind, an ending.
