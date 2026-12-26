@@ -289,7 +289,7 @@
         <ui:Label name="outcomeText" text="" class="outcome-text" />
       </ui:VisualElement>
       <ui:Button name="outcomeNewGameButton" text="New game" class="bar-button" />
-      <ui:Button name="outcomeDismissButton" text="Dismiss" class="bar-button" />
+      <ui:Button name="outcomeDismissButton" text="Play on" class="bar-button" />
     </ui:VisualElement>
     <ui:VisualElement name="pauseLayer" class="pause-layer hidden">
       <ui:VisualElement class="pause-box">

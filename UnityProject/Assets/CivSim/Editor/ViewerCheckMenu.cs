@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using CivSim.Core.Player;
 using CivSim.Core.Simulation;
+using CivSim.Core.Story;
 using CivSim.Viewer;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
@@ -15,7 +16,7 @@ namespace CivSim.Editor
     /// Continue only with a save); the eight cards (seven scenarios with Core's catalogue and the M18 difficulty words,
     /// and Free play) each start their game in some world after the warm-up (the Player tab, the clock running, the
     /// scenario's town selected, the first hint, the warm-up years backfilled into the history); Esc pauses and resumes
-    /// the clock as it was; a forced win and a forced loss show the banner with the right words while time runs on; a
+    /// the clock as it was; a forced win and a forced loss show the banner with the right words and time stops until Play on; a
     /// loaded save whose scenario had ended gets a note; autosave writes every AutosaveYears and Continue and the load
     /// list load the newest. Saves go to a temporary folder (ViewerApp.SaveFolderOverride), never the player's.
     /// </summary>
@@ -151,11 +152,12 @@ namespace CivSim.Editor
             Check(ui.BannerShown && ui.BannerWon && ui.BannerTitleText == "You won: The great city" && ui.BannerText.StartsWith("Score " + st1.Score.ToString("F0") + ". It became a great city in year " + world.Year + "."),
                 "menu: a forced win shows the banner: '" + ui.BannerTitleText + "' '" + ui.BannerText + "'");
             int s1 = world.Season;
-            Check(clock.Playing && !ui.PauseShown && clock.Advance(world, 0.5f) == 2 && world.Season == s1 + 2 && ui.BannerShown, "menu: time keeps running under the banner (2 seasons in 0.5 s)");
+            Check(!clock.Playing && !ui.PauseShown && clock.Advance(world, 0.5f) == 0 && world.Season == s1 && ui.BannerShown, "menu: time stands still under the banner");
             ui.ClickMenuButton("outcomeDismissButton");
+            Check(!ui.BannerShown && clock.Playing && clock.Advance(world, 0.5f) == 2 && world.Season == s1 + 2, "menu: Play on hides the banner and time runs again");
             app.StepSeasons(4);
             ui.TickMenu();
-            Check(!ui.BannerShown, "menu: Dismiss hides the banner and it stays hidden");
+            Check(!ui.BannerShown, "menu: the banner stays hidden after Play on");
             Check(app.StartScenario(Scenarios.City), "menu: the scenario starts again for the loss");
             var st2 = world.Player.Scenario;
             ui.TickMenu();
@@ -163,7 +165,33 @@ namespace CivSim.Editor
             ui.TickMenu();
             int s2 = world.Season;
             Check(ui.BannerShown && !ui.BannerWon && ui.BannerTitleText == "Lost: The great city" && ui.BannerText.StartsWith("Score " + st2.Score.ToString("F0") + ". Time ran out in year " + world.Year + ".")
-                && clock.Advance(world, 0.5f) == 2 && world.Season == s2 + 2, "menu: a forced loss shows the banner and time runs on: '" + ui.BannerTitleText + "' '" + ui.BannerText + "'");
+                && !clock.Playing && world.Season == s2, "menu: a forced loss shows the banner and time stops: '" + ui.BannerTitleText + "' '" + ui.BannerText + "'");
+            clock.Playing = true;
+            ui.TickMenu();
+            Check(!ui.BannerShown, "menu: pressing Play instead puts the banner away too");
+
+            // A real ending at full speed: time stops in the very season, not at the end of the frame's seasons.
+            Check(app.StartScenario(Scenarios.City), "menu: the scenario starts again for a real ending");
+            var real = world.Player.Scenario;
+            ui.TickMenu();
+            real.Goal = 1; // any town is a great city now: won the next spring
+            bool fast = clock.FastForward;
+            clock.FastForward = true; clock.Playing = true;
+            int ran = clock.Advance(world, 0.5f);
+            for (int i = 0; i < 8 && clock.Playing; i++) ran += clock.Advance(world, 0.5f);
+            clock.FastForward = fast;
+            Check(real.Outcome > 0 && !clock.Playing && ran <= 4 && world.Season <= real.OutcomeSeason + 1, "menu: at full speed time stops in the season the game is won (" + ran + " seasons run, won in season " + real.OutcomeSeason + ", now " + world.Season + ")");
+            ui.TickMenu();
+            Check(ui.BannerShown && ui.BannerWon && !clock.Playing, "menu: and the banner shows over the world it was won in");
+
+            // One land's banner names the realm and what it held.
+            var realm = world.Polities.First(p => !p.Ended && p.Members.Count > 0);
+            var land = new ScenarioState { Id = Scenarios.Unite, Target = realm.Id, Outcome = 1, OutcomeSeason = world.Season, Status = "the land was united", Goal = 0.3, Value = 21 / 67.0, Peak = 21 / 67.0, Count = 21 };
+            string named = Names.Polity(world, realm.Id).Substring(1), won = ViewerUI.BannerLine(world, land);
+            land.Outcome = -1; land.Status = "time ran out";
+            string lost = ViewerUI.BannerLine(world, land);
+            Check(won.Contains(named + " united the land in year " + world.Year + ", with 21 of 67 towns (31%).") && lost.Contains("Time ran out in year " + world.Year + ": ") && lost.Contains(named + " ruled 21 of 67 towns"),
+                "menu: One land's banner names the realm and its towns: " + won + " / " + lost);
 
             // A new game lost before the first outcome check of a frame still gets its banner.
             StartCard(app, ui, Scenarios.City, 4200);

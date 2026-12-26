@@ -25,6 +25,10 @@ namespace CivSim.Viewer
         /// <summary>Called after every season stepped (the viewer's history recorder listens here).</summary>
         public System.Action<World> AfterStep;
 
+        /// <summary>Whether time stops by itself at the season the scenario is won or lost in (the viewer: in a game, not behind the start screen).</summary>
+        public Func<bool> StopAtEnding;
+        static bool Ended(World w) { return w.Player.Scenario != null && w.Player.Scenario.Outcome != 0; }
+
         public int TotalSteps { get; private set; }
         /// <summary>True while a season is being stepped (Simulator.Step and AfterStep); the player's interventions wait
         /// for the step boundary (Defer).</summary>
@@ -69,8 +73,10 @@ namespace CivSim.Viewer
             int n = 0;
             while (n < want && n < cap && (n == 0 || watch.Elapsed.TotalMilliseconds < FrameBudgetMs))
             {
+                bool ended = Ended(w);
                 Step(w);
                 n++;
+                if (!ended && Ended(w) && StopAtEnding != null && StopAtEnding()) { Playing = false; owed = 0; return n; } // the player sees the world it ended in
             }
             if (!FastForward)
             {

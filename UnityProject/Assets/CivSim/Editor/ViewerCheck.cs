@@ -59,6 +59,22 @@ namespace CivSim.Editor
             EditorApplication.Exit(passed ? 0 : 1);
         }
 
+        /// <summary>Only the start screen, new game, pause, banner and autosave: a quick check while working on them.</summary>
+        public static void RunMenuBatch()
+        {
+            ok = true;
+            try
+            {
+                EditorSceneManager.OpenScene(ViewerSceneBuilder.ScenePath, OpenSceneMode.Single);
+                var app = Object.FindAnyObjectByType<ViewerApp>();
+                app.UseSkin(Skins.Asked() ?? Skins.Default);
+                app.NewWorld(2024);
+                CheckMenu(app, app.BindUI(app.Document.visualTreeAsset.CloneTree()));
+            }
+            catch (Exception e) { Debug.LogException(e); ok = false; }
+            EditorApplication.Exit(ok ? 0 : 1);
+        }
+
         static void Check(bool condition, string what)
         {
             if (condition) Debug.Log("[CivSim] viewer check ok: " + what);

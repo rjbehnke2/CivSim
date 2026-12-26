@@ -432,7 +432,7 @@ namespace CivSim.Viewer
                     l.Add("A scenario gives you a goal in this world. Pick one on the start screen or in Your hand's Scenario section. Free play has no goal: the world simply runs.");
                     l.Add("Each spring the game checks the goal. Progress, from 0 to 100%, says how well it would do if judged now. The score is out of " + F0(p.ScenarioGoalPoints + p.ScenarioThriftPoints) + ": up to " + F0(p.ScenarioGoalPoints) + " for progress, and up to " + F0(p.ScenarioThriftPoints) + " more for influence left unspent.");
                     l.Add("A goal you must keep (a faith, peace, a ruling house) is won when its time runs out with the goal still kept, and lost the moment it fails. A goal you must reach (one land, a great city) is won the moment you reach it, and lost if time runs out first.");
-                    l.Add("When a scenario is won or lost, a banner says so and time keeps running. The result is final. Some scenarios watch a region, a realm's towns, ringed in teal on the map.");
+                    l.Add("When a scenario is won or lost, time stops and a banner says so; Play on lets time run again. The result is final. Some scenarios watch a region, a realm's towns, ringed in teal on the map.");
                     l.Add("## The scenarios");
                     foreach (var d in Scenarios.All) l.Add("- " + d.Name + " (" + Scenarios.Years(p, d.Id) + " years): " + ScenarioWords(d));
                     break;

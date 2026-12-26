@@ -477,6 +477,7 @@ namespace CivSim.Viewer
             LastCreateMs = ms;
             History = history ?? new HistoryRecorder();
             Clock.AfterStep = w2 => History.AfterStep(w2);
+            Clock.StopAtEnding = () => InGame;
             Keeper = keeper ?? new SnapshotKeeper(SnapshotYears); // M16: snapshots while playing, for fast saves, loads and rewinds
             Clock.BeforeStep = stepping =>
             {

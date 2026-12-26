@@ -147,7 +147,7 @@ namespace CivSim.Viewer
             newWorldButton.clicked += () => HidePause(false); // the old control, now in the pause menu: a fresh world, no goal
 
             On("outcomeNewGameButton", ClickBannerNewGame);
-            On("outcomeDismissButton", DismissBanner);
+            On("outcomeDismissButton", ClickBannerPlayOn);
             On("hintCloseButton", HideHint);
 
             // Esc: every key press in the panel passes the panel's own root first (trickle down), whatever has focus.
@@ -622,6 +622,7 @@ namespace CivSim.Viewer
         public void TickMenu()
         {
             CheckOutcome();
+            if (BannerShown && app.Clock.Playing) DismissBanner(); // the player set time going again
             if (hintIsFirst && HintShown && app.World != null && PlayerActs(app.World) > hintPlayerActs) HideHint();
             if (MenuShown && MenuPage == "main") RefreshBackdropNote();
         }
@@ -662,13 +663,24 @@ namespace CivSim.Viewer
             return w.Wars.LastOrDefault(x => x.StartSeason >= Math.Max(st.Since, st.OutcomeSeason - 4) && x.StartSeason <= st.OutcomeSeason && (Holds(x.Attacker) || Holds(x.Defender)));
         }
 
-        /// <summary>"Score 74. It became a great city in year 140. Time runs on: play freely, or start a new game."</summary>
+        /// <summary>"Score 74. It became a great city in year 140. Time has stopped: play on, or start a new game."</summary>
         public static string BannerLine(World w, ScenarioState st)
         {
             var war = BreakingWar(w, st);
-            if (war != null) return "Score " + st.Score.ToString("F0", Inv) + ". " + Cap(Names.War(w, war.Id)) + " broke the peace in year " + World.YearOf(war.StartSeason) + ". Time runs on: play freely, or start a new game.";
+            if (war != null) return "Score " + st.Score.ToString("F0", Inv) + ". " + Cap(Names.War(w, war.Id)) + " broke the peace in year " + World.YearOf(war.StartSeason) + ". Time has stopped: play on, or start a new game.";
+            if (st.Id == Scenarios.Unite) return "Score " + st.Score.ToString("F0", Inv) + ". " + UniteLine(w, st) + " Time has stopped: play on, or start a new game.";
             return "Score " + st.Score.ToString("F0", Inv) + ". " + Cap(string.IsNullOrEmpty(st.Status) ? (st.Outcome > 0 ? "the goal was met" : "the goal was lost") : st.Status)
-                + " in year " + World.YearOf(st.OutcomeSeason) + ". Time runs on: play freely, or start a new game.";
+                + " in year " + World.YearOf(st.OutcomeSeason) + ". Time has stopped: play on, or start a new game.";
+        }
+
+        /// <summary>How One land ended, by the realm's name: "The Ulack league united the land in year 175, with 21 of 67 towns (31%)."</summary>
+        static string UniteLine(World w, ScenarioState st)
+        {
+            string realm = Names.Polity(w, st.Target), year = " in year " + World.YearOf(st.OutcomeSeason);
+            string towns = st.Value > 0 ? st.Count + " of " + Math.Round(st.Count / st.Value).ToString("F0", Inv) + " towns (" + Pct(st.Value) + ")" : "no towns";
+            if (st.Outcome > 0) return Cap(realm) + " united the land" + year + ", with " + towns + ".";
+            if (w.Polities[st.Target - 1].Ended && st.Count == 0) return Cap(realm) + " fell" + year + "; it never ruled more than " + Pct(st.Peak) + " of the towns.";
+            return "Time ran out" + year + ": " + realm + " ruled " + towns + ", and needed " + Pct(st.Goal) + ".";
         }
 
         /// <summary>The note for a loaded save whose scenario had already ended.</summary>
@@ -680,6 +692,8 @@ namespace CivSim.Viewer
 
         void ShowBanner(World w, ScenarioState st)
         {
+            app.Clock.Playing = false; // it stopped as the season ended (SimClock.StopAtEnding)
+            RefreshControls();
             outcomeTitle.text = BannerTitle(st);
             outcomeText.text = BannerLine(w, st);
             outcomeBanner.EnableInClassList("won", st.Outcome > 0);
@@ -692,6 +706,14 @@ namespace CivSim.Viewer
         }
 
         public void DismissBanner() { outcomeBanner.AddToClassList("hidden"); }
+
+        /// <summary>The banner's Play on: time runs again.</summary>
+        public void ClickBannerPlayOn()
+        {
+            DismissBanner();
+            if (!app.Generating) app.Clock.Playing = true;
+            RefreshControls();
+        }
 
         public void ClickBannerNewGame()
         {
