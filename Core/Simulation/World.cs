@@ -29,8 +29,8 @@ namespace CivSim.Core.Simulation
         public readonly Player.PlayerState Player = new Player.PlayerState();
         /// <summary>The rules a new world is made under: the save version that brought them (SaveGame.FormatVersion).
         /// 2: the first. 3: notables left in an emptied town with no neighbour die with it (Links.Abandon). 4: the
-        /// realism rules (DESIGN 6.41).</summary>
-        public const int CurrentRules = 4;
+        /// realism rules (DESIGN 6.41). 5: One land is won by holding the land, not by reaching the share (DESIGN 6.42).</summary>
+        public const int CurrentRules = 5;
         /// <summary>The rules this world runs under. A game keeps those it was begun under, however long it is played on,
         /// so that its log replays to the same world: a rule that changes what happens asks here first. Kept by the
         /// save's version (SaveGame.Of, Replay) and not in snapshots.</summary>
@@ -39,6 +39,8 @@ namespace CivSim.Core.Simulation
         public bool OldEmptyTowns { get { return Rules < 3; } }
         /// <summary>Whether the realism rules (DESIGN 6.41) hold here.</summary>
         public bool Realism { get { return Rules >= 4; } }
+        /// <summary>Whether One land must be held for ScenarioUniteHoldYears, as the largest realm (DESIGN 6.42).</summary>
+        public bool UniteHeld { get { return Rules >= 5; } }
         /// <summary>The notable budget's bookkeeping (M13).</summary>
         public readonly NotableLedger Budget = new NotableLedger();
         /// <summary>The map (M5): sites by id (Sites[id - 1]) and every link once.</summary>

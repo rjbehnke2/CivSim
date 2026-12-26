@@ -39,7 +39,8 @@ namespace CivSim.Core.Player
     ///
     /// Survival goals (Keep the flame, No dark age, Peace in our time, A dynasty, Feed them all) are won when their span
     /// ends with the goal kept, and their progress grows with time kept; reaching goals (One land, The great city) are
-    /// won the spring the goal is reached, and lost when their span ends first.
+    /// won the spring the goal is reached, and lost when their span ends first. One land's goal, from rules 5, is reached
+    /// once the share has been held for ScenarioUniteHoldYears.
     /// </summary>
     public static class Scenarios
     {
@@ -52,6 +53,8 @@ namespace CivSim.Core.Player
                 Description = "A small faith must survive, and be the faith of several towns, when its span ends.",
                 TargetRule = "among living faiths that are the faith of most people in fewer than ScenarioFlameTowns towns, the one with the fewest believers that is still the faith of most people somewhere (else the most widely held of them); none if every faith already holds that many towns",
                 WinRule = "won if, after ScenarioFlameYears, the faith is still held and is the majority faith of at least ScenarioFlameTowns settlements; lost at once if it dies out" },
+            // Its WinRule tells the rule before rules 5 (World.UniteHeld). Leave the words: a save's snapshots only fit the
+            // definitions they were made with, so a new word has every old save replayed from its first year.
             new ScenarioDef { Id = Unite, Name = "One land", Target = ScenarioTarget.Polity,
                 Description = "One realm must come to rule most of the settled world.",
                 TargetRule = "the polity with the most member settlements",
@@ -230,7 +233,7 @@ namespace CivSim.Core.Player
             switch (id)
             {
                 case Flame: st.Goal = p.ScenarioFlameTowns; break;
-                case Unite: st.Goal = p.ScenarioUniteShare; break;
+                case Unite: st.Goal = p.ScenarioUniteShare; if (w.UniteHeld) st.HoldYears = p.ScenarioUniteHoldYears; break;
                 case DarkAge: st.Goal = p.ScenarioDarkLostTechs; break;
                 case City:
                     st.StartValue = w.Settlements[target - 1].Population;
@@ -265,6 +268,19 @@ namespace CivSim.Core.Player
             Evaluate(w, st, true);
         }
 
+        /// <summary>One land: whether no other realm has more living towns (a tie will do).</summary>
+        private static bool Largest(World w, Polity pol, int members)
+        {
+            foreach (var other in w.Polities) if (other != pol && !other.Ended && LivingMembers(w, other) > members) return false;
+            return true;
+        }
+
+        /// <summary>One land from rules 5: for how many years the realm has held its share without a break (0 while it doesn't).</summary>
+        public static double YearsHeld(World w, ScenarioState st)
+        {
+            return st.Holding ? Math.Max(0, (st.Outcome != 0 ? st.OutcomeSeason : w.Season) - st.HeldSince) / 4.0 : 0;
+        }
+
         /// <summary>Reads the world into the state: value, progress, score and (when judging) the outcome.</summary>
         private static void Evaluate(World w, ScenarioState st, bool judge)
         {
@@ -295,7 +311,16 @@ namespace CivSim.Core.Player
                     st.Value = share; st.Count = pol.Ended ? 0 : LivingMembers(w, pol);
                     st.Peak = Math.Max(st.Peak, share);
                     progress = Math.Min(1, share / Math.Max(1e-9, st.Goal));
+                    if (st.HoldYears > 0)
+                    {
+                        bool holds = !pol.Ended && share >= st.Goal && Largest(w, pol, st.Count);
+                        if (holds && !st.Holding) st.HeldSince = w.Season;
+                        st.Holding = holds;
+                        progress = 0.75 * progress + 0.25 * Clamp01(YearsHeld(w, st) / st.HoldYears);
+                    }
                     if (pol.Ended) { outcome = -1; why = "the realm fell"; progress = 0; }
+                    else if (st.HoldYears > 0 && YearsHeld(w, st) >= st.HoldYears) { outcome = 1; why = "the land was united, and held"; }
+                    else if (st.HoldYears > 0) { if (timeUp) { outcome = -1; why = "time ran out"; } }
                     else if (share >= st.Goal) { outcome = 1; why = "the land was united"; }
                     else if (timeUp) { outcome = -1; why = "time ran out"; }
                     break;
@@ -462,7 +487,7 @@ namespace CivSim.Core.Player
             switch (st.Id)
             {
                 case Flame: return Cap(w.IdeaById(st.Target).Name) + " must still be held in year " + World.YearOf(st.EndSeason) + ", the faith of most people in at least " + st.Goal.ToString("F0") + " towns.";
-                case Unite: return Cap(Names.Polity(w, st.Target)) + " must rule " + Pct(st.Goal) + " of the settlements by year " + World.YearOf(st.EndSeason) + ".";
+                case Unite: return Cap(Names.Polity(w, st.Target)) + " must rule " + Pct(st.Goal) + " of the settlements" + (st.HoldYears > 0 ? ", as the largest realm, for " + st.HoldYears + " years in a row," : "") + " by year " + World.YearOf(st.EndSeason) + ".";
                 case DarkAge: return "Until year " + World.YearOf(st.EndSeason) + ", " + RegionName(w, st) + " may not forget " + (st.Goal <= 1 ? "any technique it knows" : st.Goal.ToString("F0") + " techniques it knows") + ", and fewer than " + Pct(p.ScenarioDarkTownShare) + " of its towns may lose one.";
                 case City: return Names.Settlement(w, st.Target) + " must grow to " + st.Goal.ToString("N0") + " people by year " + World.YearOf(st.EndSeason) + ".";
                 case Peace: return "Until year " + World.YearOf(st.EndSeason) + ", " + (st.Goal == 0 ? "no war may begin" : "at most " + st.Goal.ToString("F0") + (st.Goal == 1 ? " war" : " wars") + " may begin") + " for " + RegionName(w, st) + ".";
@@ -485,7 +510,8 @@ namespace CivSim.Core.Player
                     if (st.Outcome == -1 && st.Value == 0 && !FaithAlive(w.IdeaById(st.Target))) return "no one holds it any more.";
                     return "held by " + st.Count.ToString("N0") + " people; the faith of " + Plural((int)st.Value, "town") + (towns.Count > 0 ? " (" + List(towns, 6) + ")" : "") + ".";
                 }
-                case Unite: return "it rules " + Plural(st.Count, "settlement") + ", " + Pct(st.Value) + " of those standing (at most " + Pct(st.Peak) + ").";
+                case Unite: return "it rules " + Plural(st.Count, "settlement") + ", " + Pct(st.Value) + " of those standing (at most " + Pct(st.Peak) + ")"
+                    + (st.Holding ? "; held since year " + World.YearOf(st.HeldSince) : st.HoldYears > 0 && st.Count > 0 && st.Value >= st.Goal ? "; but another realm is larger" : "") + ".";
                 case DarkAge:
                     return Plural(st.Count, "technique") + " known in the land (at most " + st.Peak.ToString("F0") + "); " + Plural((int)st.Lost, "technique") + " forgotten; "
                         + Pct(st.Value) + " of its towns have lost one.";
@@ -691,6 +717,10 @@ namespace CivSim.Core.Player
         /// <summary>M17: when the span began (Since, or for a dynasty that waited, the spring a house took a throne), and
         /// whether it is still waiting.</summary>
         public int SpanStart;
+        /// <summary>One land from rules 5: how many years the share must be held (0 in older games: reaching it is enough),
+        /// whether it is held now, and since which season.</summary>
+        public int HoldYears, HeldSince;
+        public bool Holding;
         public bool Waiting;
         /// <summary>M17: a regional scenario's towns (fixed at the start, by id, sorted), the realm they were taken from
         /// (0 if from links), the techniques the region and each town have known since the start.</summary>

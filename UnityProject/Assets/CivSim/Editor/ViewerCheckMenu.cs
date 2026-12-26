@@ -67,14 +67,14 @@ namespace CivSim.Editor
             Check(ui.MenuPage == "newgame" && ui.GameCardIds.SequenceEqual(ids) && texts.Count == 8,
                 "menu: New game shows eight cards, Core's seven scenarios in order and Free play: " + string.Join(", ", ids));
             var p = new SimParams();
-            string[] expected = { "Gentle", "Hard", "Gentle", "Hard", "Fair", "Fair", "Fair", "No goal" };
+            string[] expected = { "Gentle", "Fair", "Gentle", "Hard", "Fair", "Fair", "Fair", "No goal" };
             bool cardsOk = true; string badCard = null;
             for (int i = 0; i < ids.Count; i++)
             {
                 string want = ViewerUI.CardName(ids[i]) + "\n" + ViewerUI.CardGoal(ids[i], p) + "\n" + expected[i];
                 if (texts[i] != want || ViewerUI.Difficulty(ids[i]) != expected[i]) { cardsOk = false; badCard = badCard ?? texts[i].Replace("\n", " / ") + " (want " + expected[i] + ")"; }
             }
-            Check(cardsOk, "menu: each card has its name, a one-sentence goal and its difficulty from the M18 wins with no player (62/8/50/8/38/25/46%: " + string.Join(", ", expected) + ")" + (badCard != null ? "; first wrong: " + badCard : ""));
+            Check(cardsOk, "menu: each card has its name, a one-sentence goal and its difficulty from the wins with no player (62/28/50/8/38/25/46%: " + string.Join(", ", expected) + ")" + (badCard != null ? "; first wrong: " + badCard : ""));
             Check(texts.Take(7).All(t => t.Split('\n')[1].EndsWith(".") && t.Split('\n')[1].Split('.').Length == 2), "menu: every goal is one sentence: " + texts[3].Split('\n')[1]);
             ui.SelectGameCard(3);
             Check(ui.SelectedGameCard == 3 && ui.GameCardDetailText.Contains("8% of games"), "menu: a picked card's detail tells the odds: " + ui.GameCardDetailText);
@@ -183,6 +183,9 @@ namespace CivSim.Editor
             Check(real.Outcome > 0 && !clock.Playing && ran <= 4 && world.Season <= real.OutcomeSeason + 1, "menu: at full speed time stops in the season the game is won (" + ran + " seasons run, won in season " + real.OutcomeSeason + ", now " + world.Season + ")");
             ui.TickMenu();
             Check(ui.BannerShown && ui.BannerWon && !clock.Playing, "menu: and the banner shows over the world it was won in");
+
+            var hold = new ScenarioState { Id = Scenarios.Unite, HoldYears = 10, Holding = true, HeldSince = world.Season - 14 };
+            Check(ViewerUI.HoldLine(world, hold) == "hold for 7 more years", "menu: One land's goal counts the years down: " + ViewerUI.HoldLine(world, hold));
 
             // One land's banner names the realm and what it held.
             var realm = world.Polities.First(p => !p.Ended && p.Members.Count > 0);

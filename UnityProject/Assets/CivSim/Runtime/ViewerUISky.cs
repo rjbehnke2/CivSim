@@ -215,6 +215,13 @@ namespace CivSim.Viewer
 
         static float Fraction(double v) { return double.IsNaN(v) ? 0 : Mathf.Clamp01((float)v); }
 
+        /// <summary>One land while the realm holds its share: "hold for 6 more years".</summary>
+        public static string HoldLine(World w, ScenarioState st)
+        {
+            int more = Math.Max(1, (int)Math.Ceiling(st.HoldYears - Scenarios.YearsHeld(w, st)));
+            return "hold for " + more + (more == 1 ? " more year" : " more years");
+        }
+
         void RefreshGoal()
         {
             var w = app.World;
@@ -228,6 +235,7 @@ namespace CivSim.Viewer
             goalText.text = line.Substring(line.IndexOf(": ", StringComparison.Ordinal) + 2);
             int left = Math.Max(0, World.YearOf(st.EndSeason) - w.Year);
             goalEnd.text = st.Outcome > 0 ? "won in year " + World.YearOf(st.OutcomeSeason) : st.Outcome < 0 ? "lost in year " + World.YearOf(st.OutcomeSeason)
+                : st.Holding ? HoldLine(w, st)
                 : left + (left == 1 ? " year to go" : " years to go");
             // A town's growth reads best as people of the goal; the others as the scenario's own progress.
             bool city = st.Id == Scenarios.City && st.Goal > 0;

@@ -23,10 +23,11 @@ namespace CivSim.Core.Save
     /// Version 3 (DESIGN 6.38) has the same layout and marks a rule that changed: what becomes of notables in an emptied
     /// town. Games begun under an older version keep the old rule, and version 2, however long they are played on.
     /// Version 4 (DESIGN 6.41) marks the realism rules in the same way (World.Rules).
+    /// Version 5 (DESIGN 6.42) marks One land's new way of winning.
     /// </summary>
     public sealed class SaveGame
     {
-        /// <summary>2 (M16): snapshots. 3: the notables of an emptied town die. 4: the realism rules. World.Rules has each. Older saves still load.</summary>
+        /// <summary>2 (M16): snapshots. 3: the notables of an emptied town die. 4: the realism rules. 5: One land is held. World.Rules has each. Older saves still load.</summary>
         public const int FormatVersion = World.CurrentRules;
         /// <summary>The rules the game was begun under (World.Rules).</summary>
         internal int Rules { get { return Math.Max(2, Version); } }

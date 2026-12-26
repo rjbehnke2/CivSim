@@ -194,7 +194,24 @@ public static partial class Program
             if (st != null)
             {
                 Scenarios.Step(w);
-                Check(st.Outcome == 1, "holding the share wins One land");
+                Check(st.Outcome == 0 && st.Holding && st.HoldYears == 10, "reaching the share doesn't win One land by itself");
+                int since = st.HeldSince;
+                w.Season = since + 39; Scenarios.Step(w);
+                Check(st.Outcome == 0 && st.Progress < 1, "nor does holding it a season short of ten years");
+                st.Goal = 2; w.Season = since + 40; Scenarios.Step(w);
+                Check(st.Outcome == 0 && !st.Holding, "losing the share breaks the hold");
+                st.Goal = 0.01; w.Season = since + 44; Scenarios.Step(w);
+                Check(st.Outcome == 0 && st.HeldSince == since + 44, "and the ten years begin again");
+                var rival = new Polity { Id = w.Polities.Count + 1 }; // constructed: a realm of more towns
+                foreach (var s in w.Settlements) if (s.Alive && s.Population > 0) rival.Members.Add(s.Id);
+                rival.Members.Add(rival.Members[0]);
+                w.Polities.Add(rival);
+                w.Season = since + 48; Scenarios.Step(w);
+                Check(rival.Members.Count > st.Count && !st.Holding && Scenarios.Describe(w, st).Contains("another realm is larger"), "a larger realm breaks the hold too");
+                w.Polities.Remove(rival);
+                w.Season = since + 52; Scenarios.Step(w);
+                w.Season = since + 92; Scenarios.Step(w);
+                Check(st.Outcome == 1 && st.Progress == 1 && st.Status.Contains("held"), "ten years as the largest realm wins One land");
                 // M18: the first of a few seeds where the realm holds part of the goal (ideas dying changed seed 314's).
                 World w2 = null; ScenarioState st2 = null;
                 for (ulong seed = 314; seed < 334; seed++)

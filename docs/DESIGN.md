@@ -1188,6 +1188,15 @@ A realism pass (`docs/qa/reports/2026-12-24-realism.md`) found the first 300 yea
 - **Measured on the whole** (rules 3 → 4; 16 worlds × 300 years): priests' share of notables at year 160 70% → 31%, rulers' mean age at rise 26 → 36, largest realm at year 300 38% → 34% of towns, wars 27 → 39, riots 125 → 79, famines 255 → 232, shortages 217 → 95, population 1.62m → 1.69m. In the four worlds whose temples had vanished (1,000 years), the fewest towns with a temple after year 300 went from 0-11% to 69-93%, living notables at the end from 9-21 to 72-76, and the largest realm from 97-100% to 21-41%.
 - **Shifted, not rebalanced:** won with nobody playing, "Peace in our time" falls and "One land" rises (LEDGER Q17). Copper and tin still jump about twentyfold when a town learns bronze (Q18).
 
+### 6.42 One land is held, and time stops at an ending (rules version 5)
+
+The owner won One land less than a year before the realm was conquered by a larger one (seed 850618509, year 175).
+
+- **The rule.** From rules 5 (`World.UniteHeld`) the realm must hold `ScenarioUniteShare` (30%) for `ScenarioUniteHoldYears` (10) in a row, all that time with no larger realm, within the same 150 years. A break starts the count again. Progress is three quarters the share, one quarter the years held. The goal card counts down ("hold for 6 more years"). Games begun before keep the old rule (`Core.Tests/Saves/v4.json`).
+- **The odds** (the same 186 worlds judged by both rules, about 7 points either way): with no player 34% → 28%, with the greedy bot 46% → 39%; held for 20 years 23% and 32%. No bot win was followed by the realm's fall within 10 years, but one in five slipped below the share or lost the lead. The game's rule agreed with the measurement in all 32 worlds compared.
+- **The start card** said 8% for One land, from before the realism release; now 28%, "Fair". The other cards still have the M18 numbers (LEDGER Q17).
+- **An ending stops time** in the season it comes, at any speed (`SimClock.StopAtEnding`), and the banner's Play on, or Play, sets it going. One land's banner names the realm and its towns.
+
 ### 6.19 M8: Technology (complete, first pass)
 
 - **What exists:**

@@ -17,8 +17,10 @@ namespace CivSim.Core.Simulation
 
         // ---- One land ----
         /// <summary>The chosen polity (the largest when the scenario starts) must hold ScenarioUniteShare of the living
-        /// settlements within ScenarioUniteYears; it is lost if the polity ends.</summary>
-        public int ScenarioUniteYears = 150;
+        /// settlements within ScenarioUniteYears; it is lost if the polity ends.
+        /// From rules 5 (World.UniteHeld) it must hold the share for ScenarioUniteHoldYears in a row, all that time with no
+        /// larger realm: of 186 worlds with no player 28% were won so, against 34% for reaching it on one spring.</summary>
+        public int ScenarioUniteYears = 150, ScenarioUniteHoldYears = 10;
         public double ScenarioUniteShare = 0.3; // M14 playtest: the largest realm's peak share is p50 0.12, p90 0.28 (was 0.6: never won)
 
         // ---- regions (M17: No dark age, Peace in our time, Feed them all) ----

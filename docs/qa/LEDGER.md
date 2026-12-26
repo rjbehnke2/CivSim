@@ -38,7 +38,7 @@ What testing has found that is still open, and what the owner has decided. The g
 | K6 | 2026-12-24 | 3 | Now and then a frame over 250 ms at top speed in old worlds: 258 ms once after loading an old save; 5 frames, worst 489 ms, in one soak of three. Cause unknown | seed 7, year 992; soak, seed 1, years 600 to 800 |
 | K7 | 2026-12-24 | 3 | Search does not find the dead; names in Why? are not links | seed 7 |
 | K8 | 2026-12-24 | 3 | A new standing order starts as "if famine, then drought" | Fate levers |
-| K9 | 2026-12-24 | 3 | Time runs on behind the win or lose banner | any goal |
+| K9 | 2026-12-24 | 3 | Fixed 2026-12-25 (DESIGN 6.42): time ran on behind the win or lose banner | any goal |
 | K10 | 2026-12-24 | 3 | The Trade view marks every trading link as dangerous (cause not checked) | seed 7 |
 | K11 | 2026-12-24 | 3 | Faiths legend: a dot for a star; Trade: "market town since year -54" | Faiths, Trade |
 | K12-K16 | 2026-12-24 | | Fixed in the realism release (DESIGN 6.41): vanishing temples, false shortages, remarriage, wrong endings, two ages and circular reasons | |
@@ -48,5 +48,6 @@ What testing has found that is still open, and what the owner has decided. The g
 
 | Date | Decision |
 |---|---|
+| 2026-12-25 | One land is won by holding 30% of towns for 10 years in a row as the largest realm (new games); time stops at an ending |
 | 2026-12-24 | QA does not run after every commit or push: ask the owner each time whether to run it |
 | 2026-12-24 | Atlas is the default skin; the looks and the music of all three skins are approved as they are |

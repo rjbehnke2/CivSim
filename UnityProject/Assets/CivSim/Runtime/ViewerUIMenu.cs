@@ -28,10 +28,11 @@ namespace CivSim.Viewer
         /// How often the world wins each scenario with no player: the M18 playtest after both merges, 24 seeds, wins with
         /// no player (docs/DESIGN.md section 6.29: "flame 62/62, unite 8/17, dark age 50/54, city 8/62, peace 38/46,
         /// dynasty 25/71, feed 46/62", no player / greedy bot). Redo this table when the playtest is rerun.
+        /// One land: 186 worlds under rules 5 (6.42).
         /// </summary>
         public static readonly IReadOnlyDictionary<string, int> NoPlayerWinPct = new Dictionary<string, int>
         {
-            { Scenarios.Flame, 62 }, { Scenarios.Unite, 8 }, { Scenarios.DarkAge, 50 }, { Scenarios.City, 8 },
+            { Scenarios.Flame, 62 }, { Scenarios.Unite, 28 }, { Scenarios.DarkAge, 50 }, { Scenarios.City, 8 },
             { Scenarios.Peace, 38 }, { Scenarios.Dynasty, 25 }, { Scenarios.Feed, 46 },
         };
 
@@ -201,7 +202,7 @@ namespace CivSim.Viewer
             switch (id)
             {
                 case Scenarios.Flame: return "Help a small faith survive " + y + " years and become the faith of " + p.ScenarioFlameTowns + " towns or more.";
-                case Scenarios.Unite: return "Help the largest realm grow until it rules " + Pct(p.ScenarioUniteShare) + " of all towns, within " + y + " years.";
+                case Scenarios.Unite: return "Help the largest realm grow until it rules " + Pct(p.ScenarioUniteShare) + " of all towns, and keep it the largest for " + p.ScenarioUniteHoldYears + " years, within " + y + ".";
                 case Scenarios.DarkAge: return "Keep a land of learning from forgetting what it knows, for " + y + " years.";
                 case Scenarios.City: return "Help the biggest town grow into a great city within " + y + " years.";
                 case Scenarios.Peace: return "Keep one land out of war for " + y + " years.";
@@ -680,7 +681,7 @@ namespace CivSim.Viewer
             string towns = st.Value > 0 ? st.Count + " of " + Math.Round(st.Count / st.Value).ToString("F0", Inv) + " towns (" + Pct(st.Value) + ")" : "no towns";
             if (st.Outcome > 0) return Cap(realm) + " united the land" + year + ", with " + towns + ".";
             if (w.Polities[st.Target - 1].Ended && st.Count == 0) return Cap(realm) + " fell" + year + "; it never ruled more than " + Pct(st.Peak) + " of the towns.";
-            return "Time ran out" + year + ": " + realm + " ruled " + towns + ", and needed " + Pct(st.Goal) + ".";
+            return "Time ran out" + year + ": " + realm + " ruled " + towns + (st.HoldYears > 0 ? ", and had not held " + Pct(st.Goal) + " as the largest realm for " + st.HoldYears + " years." : ", and needed " + Pct(st.Goal) + ".");
         }
 
         /// <summary>The note for a loaded save whose scenario had already ended.</summary>
