@@ -21,7 +21,9 @@ Status: *idea* (wanted, open questions left), *shaping* (being designed), *ready
 - *Art*: put together from drawn parts (portrait, emblem, border, background) in the style of the skin worn, so any number of cards can be made.
 - No paid packs and no buying cards.
 
-**To decide.** Are cards only to collect, or do they do something in a game? Found, set, or both? At the end of a game, does the player choose one card of three, or get all they earned?
+**Owner, 2026-12-26.** First thought of as something to collect; open to cards doing something in a game. Still to be decided.
+
+**To decide.** If cards do something in a game, what? Found, set, or both? At the end of a game, does the player choose one card of three, or get all they earned?
 
 ### 2. More kinds of game (*idea*)
 
@@ -143,6 +145,8 @@ AI could be a last question put to the world, not only a bonus: does it end fami
 - **A rules version** for 2, 4, 6, 8a, 8d, 8j and 8k, since they change what happens in a world.
 
 ## Suggested order
+
+Not started: the owner has not yet picked a first item (2026-12-26).
 
 1. **The player's history and an end-of-game page** (7). Small, and the ground for the rest.
 2. **Difficulties** (3), with every goal's odds measured again.
