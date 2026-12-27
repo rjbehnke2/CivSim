@@ -41,10 +41,10 @@ namespace CivSim.Viewer
         public const string FirstHint = "Click a town on the map, choose a way to lend a hand on its card, then Act.";
         public const string ShapingText = "Shaping the world...";
 
-        VisualElement viewerRoot, menuPanel, menuMain, menuNewGame, menuLoad, menuLoadList, pauseLayer, pauseMain, pauseLoad, pauseLoadList, pauseSave, pauseSaveList, outcomeBanner, hintBar;
+        VisualElement viewerRoot, menuPanel, menuMain, menuNewGame, menuLoad, menuLoadList, menuHistory, menuHistoryList, pauseLayer, pauseMain, pauseLoad, pauseLoadList, pauseSave, pauseSaveList, outcomeBanner, hintBar;
         ScrollView gameCards;
         Button menuButton, menuContinueButton, menuQuitButton, newGameStartButton, pauseQuitButton;
-        Label menuContinueNote, menuStatus, menuBackdropNote, gameCardDetail, newGameStatus, menuLoadStatus, pauseInfo, pauseStatus, outcomeTitle, outcomeText, hintText;
+        Label menuContinueNote, menuStatus, menuBackdropNote, gameCardDetail, newGameStatus, menuLoadStatus, menuHistoryTotals, pauseInfo, pauseStatus, outcomeTitle, outcomeText, hintText;
         TextField newGameSeedField;
         readonly List<string> cardIds = new List<string>();
         readonly List<Button> cardButtons = new List<Button>();
@@ -63,8 +63,10 @@ namespace CivSim.Viewer
 
         /// <summary>The start screen (any of its pages) is open.</summary>
         public bool MenuShown { get { return menuPanel != null && !menuPanel.ClassListContains("hidden"); } }
-        /// <summary>"main", "newgame" or "load".</summary>
-        public string MenuPage { get { return !menuNewGame.ClassListContains("hidden") ? "newgame" : !menuLoad.ClassListContains("hidden") ? "load" : "main"; } }
+        /// <summary>"main", "newgame", "load" or "history".</summary>
+        public string MenuPage { get { return !menuNewGame.ClassListContains("hidden") ? "newgame" : !menuLoad.ClassListContains("hidden") ? "load" : !menuHistory.ClassListContains("hidden") ? "history" : "main"; } }
+        /// <summary>The history page: its line of totals, then each game.</summary>
+        public IEnumerable<string> HistoryTexts { get { yield return menuHistoryTotals.text; foreach (var row in menuHistoryList.Children()) yield return string.Join("\n", row.Children().OfType<Label>().Select(l => l.text)); } }
         public bool ContinueShown { get { return !menuContinueButton.ClassListContains("hidden"); } }
         public string ContinueNoteText { get { return menuContinueNote.text; } }
         public bool QuitShown { get { return !menuQuitButton.ClassListContains("hidden"); } }
@@ -101,6 +103,9 @@ namespace CivSim.Viewer
             menuNewGame = Q<VisualElement>("menuNewGame");
             menuLoad = Q<VisualElement>("menuLoad");
             menuLoadList = Q<VisualElement>("menuLoadList");
+            menuHistory = Q<VisualElement>("menuHistory");
+            menuHistoryList = Q<VisualElement>("menuHistoryList");
+            menuHistoryTotals = Q<Label>("menuHistoryTotals");
             pauseLayer = Q<VisualElement>("pauseLayer");
             pauseMain = Q<VisualElement>("pauseMain");
             pauseLoad = Q<VisualElement>("pauseLoad");
@@ -129,6 +134,8 @@ namespace CivSim.Viewer
             menuContinueButton = On("menuContinueButton", () => ClickContinue());
             On("menuNewGameButton", ShowNewGame);
             On("menuLoadButton", ShowLoadPage);
+            On("menuHistoryButton", ShowHistoryPage);
+            On("menuHistoryBackButton", () => ShowMenuPage("main"));
             On("menuGuideButton", () => ShowGuide());
             menuQuitButton = On("menuQuitButton", () => app.QuitGame());
             newGameStartButton = On("newGameStartButton", () => StartNewGame(newGameSeedField.value));
@@ -358,17 +365,40 @@ namespace CivSim.Viewer
 
         public void ShowNewGame() { if (!MenuShown) ShowMenu(); ShowMenuPage("newgame"); }
         public void ShowLoadPage() { if (!MenuShown) ShowMenu(); ShowMenuPage("load"); }
+        public void ShowHistoryPage() { if (!MenuShown) ShowMenu(); ShowMenuPage("history"); }
 
         void ShowMenuPage(string page)
         {
             menuMain.EnableInClassList("hidden", page != "main");
             menuNewGame.EnableInClassList("hidden", page != "newgame");
             menuLoad.EnableInClassList("hidden", page != "load");
+            menuHistory.EnableInClassList("hidden", page != "history");
             menuPanel.EnableInClassList("wide", page == "newgame");
             menuStatus.text = "";
             if (page == "main") RefreshMenuMain();
             if (page == "newgame") { BuildGameCards(); newGameStartButton.SetEnabled(!app.Generating); if (!app.Generating) newGameStatus.text = ""; }
             if (page == "load") { menuLoadStatus.text = ""; FillLoadList(menuLoadList, menuLoadStatus); }
+            if (page == "history") FillHistory();
+        }
+
+        /// <summary>The finished games, the latest first, under a line of totals.</summary>
+        void FillHistory()
+        {
+            var games = GameHistory.Load();
+            int won = games.Count(g => g.Won);
+            menuHistoryTotals.text = games.Count == 0 ? "No finished games yet. A game is listed here when its goal is won or lost." : won + " won, " + (games.Count - won) + " lost.";
+            menuHistoryList.Clear();
+            for (int i = games.Count - 1; i >= 0; i--)
+            {
+                var g = games[i];
+                var row = new VisualElement(); row.AddToClassList("history-row");
+                var result = new Label((g.Won ? "Won: " : "Lost: ") + g.Goal + ", score " + g.Score.ToString("F0", Inv));
+                result.AddToClassList("history-result"); result.AddToClassList(g.Won ? "won" : "lost");
+                var details = new Label((string.IsNullOrEmpty(g.About) ? "" : Cap(g.About) + ". ") + g.Difficulty + ", year " + g.Year + ", seed " + g.Seed + " (" + g.Ended.ToString("d MMM yyyy", Inv) + ")");
+                details.AddToClassList("menu-note");
+                row.Add(result); row.Add(details);
+                menuHistoryList.Add(row);
+            }
         }
 
         void RefreshMenuMain()
@@ -646,7 +676,9 @@ namespace CivSim.Viewer
             bool ended = st != null && o != 0 && (st != seenScenario || seenOutcome == 0);
             if (st != seenScenario && o == 0) outcomeBanner.AddToClassList("hidden"); // a new scenario in play
             seenScenario = st; seenOutcome = o;
-            if (ended && app.InGame && !MenuShown) ShowBanner(w, st);
+            if (!ended || !app.InGame) return;
+            GameHistory.Add(GameRecord.Of(w, st, app.GameId));
+            if (!MenuShown) ShowBanner(w, st);
         }
 
         /// <summary>A scenario's description. The built-in one of One land says "most", where the goal is 30%. It is put right here and not there: a save's

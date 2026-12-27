@@ -57,6 +57,9 @@ namespace CivSim.Editor
             Check(ui.MenuPage == "load" && ui.LoadRowTexts.Count() == 1 && ui.LoadRowTexts.First().StartsWith("No saves yet"), "menu: the load page says there are no saves yet: " + ui.LoadRowTexts.FirstOrDefault());
             ui.OnEscape();
             Check(ui.MenuShown && ui.MenuPage == "main", "menu: Esc on a page of the start screen goes back to its main page");
+            ui.ClickMenuButton("menuHistoryButton");
+            Check(ui.MenuPage == "history" && ui.HistoryTexts.Count() == 1 && ui.HistoryTexts.First().StartsWith("No finished games yet"), "history: empty before a game is finished");
+            ui.OnEscape();
             ui.HideMenu();
             Check(!ui.MenuShown && !ui.PanelsHidden, "menu: hiding the start screen brings the panels back");
 
@@ -214,6 +217,7 @@ namespace CivSim.Editor
             ui.ClickMenuButton("outcomeNewGameButton"); // the banner's New game (it works hidden too)
             Check(ui.MenuShown && ui.MenuPage == "newgame" && !app.InGame && File.Exists(app.AutosavePath) && clock.SeasonsPerSecond == ViewerApp.BackdropSpeed,
                 "menu: the banner's New game autosaves the game and opens the cards, the old world running on behind them");
+            CheckHistory(ui);
             foreach (var f in ViewerApp.SaveFiles()) app.DeleteSave(f);
             Check(ViewerApp.NewestSave() == null && !ViewerApp.SaveFiles().Any(), "menu: every save deletes");
 
@@ -348,6 +352,25 @@ namespace CivSim.Editor
             var left = ViewerApp.SaveFiles();
             Check(left.Count(ViewerApp.IsAutosave) == ViewerApp.AutosavesKept && left.Count(f => !ViewerApp.IsAutosave(f)) == 1 && File.Exists(app.AutosavePath) && !File.Exists(legacyAuto),
                 "saves: the last " + ViewerApp.AutosavesKept + " games' autosaves are kept, the oldest cleared, the manual save untouched");
+        }
+
+        /// <summary>The history page after the endings above: a win, a loss, a win, and a loss in another game that was then
+        /// loaded again; then an ending replaced, and a damaged file.</summary>
+        static void CheckHistory(ViewerUI ui)
+        {
+            ui.ShowHistoryPage();
+            var rows = ui.HistoryTexts.ToList();
+            var games = GameHistory.Load();
+            Check(rows.Count == games.Count + 1 && rows[0] == games.Count(g => g.Won) + " won, " + games.Count(g => !g.Won) + " lost." && games.Any(g => g.Won) && games.Any(g => !g.Won)
+                && rows[1].StartsWith("Lost: The great city, score ") && rows[1].Contains("seed " + games[games.Count - 1].Seed),
+                "history: finished games are listed, the latest first: " + string.Join(" | ", rows).Replace("\n", " / "));
+            var last = games[games.Count - 1];
+            Check(games.Count(last.SameGame) == 1, "history: loading a finished game does not list it again");
+            last.Won = true;
+            Check(GameHistory.Add(last) && GameHistory.Load().Count == games.Count && GameHistory.Load().Last().Won, "history: the same game ended again replaces its entry");
+            File.WriteAllText(GameHistory.FilePath, "{ broken");
+            Check(GameHistory.Add(last) && GameHistory.Load().Count == 1 && Directory.GetFiles(ViewerApp.SaveFolder, "kleio-history-damaged-*").Length == 1,
+                "history: a damaged file is set aside and a new one begun");
         }
 
         /// <summary>Start a card's game through the start screen and wait for it.</summary>

@@ -597,13 +597,16 @@ namespace CivSim.Viewer
 
         /// <summary>Write a save's file (on any thread: a SaveGame shares nothing the world changes). It is written beside
         /// the old one and then takes its place, so a crash half way leaves the old save whole. Returns what went wrong, or null.</summary>
-        static string WriteSave(SaveGame g, string path)
+        static string WriteSave(SaveGame g, string path) { return WriteWhole(g.Write(), path); }
+
+        /// <summary>Write a text file whole or not at all, as WriteSave says.</summary>
+        internal static string WriteWhole(string text, string path)
         {
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 string part = path + "." + System.Diagnostics.Process.GetCurrentProcess().Id + ".part"; // two copies of the app may write the same game
-                File.WriteAllText(part, g.Write());
+                File.WriteAllText(part, text);
                 if (File.Exists(path)) File.Replace(part, path, null); else File.Move(part, path);
                 return null;
             }

@@ -103,11 +103,13 @@ AI could be a last question put to the world, not only a bonus: does it end fami
 
 **To decide.** How long should a game from first farms to AI take to play? Do the years pass at the same pace throughout?
 
-### 7. The player's history (*idea*)
+### 7. The player's history (*basic version built*, DESIGN 6.43)
 
 **Idea.** A record of games played, with wins and losses.
 
 **Suggestion.** A page on the start screen: each finished game with its goal, difficulty, result, score, realm, year and seed; wins and losses by goal; best scores and streaks. "Play this world again" starts the same seed over. The smallest item here, and it brings the player profile that cards, skins and difficulties all need, so it is a good first step.
+
+**Built, 2026-12-26.** The record and its page, with total wins and losses. Not yet: totals by goal, best scores and streaks, "Play this world again", games left unfinished, the end-of-game page.
 
 **To decide.** Does an abandoned game count as a loss? (Suggested: no, it is listed as "left".) Can the record be cleared?
 

@@ -997,6 +997,31 @@
   max-height: 420px;
 }
 
+.history-list {
+  flex-grow: 1;
+  flex-basis: 0;
+  margin: 8px 0;
+}
+
+.history-row {
+  padding: 8px 0;
+  border-bottom-width: 1px;
+  border-bottom-color: var(--k-line);
+}
+
+.history-result {
+  white-space: normal;
+  -unity-font-definition: var(--k-font-strong);
+}
+
+.history-result.won {
+  color: var(--k-gentle);
+}
+
+.history-result.lost {
+  color: var(--k-hard);
+}
+
 .save-line {
   flex-direction: row;
   align-items: center;

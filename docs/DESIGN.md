@@ -1197,6 +1197,13 @@ The owner won One land less than a year before the realm was conquered by a larg
 - **The start card** said 8% for One land, from before the realism release; now 28%, "Fair". The other cards still have the M18 numbers (LEDGER Q17).
 - **An ending stops time** in the season it comes, at any speed (`SimClock.StopAtEnding`), and the banner's Play on, or Play, sets it going. One land's banner names the realm and its towns.
 
+### 6.43 The history of games (IDEAS 7, basic version)
+
+- **What it does.** A goal won or lost in a game is recorded as the banner shows. The start screen's History page lists the finished games, the latest first, under total wins and losses: goal, result, score, whom it was about, difficulty, year, seed and date. Free play and games left unfinished are not listed.
+- **The file** (`Runtime/GameHistory.cs`): `kleio-history.json` beside the saves, apart from any of them; Core and the save format are unchanged. A damaged file is set aside, not written over.
+- **A game counts once.** The same goal of the same game ended again, after a rewind or from an earlier save, replaces its entry. Games that ended before this was built are not added when loaded.
+- **Tests:** five checks in the viewer check's menu pass (`ViewerCheck.RunMenuBatch`).
+
 ### 6.19 M8: Technology (complete, first pass)
 
 - **What exists:**

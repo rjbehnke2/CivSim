@@ -32,6 +32,7 @@
           <ui:Label name="menuContinueNote" text="" class="menu-note continue-note" />
           <ui:Button name="menuNewGameButton" text="New game" class="menu-button" />
           <ui:Button name="menuLoadButton" text="Load" class="menu-button" />
+          <ui:Button name="menuHistoryButton" text="History" class="menu-button" />
           <ui:Button name="menuGuideButton" text="How to play" class="menu-button" />
           <ui:Button name="menuSoundButton" text="Settings" class="menu-button" />
           <ui:Button name="menuQuitButton" text="Quit" class="menu-button" />
@@ -59,6 +60,12 @@
           <ui:ScrollView name="menuLoadList" mode="Vertical" horizontal-scroller-visibility="Hidden" class="load-list" />
           <ui:Button name="menuLoadBackButton" text="Back" class="menu-button" />
           <ui:Label name="menuLoadStatus" text="" class="menu-status" />
+        </ui:VisualElement>
+        <ui:VisualElement name="menuHistory" class="menu-page hidden">
+          <ui:Label text="History" class="menu-heading" />
+          <ui:Label name="menuHistoryTotals" text="" class="menu-note" />
+          <ui:ScrollView name="menuHistoryList" mode="Vertical" horizontal-scroller-visibility="Hidden" class="history-list" />
+          <ui:Button name="menuHistoryBackButton" text="Back" class="menu-button" />
         </ui:VisualElement>
       </ui:VisualElement>
       <ui:VisualElement name="viewRail" class="view-rail" picking-mode="Ignore">
