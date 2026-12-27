@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kleio card styles</title>
+<meta name="claude:search" content="Fifteen sample collectible playing cards for the history game Kleio, each in its own art style, among them a layered paper theatre, a glow-in-the-dark plague print, gold wire enamel, a turning lighthouse beam, glowing cracked stone, an ice wolf and stained glass. Tilt a card to move its foil, light or depth, and click it to read the story on the back. A trading card mock-up gallery.">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Alegreya:wght@500;700&family=Almendra+Display&family=Berkshire+Swash&family=Caesar+Dressing&family=Cinzel:wght@700;900&family=Forum&family=Germania+One&family=Grenze+Gotisch:wght@700&family=Kaushan+Script&family=Limelight&family=Philosopher:wght@700&family=Pirata+One&family=UnifrakturCook:wght@700&family=IM+Fell+English+SC&family=Josefin+Sans:wght@400;600&family=Uncial+Antiqua&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#12383a;color:#f2efe2;font:17px/1.5 "Alegreya Sans",sans-serif;overflow-x:clip}
+header,main,footer{max-width:1160px;margin:auto;padding:0 max(16px,3vw)}
+header{padding-top:32px;display:flex;flex-wrap:wrap;gap:8px 48px;align-items:end;justify-content:space-between}
+h1{font:700 clamp(32px,5vw,46px)/1.05 Alegreya,serif;margin:0 0 6px}
+header p{margin:0;max-width:52ch;color:#c5d6cd}
+label{display:grid;gap:2px;font-weight:500;width:min(260px,100%)}
+input{width:100%;height:44px;accent-color:#ffb65c;margin:0}
+.set{display:flex;flex-wrap:wrap;justify-content:center;gap:40px 44px;padding-bottom:48px}
+h2{font:700 28px/1.2 Alegreya,serif;margin:28px 0 20px}
+section{width:min(320px,100%)}
+h3{font:700 23px/1.2 Alegreya,serif;margin:20px 0 2px}
+section p{margin:0;color:#d5e0d8}
+section b{color:#ffcf8a;font-weight:700}
+footer{padding-bottom:40px;color:#c5d6cd;font-size:15px}
+.card{--x:.32;--y:.3;--rx:0deg;--ry:0deg;aspect-ratio:5/7;perspective:1100px;cursor:pointer;container-type:inline-size;touch-action:pan-y;outline:0;-webkit-tap-highlight-color:transparent}
+.tilt,.flip{width:100%;height:100%;transform-style:preserve-3d;position:relative}
+.tilt{transform:rotateX(var(--rx)) rotateY(var(--ry));transition:transform .18s ease-out}
+.flip{transition:transform .6s cubic-bezier(.3,.8,.3,1)}
+.card.turned .flip{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;border-radius:4.6cqw;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden;isolation:isolate;box-shadow:0 18px 30px -10px #0009,0 2px 4px #0006}
+.card:focus-visible .face{box-shadow:0 0 0 4px #ffb65c}
+.face svg{display:block;width:100%;height:100%}
+.back{transform:rotateY(180deg);padding:10cqw 9cqw 9cqw;display:flex;flex-direction:column;font-size:max(13px,5.9cqw);line-height:1.34}
+.back::after{content:'';position:absolute;inset:3.6cqw;border:1px solid;border-radius:2.6cqw;opacity:.55}
+.back strong{font-size:1.4em;line-height:1.1}
+.back i{font-style:normal;opacity:.8;margin:.25em 0 .8em}
+.back span{margin-bottom:.7em}
+.back small{margin-top:auto;border-top:1px solid;padding-top:.6em;font-size:max(13px,4.1cqw)}
+.foil,.glare{position:absolute;inset:0;pointer-events:none}
+.glare{background:radial-gradient(circle at calc(var(--x)*100%) calc(var(--y)*100%),#fff9 0,#fff2 28%,#0000 55%,#0005 100%);mix-blend-mode:soft-light}
+.gold .foil{background:repeating-conic-gradient(from calc(var(--x)*120deg + var(--y)*50deg) at 50% 40%,#0000 0 4deg,#ffe9a8 8deg,#ff9ed0 11deg,#9ff3ff 14deg,#0000 19deg 24deg);mix-blend-mode:color-dodge;opacity:.42;-webkit-mask:radial-gradient(ellipse 17% 19% at 50% 41%,#0000 62%,#000 130%);mask:radial-gradient(ellipse 17% 19% at 50% 41%,#0000 62%,#000 130%)}
+.prism .foil{background:repeating-linear-gradient(115deg,#ff4d6d 0,#ffd166 7%,#7dffb0 14%,#4dd8ff 21%,#a98bff 28%,#ff4d6d 35%);background-size:250% 250%;background-position:calc(var(--x)*100%) calc(var(--y)*100%);mix-blend-mode:color-dodge;opacity:.5}
+.copper .foil{background:linear-gradient(calc(100deg + var(--y)*30deg),#0000 calc(var(--x)*100% - 34%),#ffd9a0 calc(var(--x)*100% - 14%),#fff4dc calc(var(--x)*100%),#ff9a5c calc(var(--x)*100% + 14%),#0000 calc(var(--x)*100% + 36%)),repeating-linear-gradient(92deg,#fff1 0 1px,#0000 1px 3px);mix-blend-mode:overlay;opacity:.95}
+.cosmos .foil{background:linear-gradient(calc(60deg + var(--x)*200deg),#ff5fa2,#ffe066,#5dffc0,#54b8ff,#d38bff,#ff5fa2,#ffe066);mix-blend-mode:color-dodge;opacity:1;bottom:19%;-webkit-mask:radial-gradient(circle,#000 0 7%,#0000 20%) 0 0/19px 23px,radial-gradient(circle,#000 0 5%,#0000 15%) 7px 11px/31px 27px,radial-gradient(circle,#000 0 5%,#0000 13%) 3px 5px/43px 37px;mask:radial-gradient(circle,#000 0 7%,#0000 20%) 0 0/19px 23px,radial-gradient(circle,#000 0 5%,#0000 15%) 7px 11px/31px 27px,radial-gradient(circle,#000 0 5%,#0000 13%) 3px 5px/43px 37px}
+.slick .foil{background:conic-gradient(from calc(var(--x)*360deg) at calc(30% + var(--x)*40%) calc(30% + var(--y)*40%),#ff4fa0,#ffb84d,#f6ff6a,#4dffb0,#43c8ff,#a77bff,#ff4fa0,#ffb84d,#5dffd0,#6f9bff,#ff4fa0);mix-blend-mode:multiply}
+.ice .foil{mix-blend-mode:color-dodge;opacity:.62}
+.tiles .foil{mix-blend-mode:hard-light;opacity:.72}
+.pearl .foil{background:repeating-linear-gradient(calc(120deg + var(--y)*40deg),#ffb3d1 0,#fff6c9 9%,#b5ffe0 18%,#b9d4ff 27%,#ffb3d1 36%);background-size:240% 240%;background-position:calc(var(--x)*100%) calc(var(--y)*100%);mix-blend-mode:hard-light;opacity:.25}
+.leaf .foil{background:repeating-linear-gradient(112deg,#8a4a0500 0,#fff3b0 9%,#fff 12%,#ffc94d 16%,#7a3d0066 26%,#8a4a0500 34%);background-size:260% 260%;background-position:calc(var(--x)*100%) calc(var(--y)*100%);mix-blend-mode:hard-light;opacity:.85}
+.depth .foil{background:radial-gradient(circle at calc(var(--x)*100%) calc(var(--y)*100%),#fff2c4,#ffb06a55 35%,#3a104a66 100%);mix-blend-mode:soft-light;opacity:.8}
+.phosphor .foil{opacity:calc(1.15 - var(--x)*1.1)}.phosphor .dark{position:absolute;inset:0 0 19%;background:#030806;opacity:.72}.phosphor .foil svg{position:relative}
+.enamel .foil{background:repeating-linear-gradient(118deg,#a8640a 0,#ffe9a0 8%,#fff 11%,#ffd25a 15%,#9a5606 26%,#a8640a 32%);background-size:260% 260%;background-position:calc(var(--x)*100%) calc(var(--y)*100%)}
+.deco .foil{background:linear-gradient(calc(96deg + var(--y)*30deg),#0000 calc(var(--x)*100% - 30%),#ffe9a8 calc(var(--x)*100%),#0000 calc(var(--x)*100% + 30%));mix-blend-mode:overlay;opacity:.8}
+.ember .foil{-webkit-mask:radial-gradient(circle at calc(var(--x)*100%) calc(var(--y)*100%),#000 12%,#0009 42%,#0003 80%);mask:radial-gradient(circle at calc(var(--x)*100%) calc(var(--y)*100%),#000 12%,#0009 42%,#0003 80%)}
+.matte .glare{opacity:.55}
+@media(prefers-reduced-motion:reduce){.tilt{transform:none}.tilt,.flip{transition:none}}
+</style></head><body>
+<header><div><h1>Fifteen looks for Kleio's cards</h1><p>Move over a card to tilt it and catch the light. Click it to turn it over and read the story.</p></div>
+<label for="light">Move the light on every card<input id="light" type="range" min="0" max="100" value="32"></label></header>
+<main><h2>The new five</h2><div class="set" id="new"></div><h2>The second five</h2><div class="set" id="second"></div><h2>The first five</h2><div class="set" id="cards"></div></main>
+<footer>The names, years and stories are samples. In the game, each card would be made from a world you played.</footer>
+<script>
+{
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const N=n=>Array.from({length:n},(_,i)=>i),at=(r,a,cx,cy)=>[cx+r*Math.cos(a),cy+r*Math.sin(a)].map(v=>v.toFixed(1)).join(' ');
+const svg=s=>`<svg viewBox="0 0 300 420" aria-hidden="true">${s}</svg>`;
+const T=(x,y,s,font,fill,t,extra='')=>`<text x="${x}" y="${y}" font-size="${s}" font-family="${font}" fill="${fill}" text-anchor="middle" ${extra}>${t}</text>`;
+
+// 1. ruler: a gilded icon, 22 towns for a halo
+const C=[150,172];
+const ruler=svg(`<defs><linearGradient id="g1" x2="1" y2="1"><stop stop-color="#fff0b0"/><stop offset=".45" stop-color="#d99a2b"/><stop offset=".7" stop-color="#8a5210"/><stop offset="1" stop-color="#f6cf6a"/></linearGradient>
+<radialGradient id="r1" cy=".4"><stop stop-color="#e0355a"/><stop offset="1" stop-color="#6d0f33"/></radialGradient>
+<linearGradient id="k1" x2="1"><stop stop-color="#17878a"/><stop offset="1" stop-color="#0a4854"/></linearGradient><clipPath id="c1"><rect x="14" y="14" width="272" height="320" rx="6"/></clipPath></defs>
+<rect width="300" height="420" fill="url(#g1)"/><g clip-path="url(#c1)"><rect width="300" height="420" fill="url(#r1)"/>
+${N(24).map(i=>`<path d="M150 172L${at(330,i*Math.PI/12,...C)}L${at(330,(i+.45)*Math.PI/12,...C)}Z" fill="#f0a63c" opacity=".38"/>`).join('')}
+<circle cx="150" cy="172" r="112" fill="#7d1238"/><circle cx="150" cy="172" r="112" fill="none" stroke="url(#g1)" stroke-width="4"/><circle cx="150" cy="172" r="82" fill="url(#g1)"/>
+${N(22).map(i=>`<g transform="translate(150 172) rotate(${i*360/22}) translate(0 -97)"><path d="M-8 9V-3h4v-4h3v-5l3-4 3 4v9h3V9z" fill="${i<15?'#ffdc7d':'#b9506a'}"/></g>`).join('')}
+<path d="M44 340c4-62 40-84 74-92h64c34 8 70 30 74 92z" fill="url(#k1)"/><path d="M150 262l-30-15c-14 5-26 9-36 17l58 76h16l58-76c-10-8-22-12-36-17z" fill="#f4e2b8"/><path d="M150 262l-24-14-12 5 36 48 36-48-12-5z" fill="#c23a4e"/>
+<path d="M112 176c-10 40-8 66 4 82h68c12-16 14-42 4-82z" fill="#2a1420"/>
+<path d="M134 208h32v40c-6 14-26 14-32 0z" fill="#a8663f"/><path d="M116 164c0-34 68-34 68 0 0 34-14 60-34 60s-34-26-34-60z" fill="#d08a58"/><path d="M150 138c22 0 34 10 34 26 0 34-14 60-34 60 10-20 4-60 0-86z" fill="#b06c42"/>
+<path d="M124 164q9-6 19-1M157 163q10-5 19 1" stroke="#2a1420" stroke-width="3.4" fill="none" stroke-linecap="round"/><path d="M126 174q8 5 16 0M158 174q8 5 16 0" stroke="#2a1420" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+<path d="M150 170l-5 24h9" stroke="#7a4428" stroke-width="2.4" fill="none" stroke-linejoin="round"/><path d="M138 206q12 6 24 0" stroke="#7a2733" stroke-width="3.6" fill="none" stroke-linecap="round"/>
+<path d="M112 172c-2-34 20-42 38-42s40 8 38 42c-6-18-18-24-38-24s-32 6-38 24z" fill="#2a1420"/>
+<path d="M108 146l-8-44 24 20 14-34 12 28 12-28 14 34 24-20-8 44c-24-9-60-9-84 0z" fill="url(#g1)" stroke="#6b3b08" stroke-width="2"/>${[[100,100],[138,86],[162,86],[200,100]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="5" fill="#fff2c0" stroke="#6b3b08" stroke-width="1.5"/>`).join('')}<path d="M150 122l7 9-7 9-7-9z" fill="#17a0a0" stroke="#fff2c0"/>
+<circle cx="150" cy="284" r="13" fill="url(#g1)" stroke="#6b3b08" stroke-width="1.5"/><path d="M145 290v-9l5-6 5 6v9z" fill="#7d1238"/></g>
+<rect x="14" y="14" width="272" height="320" rx="6" fill="none" stroke="#5a2c06" stroke-width="2"/><rect x="14" y="342" width="272" height="64" rx="6" fill="#5b0d2c" stroke="#5a2c06" stroke-width="2"/>
+${T(150,371,23,'Cinzel','#ffe39a','CYDAN OF ULACK','font-weight="900" textLength="236" lengthAdjust="spacingAndGlyphs"')}${T(150,393,14,'Alegreya Sans','#f9d9c0','Ruler of twenty-two towns','font-weight="500"')}`);
+
+// 2. realm: an old printed map
+const coast='M60 96C84 62 128 82 150 66s72-14 92 18-6 52 8 82 6 66-26 82-46 6-70 24-66 12-86-14 8-46-8-74-24-56 0-88z';
+const hill=(x,y,s=1)=>`<g transform="translate(${x} ${y}) scale(${s})"><path d="M-15 10L0-15 15 10z" fill="#efe2bd"/><path d="M0-15L15 10H3z" fill="#96764c"/><path d="M-15 10L0-15 15 10" fill="none" stroke="#4a3626" stroke-width="1.6"/></g>`;
+const town=(x,y)=>`<path d="M${x-7} ${y+6}v-9l4-4 4 4v-7h6v16z" fill="#fbf3da" stroke="#4a3626" stroke-width="1.5"/>`;
+const tree=(x,y)=>`<path d="M${x} ${y+7}v-5" stroke="#4a3626" stroke-width="1.6"/><circle cx="${x}" cy="${y-2}" r="5" fill="#6d8f56" stroke="#3f5a35" stroke-width="1.2"/>`;
+const realm=svg(`<defs><linearGradient id="p2" x2="1" y2="1"><stop stop-color="#f6ecd0"/><stop offset="1" stop-color="#e2cb98"/></linearGradient><clipPath id="c2"><rect x="18" y="18" width="264" height="314"/></clipPath></defs>
+<rect width="300" height="420" fill="url(#p2)"/><rect x="11" y="11" width="278" height="398" fill="none" stroke="#4a3626" stroke-width="1.2"/><g clip-path="url(#c2)"><rect width="300" height="340" fill="#a9cdc6"/>
+${[44,32,20,10].map((w,i)=>`<path d="${coast}" fill="none" stroke="#5e9a98" stroke-width="${w}" opacity="${.14+i*.05}"/>`).join('')}
+<path d="${coast}" fill="#8d6b3f" transform="translate(4 7)"/><path d="${coast}" fill="#ead9a8" stroke="#4a3626" stroke-width="2"/>
+<path d="${coast}" fill="#d98d6a" opacity=".38"/>
+<path d="M196 98c-24 24 8 40-16 62s-34 20-32 44-40 22-54 62" fill="none" stroke="#4f8f96" stroke-width="4" stroke-linecap="round"/>
+<path d="M92 130L126 176 112 228M126 176L196 186 222 132M196 186L206 226" fill="none" stroke="#a8321f" stroke-width="2" stroke-dasharray="5 4"/>
+${hill(178,92)+hill(200,86,1.2)+hill(224,98,.9)+hill(212,110,.8)}${[[74,150],[84,160],[70,168],[90,174],[176,222],[188,214],[186,232]].map(p=>tree(...p)).join('')}${[[92,126],[222,140],[206,232],[108,236],[160,130],[232,176]].map(p=>town(...p)).join('')}
+<path d="M110 186v-24h7v-8h6v8h6v-14l8-9 8 9v14h6v24z" fill="#a8321f" stroke="#4a3626" stroke-width="1.8"/><path d="M137 139v-16l15 5-15 5" fill="#d9a520" stroke="#4a3626" stroke-width="1.4"/><path d="M133 186v-9a4 4 0 0 1 8 0v9z" fill="#4a3626"/>
+<path d="M26 300q8-7 16 0t16 0M30 60q8-7 16 0" fill="none" stroke="#3d7a80" stroke-width="1.8"/>
+<path d="M172 312h44c-3 10-10 13-22 13s-20-4-22-13zM194 310v-28M194 284c14 4 18 14 16 22h-16zM191 288c-9 5-12 12-11 18h11z" fill="#fbf3da" stroke="#4a3626" stroke-width="1.8" stroke-linejoin="round"/>
+<g transform="translate(54 292)">${N(8).map(i=>`<path d="M0 0L${i%2?'3 -9 0 -15':'4.500 -9 0 -27'}Z" fill="#4a3626" transform="rotate(${i*45})"/><path d="M0 0L${i%2?'-3 -9 0 -15':'-4.500 -9 0 -27'}Z" fill="#fbf3da" stroke="#4a3626" stroke-width=".8" transform="rotate(${i*45})"/>`).join('')}</g></g>
+<rect x="18" y="18" width="264" height="314" fill="none" stroke="#4a3626" stroke-width="3"/>
+${T(150,366,27,'IM Fell English SC','#4a2a1a','The Velmor League')}${T(150,390,15,'Alegreya Sans','#6a4a30','A realm of seven towns','font-weight="500"')}
+<g transform="translate(0 -22)"><circle cx="256" cy="330" r="21" fill="#a8321f"/><circle cx="256" cy="330" r="15" fill="none" stroke="#f0b49a" stroke-width="1.5"/><path d="M249 337v-10l7-8 7 8v10z" fill="#f0b49a"/></g>`);
+
+// 3. faith: a rose window, one pane at a time
+const R=[150,150],jewel=['#c81e4a','#e86a1c','#f2b632','#2f9e63','#1b8fb8','#2b52c4','#8436b4','#c42a90'];
+const ring=(n,a,b,off,l)=>N(n).map(i=>{const s=(i+off)*2*Math.PI/n,e=s+2*Math.PI/n,m=(s+e)/2;return`<path d="M${at(a,s,...R)}L${at(b,s,...R)}Q${at(b*1.12,m,...R)} ${at(b,e,...R)}L${at(a,e,...R)}Z" fill="${jewel[Math.floor(i*8/n+l)%8]}" fill-opacity="${(.72+rnd()*.28).toFixed(2)}"/>`}).join('');
+const faith=svg(`<defs><clipPath id="c3"><path d="M24 342V160C24 84 84 34 150 18c66 16 126 66 126 142v182z"/></clipPath><radialGradient id="l3" cy=".42"><stop stop-color="#fffbe0"/><stop offset=".6" stop-color="#ffd98a"/><stop offset="1" stop-color="#8fb0d8"/></radialGradient>
+<linearGradient id="f3" y1="1" y2="0"><stop stop-color="#e8452c"/><stop offset=".6" stop-color="#ffb02e"/><stop offset="1" stop-color="#fff3a8"/></linearGradient></defs>
+<rect width="300" height="420" fill="#2c2a33"/><path d="M0 0h300v420H0z" fill="none" stroke="#5c5866" stroke-width="16"/><g clip-path="url(#c3)"><rect width="300" height="420" fill="url(#l3)"/>
+<g stroke="#17141c" stroke-width="3.6" stroke-linejoin="round">${N(16).map(i=>`<path d="M${at(122,i*Math.PI/8,...R)}L${at(290,i*Math.PI/8,...R)}L${at(290,(i+1)*Math.PI/8,...R)}L${at(122,(i+1)*Math.PI/8,...R)}Z" fill="${i%2?'#1f4fa8':'#2f74c8'}" fill-opacity=".88"/>`).join('')}
+${ring(16,78,112,0,2)}${ring(16,50,78,.5,5)}${ring(8,30,50,0,0)}
+<path d="M10 350V286q36-26 70-6t66-4 70 2 74 0v72z" fill="#1f7a55" fill-opacity=".92"/><path d="M10 350v-34q50-22 96-4t92-4 92 4v38z" fill="#125a4a" fill-opacity=".95"/><path d="M80 280l-8 70M146 276l6 74M216 278l10 72" fill="none"/>
+<circle cx="150" cy="150" r="36" fill="#fff1b8"/><path d="M150 96c6 24 34 34 28 64-4 20-18 28-28 28s-24-8-28-28c-3-18 12-24 14-40 8 6 12 2 14-24z" fill="url(#f3)"/><path d="M150 144c3 12 13 16 11 28-2 9-6 13-11 13s-10-4-11-13c-1-10 8-14 11-28z" fill="#fff8d0" stroke-width="2"/>
+<path d="M112 190q38 26 76 0l-8 22q-30 16-60 0z" fill="#d9a520"/><path d="M142 217h16l8 62h-32z" fill="#b8791a"/></g></g>
+<path d="M24 342V160C24 84 84 34 150 18c66 16 126 66 126 142v182z" fill="none" stroke="#85808f" stroke-width="6"/>
+${T(150,378,27,'Uncial Antiqua','#ffe6a6','The Orith Flame')}${T(150,400,14.5,'Alegreya Sans','#d9d4e2','The faith that came back from one town','font-weight="500"')}`);
+
+// 4. war: black figures on clay
+const key=(y)=>N(12).map(i=>`<path d="M${18+i*22} ${y+16}V${y}h17v12h-9V${y+6}h4M${18+i*22} ${y+16}h22" fill="none" stroke="#1d1210" stroke-width="2.6"/>`).join('');
+const hoplite=(em)=>`<path d="M52 192l-22 44-16 42 13 4 20-38 22-30zM74 192l14 42 1 44h14l3-50-10-42z" fill="#1d1210"/><path d="M10 276l24 10v5H8zM86 277h20l12 9v5H86z" fill="#1d1210"/><path d="M44 150h46l8 50q-30 14-60 0z" fill="#1d1210"/><path d="M44 184l-7 20M56 188l-3 20M69 190v19M82 188l4 19" stroke="#e08a4c" stroke-width="1.8"/>
+<path d="M50 150L22 128l6-13 40 26z" fill="#1d1210"/><path d="M-8 131L146 105" stroke="#1d1210" stroke-width="4"/><path d="M142 99l28 2-25 11z" fill="#1d1210"/>
+<path d="M58 140V112c0-26 38-28 40-4l4 16-8 1 1 15z" fill="#1d1210"/><path d="M80 113h17M88 114l3 21" stroke="#e08a4c" stroke-width="2.6"/><path d="M48 142C24 94 58 70 96 82l-3 9C64 84 52 104 60 138z" fill="#8c1f1c" stroke="#1d1210" stroke-width="2.5"/><path d="M42 118l12-3M45 101l12 4M55 87l7 10M71 79l3 11" stroke="#1d1210" stroke-width="2"/>
+<circle cx="80" cy="172" r="33" fill="#1d1210" stroke="#e08a4c" stroke-width="1.6"/><circle cx="80" cy="172" r="27" fill="#f3dfba"/>${em}`;
+const war=svg(`<defs><radialGradient id="v4" cy=".42" r=".75"><stop stop-color="#f0a062"/><stop offset="1" stop-color="#c25a2a"/></radialGradient></defs><rect width="300" height="420" fill="#1d1210"/><rect x="12" y="12" width="276" height="396" fill="url(#v4)"/>
+${key(20)}<path d="M12 44h276M12 49h276M12 334h276M12 339h276" stroke="#1d1210" stroke-width="2"/>
+<circle cx="150" cy="106" r="34" fill="#f6c078"/>${N(16).map(i=>`<path d="M${at(38,i*Math.PI/8-.08,150,106)}L${at(50,i*Math.PI/8,150,106)}L${at(38,i*Math.PI/8+.08,150,106)}Z" fill="#8c1f1c"/>`).join('')}
+<g transform="translate(14 28)">${hoplite('<path d="M80 152l6 13 14 1-11 9 4 14-13-8-13 8 4-14-11-9 14-1z" fill="#8c1f1c"/>')}</g><g transform="translate(286 28) scale(-1 1)">${hoplite('<path d="M61 180q10-24 34-20-8 4-8 10l10 4q-10 12-22 10l-3 8-3-8z" fill="#1d1210"/>')}</g>
+<path d="M12 319h276v15H12z" fill="#1d1210"/><path d="M130 319l8-12 7 4 7-9 6 9 9-3 5 11z" fill="#1d1210"/>
+${T(150,371,27,'Caesar Dressing','#1d1210','The Salt Road War','textLength="236" lengthAdjust="spacingAndGlyphs"')}${T(150,394,15,'Alegreya Sans','#3b1710','Eleven years over one white hill','font-weight="700"')}`);
+
+// 5. house: ten rulers as a constellation
+const S=[[58,236],[74,176],[52,118],[104,150],[126,86],[152,140],[182,72],[200,146],[250,104],[232,190]];
+const star=(x,y,r,f)=>`<path d="M${x} ${y-r}Q${x} ${y} ${x+r} ${y}Q${x} ${y} ${x} ${y+r}Q${x} ${y} ${x-r} ${y}Q${x} ${y} ${x} ${y-r}Z" fill="${f}"/>`;
+const house=svg(`<defs><linearGradient id="n5" y2="1" x2="0"><stop stop-color="#071033"/><stop offset=".45" stop-color="#103a6b"/><stop offset=".68" stop-color="#1f8a94"/><stop offset=".82" stop-color="#f29c86"/></linearGradient><radialGradient id="h5"><stop stop-color="#bff6ff" stop-opacity=".9"/><stop offset="1" stop-color="#bff6ff" stop-opacity="0"/></radialGradient></defs>
+<rect width="300" height="420" fill="url(#n5)"/>${N(130).map(()=>`<circle cx="${(rnd()*300).toFixed(1)}" cy="${(rnd()*rnd()*300).toFixed(1)}" r="${(.4+rnd()*1.1).toFixed(1)}" fill="#fff" opacity="${(.35+rnd()*.6).toFixed(2)}"/>`).join('')}
+<g fill="none" stroke="#9fd8ea" opacity=".38"><circle cx="150" cy="330" r="150"/><circle cx="150" cy="330" r="205"/><circle cx="150" cy="330" r="262"/>${N(9).map(i=>`<path d="M150 330L${at(320,Math.PI+(i+1)*Math.PI/10,150,330)}" stroke-width=".7"/>`).join('')}</g>
+<path d="M${S.map(p=>p.join(' ')).join('L')}" fill="none" stroke="#dffbff" stroke-width="2.200"/><path d="M58 236Q150 262 232 190" fill="none" stroke="#dffbff" stroke-width="1.6" stroke-dasharray="3 5"/>
+${S.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="${i==6?30:17}" fill="url(#h5)"/>`+star(...p,i==6?20:11,i==6?'#ffe27a':'#fff')).join('')}
+<path d="M0 330q50-30 96-22t60-14 70 14 74-6v118H0z" fill="#0d3a55"/><path d="M92 312v-34h12v-14l8-9 8 9v14h14v-30l16-18 16 18v30h14v-14l8-9 8 9v14h12v34z" fill="#07223c"/>${[[111,276],[146,264],[154,264],[146,284],[154,284],[188,276],[128,296],[172,296]].map(p=>`<rect x="${p[0]-2}" y="${p[1]-4}" width="4" height="8" rx="2" fill="#ffd36e"/>`).join('')}<path d="M0 346q70-34 150-30t150 26v78H0z" fill="#061a30"/>
+<rect x="9" y="9" width="282" height="402" rx="9" fill="none" stroke="#bff0f6" stroke-width="1.6"/>
+${T(150,374,27,'Josefin Sans','#fff','House of Taren','font-weight="600" letter-spacing="1"')}${T(150,396,15,'Alegreya Sans','#b9e6ee','Ten rulers, one unbroken line','font-weight="500"')}`);
+
+const cards=[
+{s:ruler,f2:'Cinzel',c:'gold',n:'Gilded icon',d:'<b>Legendary, rainbow gold foil.</b> A ruler as a saintly portrait. Each tower in the halo is a town once ruled; the dull ones were lost first.',bg:'#5b0d2c',ink:'#ffe9c4',t:'Cydan of Ulack',k:'Ruler, legendary',b:['Cydan took a hungry hill town and, in nineteen years, brought twenty-two towns under one crown.','No heir was named. Within a year of the funeral every town had gone its own way, and Ulack was a hill town again.'],f:'Years 112 to 131. World 850618509'},
+{s:realm,f2:'IM Fell English SC',c:'matte',n:'Old map',d:'<b>Common, matte paper.</b> A realm as the page of an atlas, with its own coast, roads and capital. Plain on purpose, so the shiny ones feel special.',bg:'#ecdcb2',ink:'#4a2a1a',t:'The Velmor League',k:'Realm, common',b:['Seven towns that shared one river and could not agree on a king, so they never had one.','The league outlasted three kingdoms that laughed at it.'],f:'Years 64 to 208. World 4200'},
+{s:faith,f2:'Uncial Antiqua',c:'prism',n:'Stained glass',d:'<b>Rare, full holographic.</b> A faith as a window with the sun behind it. Every pane catches a different colour as it tilts.',bg:'#2c2a33',ink:'#ffe6a6',t:'The Orith Flame',k:'Faith, rare',b:['After the plague one temple still kept its fire, in a town of three hundred people.','Forty years later the fire had been carried, coal by coal, to fourteen towns.'],f:'Years 88 to 170. World 2024'},
+{s:war,f2:'Caesar Dressing',c:'copper',n:'Greek vase',d:'<b>Rare, polished copper.</b> A war painted in black figures on clay. A single band of hot metal slides across it.',bg:'#1d1210',ink:'#f3b27c',t:'The Salt Road War',k:'War, rare',b:['Two realms fought eleven years for a hill of salt neither could eat.','It ended when the road washed out and the traders found another way round.'],f:'Years 143 to 154. World 7'},
+{s:house,f2:'Josefin Sans',c:'cosmos',n:'Star chart',d:'<b>Legendary, sparkling starfield foil.</b> A ruling house as a constellation, with a star for each ruler. The brightest one is its greatest.',bg:'#081c38',ink:'#d6f6fb',t:'House of Taren',k:'House, legendary',b:['Ten rulers, parent to child, and not one of them lost the throne.','The seventh is the bright one, who opened the mountain pass and doubled the realm without a war.'],f:'Years 71 to 296. World 1187'}];
+// ---- the second five ----
+const hue=(k,o)=>`style="fill:hsl(calc(var(--x)*${k}deg + var(--y)*200deg + ${Math.floor(rnd()*360)}deg) 95% 62%)" opacity="${o.toFixed(2)}"`;
+
+// 6. prophet: a hand of fate, white lines on black, so the foil colours only the lines
+const H=[150,190],hand='M112 262V196M133 258V128M156 258V112M179 258V126M202 258V158M104 250L70 206',palm='M100 190h114v62c0 26-14 44-30 54v40h-58v-40c-14-10-26-28-26-46z';
+const seer=svg(`<rect width="300" height="420" fill="#0b0a10"/><g fill="none" stroke="#fff"><rect x="10" y="10" width="280" height="400" rx="8" stroke-width="2.5"/><rect x="17" y="17" width="266" height="386" rx="5"/>
+${N(72).map(i=>`<path d="M${at(118,i*Math.PI/36,...H)}L${at(i%6?i%2?132:142:Math.abs(Math.cos(i*Math.PI/36))>.8?128:160,i*Math.PI/36,...H)}" stroke-width="${i%6?1:2.6}"/>`).join('')}<circle cx="150" cy="190" r="113" stroke-width="1.5"/><circle cx="150" cy="190" r="108" stroke-dasharray="2 6" stroke-width="2.5"/></g>
+<g stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="${hand}" stroke="#fff" stroke-width="25"/><path d="${palm}" fill="#fff" stroke="#fff" stroke-width="5"/><path d="${hand}" stroke="#0b0a10" stroke-width="20"/><path d="${palm}" fill="#0b0a10"/></g>
+<g fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round">${[[133,152],[156,138],[179,150],[202,180]].map(p=>`<path d="M${p[0]-7} ${p[1]}q7 4 14 0M${p[0]-7} ${p[1]+28}q7 4 14 0"/>`).join('')}<path d="M108 268q24-14 34 28M206 262q-30-4-50 34"/>
+<path d="M112 230q45-44 90 0-45 44-90 0z" stroke-width="3" fill="#0b0a10"/><circle cx="157" cy="230" r="19" stroke-width="2.4"/>${N(24).map(i=>`<path d="M${at(9,i*Math.PI/12,157,230)}L${at(18,i*Math.PI/12,157,230)}"/>`).join('')}${N(7).map(i=>`<path d="M${at(1,0,122+i*11.6,205-Math.sin((i+.5)*Math.PI/7)*8)}l${(i-3)*2} -9" stroke-width="2.4"/>`).join('')}</g><circle cx="157" cy="230" r="8" fill="#fff"/>
+<path d="M118 318h78l8 30H110z" fill="#0b0a10" stroke="#fff" stroke-width="2.5"/>${N(6).map(i=>`<path d="M${123+i*13} 333l5-7 5 7-5 7z" fill="#fff"/>`).join('')}
+${N(7).map(i=>{const x=54+i*32,y=42-Math.sin(i*Math.PI/6)*7,k=(i-3)*3.4;return i==3?`<circle cx="${x}" cy="${y}" r="10" fill="#fff"/>`:`<circle cx="${x}" cy="${y}" r="8" fill="#fff"/><circle cx="${x+(i<3?1:-1)*(3+(3-Math.abs(i-3))*2.6)}" cy="${y}" r="8" fill="#0b0a10"/><circle cx="${x}" cy="${y}" r="8" fill="none" stroke="#fff" stroke-width=".8"/>`}).join('')}
+${[[38,92],[262,92],[34,300],[266,300],[52,326],[248,326]].map(p=>star(...p,9,'#fff')).join('')}
+${T(150,376,25,'Almendra Display','#fff','The Seer of Peleby','font-weight="400" stroke="#fff" stroke-width=".7"')}${T(150,395,14,'Alegreya Sans','#fff','Prophet, right three times','font-weight="500"')}`);
+
+// 7. general: a wolf cut from ice, under a sheet of shards
+const Wf=[['92 70 130 122 84 140','#dff4ff'],['97 94 120 124 95 133','#2c5f94'],['130 122 150 112 150 160','#f4fcff'],['130 122 150 160 134 178','#b9def4'],['130 122 134 178 106 166','#8fc3e6'],['130 122 106 166 84 140','#cdeafb'],['84 140 106 166 66 196','#7db3dc'],['66 196 106 166 84 240','#a9d5f0'],['106 166 124 214 84 240','#5d97c8'],['106 166 134 178 124 214','#d8f0fc'],['134 178 150 160 150 214','#ffffff'],['134 178 150 214 124 214','#c0e2f6'],['124 214 150 214 136 232','#8dbfe2'],['124 214 136 232 118 268','#6fa6d2'],['84 240 124 214 118 268','#3f7ab2'],['136 232 150 246 150 292','#4d86ba'],['136 232 150 292 118 268','#a5d0ec'],['66 196 84 240 52 232','#4a85bc'],['84 240 118 268 88 286','#74abd6'],['118 268 150 292 126 312','#3a6fa6'],['84 140 66 196 60 158','#5b94c6'],['134 224 150 219 150 246','#0c1c33']];
+const half=Wf.map(([p,f])=>`<polygon points="${p}" fill="${f}" stroke="${f}" stroke-width=".8"/>`).join('')+'<polygon points="107 166 134 179 115 181" fill="#08152a"/><polygon points="113 169 130 178 118 179" fill="#ffe14d"/>';
+const wolf=svg(`<defs><radialGradient id="i7" cy=".42" r=".8"><stop stop-color="#5fb3dc"/><stop offset=".55" stop-color="#1b4f8f"/><stop offset="1" stop-color="#0a1c44"/></radialGradient></defs><rect width="300" height="420" fill="url(#i7)"/>
+${N(14).map(i=>`<path d="M150 190L${at(330,i*Math.PI/7+.1,...H)}L${at(330,i*Math.PI/7+.28,...H)}Z" fill="#bfe8ff" opacity=".13"/>`).join('')}
+<g stroke-linecap="round">${[1,-1].map(k=>`<g transform="translate(150 190) scale(${k} 1) rotate(38)"><path d="M0 170V-140" stroke="#0a1c44" stroke-width="8"/><path d="M0 170V-140" stroke="#cfeaf8" stroke-width="3.5"/><path d="M0-178l12 32-12 14-12-14z" fill="#f4fcff"/><path d="M0-178v46l-12-14z" fill="#8fc3e6"/></g>`).join('')}</g>
+${half}<g transform="translate(300 0) scale(-1 1)">${half}</g><path d="M150 112l-9 16 9 32 9-32z" fill="#3fd0f0"/><path d="M150 112v48l9-32z" fill="#0f86b8"/>
+<path d="M0 336L46 318 92 338 150 322 214 340 258 320 300 334V420H0z" fill="#081733"/><path d="M0 336L46 318 40 348zM92 338L150 322 138 352zM214 340L258 320 262 350z" fill="#a9d5f0" opacity=".55"/>
+<rect x="9" y="9" width="282" height="402" rx="3" fill="none" stroke="#dff4ff" stroke-width="2.5"/>
+${T(150,378,25,'Grenze Gotisch','#f4fcff','Kara of Velmor','font-weight="700" letter-spacing=".5"')}${T(150,398,14.5,'Alegreya Sans','#bfe3f5','General, the wolf of the long winter','font-weight="500"')}`);
+const G=N(9).map(r=>N(8).map(c=>[(c-.5)*46+(rnd()-.5)*38,(r-.5)*46+(rnd()-.5)*38]));
+const shards=svg(N(8).map(r=>N(7).map(c=>{const a=G[r][c],b=G[r][c+1],d=G[r+1][c],e=G[r+1][c+1],p=(...q)=>`<polygon points="${q.map(v=>v.map(n=>n.toFixed(0)).join(' ')).join(' ')}" ${hue(rnd()>.5?500:-420,.08+rnd()*rnd()*.75)}/>`;return rnd()>.5?p(a,b,d)+p(b,d,e):p(a,b,e)+p(a,d,e)}).join('')).join(''));
+
+// 8. town: a mosaic, every tile picked from a small picture of the harbour
+const tw=6.8,B=[[28,30,198,'#fff3d6','#a8321f'],[58,26,170,'#e88a6a','#5a2a3a'],[84,30,204,'#8fd0c4','#a8321f'],[186,30,200,'#f0a08a','#5a2a3a'],[216,26,172,'#fff3d6','#a8321f'],[242,30,196,'#7fb8d4','#5a2a3a']];
+const shade=(h,k)=>'#'+[1,3,5].map(i=>Math.max(0,Math.min(255,Math.round(parseInt(h.slice(i,i+2),16)*k))).toString(16).padStart(2,'0')).join('');
+const dry=(x,y)=>{if(Math.hypot((x-150)/34,(y-154)/36)<1&&y<158)return x<142?'#58c2b8':'#1f8a8c';if(Math.abs(x-150)<4&&y>98&&y<122)return'#ffd45e';if(Math.abs(x-150)<36&&y>=158&&y<250){if(Math.abs(x-150)<12&&y>212)return'#5a2a3a';return Math.abs(Math.abs(x-150)-24)<5&&y>176&&y<196?'#28577a':x<150?'#fff3d6':'#ecd09c'}
+for(const[l,w,t,a,b]of B)if(x>=l&&x<l+w){const m=l+w/2;if(y>=t&&y<250)return Math.abs(x-m)<5&&y>t+14&&y<t+30?'#28577a':x>l+w-tw?shade(a,.72):a;if(y<t&&y>t-20+Math.abs(x-m)*.9)return b}
+const d=Math.hypot(x-150,y-150);return d<92?(Math.floor(d/9)%2?'#ffd45e':'#f2b632'):d<104?'#c9482e':['#1b6f96','#2384a6','#1b6f96','#2f97b4'][Math.floor((y+x*.15)/16)%4]};
+const pic=(x,y)=>{if(y<250)return dry(x,y);const boat=(x-88)/30;if(y<276&&y>262&&Math.abs(boat)<1-(y-262)/40)return'#5a2a3a';if(y<=262&&x>88&&x<88+(y-222)*.55&&y>226)return'#fff3d6';return Math.floor(y/tw)%2?(Math.sin(x/11+y)>.2?'#4bb7c4':'#12587c'):(Math.abs(x-150)<44-(y-250)*.2?'#f2b632':'#1b7f9e')};
+const cells=N(47).flatMap(r=>N(40).map(c=>[14+c*tw,14+r*tw])),edge=([x,y])=>x<27||x>271||y<27||y>318;
+const tile=([x,y],f)=>`<rect x="${(x+.5+rnd()*.7).toFixed(1)}" y="${(y+.5+rnd()*.7).toFixed(1)}" width="5.500" height="5.500" rx="1" ${f}/>`;
+const town8=svg(`<rect width="300" height="420" fill="#d8cbb0"/><rect x="11" y="11" width="278" height="326" fill="#6d5a4c"/>${cells.map(p=>{const k=Math.floor((p[0]+p[1]-28)/tw)%6,f=edge(p)?(k<2?'#c9482e':k<3?'#fff3d6':'#1b4f6e'):pic(p[0]+3.4,p[1]+3.4);return tile(p,`fill="${shade(f,.88+rnd()*.24)}"`)}).join('')}
+${T(150,372,31,'Forum','#5a2a3a','MARTON','letter-spacing="9" stroke="#5a2a3a" stroke-width=".6"')}${T(150,395,15,'Alegreya Sans','#5a3a3a','The market town on two seas','font-weight="700"')}`);
+const glints=svg(cells.filter(()=>rnd()<.2).map(p=>tile(p,hue(rnd()>.5?700:-600,.15+rnd()*.6))).join(''));
+
+// 9. disaster: a woodblock flood
+const crest=[[24,128,10],[40,104,11],[60,84,12],[82,69,12],[106,59,13],[132,55,13],[158,58,14],[182,68,14],[202,84,14],[216,104,13],[224,126,12],[222,146,10],[214,160,8],[196,120,9],[178,110,8],[204,140,8]];
+const foam=(ps)=>ps.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="${p[2]+1.8}" fill="#16233f"/>`).join('')+ps.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="${p[2]}" fill="#fbf4e2"/>`).join('')+ps.map(p=>`<path d="M${p[0]+p[2]*.6} ${p[1]-p[2]*.25}q${p[2]*.1} ${p[2]*.75} ${-p[2]*.7} ${p[2]*.85}" fill="none" stroke="#8fb4c4" stroke-width="1.6"/>`).join('');
+const hut=(x,y,s,r)=>`<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})" stroke="#16233f" stroke-width="1.6"><path d="M-14 0h28v24h-28z" fill="#f0dcb0"/><path d="M-3 8h7v9h-7z" fill="#16233f"/><path d="M-22 2Q-10-4-6-16H6Q10-4 22 2z" fill="#c0392b"/><path d="M-11-3h22M-8-9H8" stroke-width="1"/></g>`;
+const flood=svg(`<defs><linearGradient id="s9" y2="1" x2="0"><stop stop-color="#24406e"/><stop offset=".2" stop-color="#e9b48c"/><stop offset=".55" stop-color="#f7e7c4"/></linearGradient><clipPath id="c9"><rect x="16" y="16" width="268" height="322"/></clipPath></defs><rect width="300" height="420" fill="#f4ead0"/><g clip-path="url(#c9)"><rect width="300" height="340" fill="url(#s9)"/>
+<circle cx="242" cy="70" r="27" fill="#d8402c"/><path d="M168 236l52-70 14 10 12-8 60 68z" fill="#7f9fae"/><path d="M203 190l17-24 14 10 12-8 20 23-12-4-10 9-12-9-12 10z" fill="#fbf4e2"/>
+${hut(246,226,1,3)+hut(276,240,1.1,-6)+hut(212,242,.9,-9)}
+<path d="M0 340V150C20 80 90 44 150 56c50 10 78 48 68 100-10-30-32-44-54-38-34 8-42 48-22 84 24 42 80 54 158 50v90z" fill="#1f4f86" stroke="#16233f" stroke-width="2.5"/>
+<g fill="none" stroke-linecap="round"><path d="M18 340C4 210 50 96 146 86M50 340C22 220 66 120 142 102M84 340C44 250 82 144 138 122M120 340C70 270 96 180 126 160M164 340c-44-32-58-70-54-116" stroke="#a9d3dc" stroke-width="7"/><path d="M34 340C14 216 58 108 144 94M68 340C32 236 74 130 140 111M102 340C56 262 88 160 132 140M142 340C86 286 102 210 116 188" stroke="#16325e" stroke-width="3"/></g>${foam(crest)}
+<path d="M0 312q28-34 62-14t60-6 62 2 58-10 66 14v50H0z" fill="#2f7396" stroke="#16233f" stroke-width="2.5"/><path d="M10 322q26-20 50-6t62-6 62 4 58-8 58 10M0 334q34-14 62-2t62-4 62 2 58-6 66 8" fill="none" stroke="#a9d3dc" stroke-width="3"/>${foam([[62,298,8],[76,303,6],[122,290,8],[136,295,6],[184,293,8],[198,297,6],[242,284,9],[258,289,7]])}
+<g transform="translate(168 282) rotate(-13)" stroke="#16233f" stroke-width="1.6"><path d="M-30 0Q0 12 32-5 26 14 4 14T-30 0z" fill="#e2a24a"/><path d="M-10 4v-9M4 5v-10M16 2v-9" stroke-width="5" stroke-linecap="round"/></g>
+<g stroke="#16233f" stroke-width=".9" opacity=".5">${N(34).map(()=>{const x=rnd()*330,y=rnd()*240;return`<path d="M${x.toFixed(0)} ${y.toFixed(0)}l-9 34"/>`}).join('')}</g></g><rect x="16" y="16" width="268" height="322" fill="none" stroke="#16233f" stroke-width="2.5"/>
+<rect x="250" y="350" width="30" height="50" rx="3" fill="#c0392b"/><path d="M258 392v-12l7-8 7 8v12zM257 364q4-6 8 0t8 0" fill="none" stroke="#f4ead0" stroke-width="2.4"/>
+<text x="20" y="376" font-size="25" font-family="Kaushan Script" fill="#16233f">The Ulby Flood</text><text x="21" y="397" font-size="14.5" font-family="Alegreya Sans" font-weight="500" fill="#3b4666">Disaster, one spring night</text>`);
+
+// 10. invention: a manuscript page; the leaf mask below puts foil on the gold alone
+const leafs=N(9).map(i=>[i%2?26:56,38+i*31,i%2]),low=N(3).map(i=>[93+i*34,i%2?313:341]);
+const berry=[...leafs.map(p=>[p[2]?54:28,p[1]+12]),...low.map(p=>[p[0],p[1]])];
+const goldPart=`<path d="M74 22h208v236H74z"/>${berry.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="5"/>`).join('')}`;
+const smith=`<path d="M100 258l8-74c4-22 40-26 50-6l12 80z" fill="#2456a6"/><path d="M130 166l28 12 12 80h-34z" fill="#173c7c"/><path d="M118 196h38l10 62h-52z" fill="#8a5a34"/><path d="M112 188L84 150 104 112" fill="none" stroke="#173c7c" stroke-width="17" stroke-linejoin="round" stroke-linecap="round"/><path d="M112 188L84 150 104 112" fill="none" stroke="#2456a6" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/><circle cx="106" cy="108" r="8" fill="#e3b088"/><path d="M96 120l28-44" stroke="#6b4424" stroke-width="6"/><path d="M108 60l32 20-10 16-32-20z" fill="#5c6672" stroke="#2a2f38" stroke-width="1.5"/>
+<path d="M152 194l32 16" stroke="#2456a6" stroke-width="13" stroke-linecap="round"/><circle cx="190" cy="213" r="7" fill="#e3b088"/><circle cx="137" cy="146" r="21" fill="#e3b088"/><path d="M114 150c-6-36 46-42 48-10l-8-2c-12-2-20 2-24 8l-2 24c-8-2-13-10-14-20z" fill="#b8352a"/><path d="M143 146h.1M154 145h.1" stroke="#2a1a14" stroke-width="4" stroke-linecap="round"/><path d="M142 158q6 3 11-1" stroke="#8a3a2a" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+<path d="M186 220h82c-4 12-16 16-28 17v10h14v11h-46v-11h12v-10c-14 0-28-5-34-17z" fill="#4a525e" stroke="#20242b" stroke-width="1.8"/><path d="M188 221h78" stroke="#a9b4c0" stroke-width="2.5"/><path d="M184 213h84l10 3-10 3h-84z" fill="#ff7a2a" stroke="#a8321f"/>
+${[[214,190,9],[236,176,12],[252,196,8],[226,156,6],[262,168,7],[205,170,5]].map(p=>star(...p,'#fff')).join('')}`;
+const page=svg(`<defs><linearGradient id="g0" x2="1" y2="1"><stop stop-color="#f7d774"/><stop offset=".5" stop-color="#d9a02c"/><stop offset="1" stop-color="#f3cc62"/></linearGradient><pattern id="d0" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M0 10L10 0 20 10 10 20z" fill="none" stroke="#a8701a"/><circle cx="10" cy="10" r="1.8" fill="#a8701a"/></pattern></defs>
+<rect width="300" height="420" fill="#f3e6c6"/><path d="M0 0h300v420H0z" fill="none" stroke="#d3b987" stroke-width="10" opacity=".6"/><g fill="url(#g0)" stroke="#6b3f10" stroke-width="1.2">${goldPart}</g><path d="M74 22h208v236H74z" fill="url(#d0)"/>${smith}<path d="M74 22h208v236H74z" fill="none" stroke="#b8352a" stroke-width="6"/><path d="M74 22h208v236H74z" fill="none" stroke="#fff3d6" stroke-width="1.2"/>
+<path d="M42 24${N(9).map(i=>`q${i%2?-26:26} 15.500 0 31`).join('')}q4 26 34 24${N(6).map(i=>`q18.500 ${i%2?20:-20} 34 0`).join('')}" fill="none" stroke="#2f7a4a" stroke-width="3" stroke-linecap="round"/>
+${leafs.map((p,i)=>`<path d="M42 ${p[1]}Q${p[0]} ${p[1]-14} ${p[2]?20:64} ${p[1]}Q${p[0]} ${p[1]+10} 42 ${p[1]}z" fill="${['#b8352a','#2456a6','#2f7a4a'][i%3]}"/>`).join('')}
+<g transform="translate(212 296)"><path d="M-46 28q34 5 74 0 12-2 14-18l-8-2q-4 9-14 8z" fill="#c9a27a" stroke="#5a3a20" stroke-width="1.6"/><circle cx="-8" cy="4" r="23" fill="#b8352a" stroke="#5a1a14" stroke-width="1.8"/><path d="M-8 4q8-8 11 1t-11 12-17-12 17-18 21 14" fill="none" stroke="#f7d774" stroke-width="3" stroke-linecap="round"/><path d="M36 9l-2-13M41 9l5-12" stroke="#5a3a20" stroke-width="1.8" stroke-linecap="round"/><circle cx="34" cy="-5" r="2.200" fill="#5a3a20"/><circle cx="46" cy="-4" r="2.200" fill="#5a3a20"/></g>
+${T(150,376,29,'UnifrakturCook','#7a1f18','The First Iron','font-weight="700"')}${T(150,398,15,'Alegreya Sans','#5a3a20','Invention, struck in Peleby','font-weight="500"')}`);
+const leaf=`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 420"><defs><mask id="m"><g fill="#fff">${goldPart}</g><g fill="#000" stroke="#000">${smith.replace(/ (fill|stroke)="#[^"]*"/g,'')}</g></mask></defs><rect width="300" height="420" mask="url(#m)"/></svg>`)}")`;
+
+const fresh=[
+{s:seer,f2:'Almendra Display',c:'slick',n:'Fortune card',d:'<b>Legendary, oil-slick foil.</b> A prophet as a card from a fortune teller. The black stays black and only the drawn lines run with colour.',bg:'#0b0a10',ink:'#f1e9ff',t:'The Seer of Peleby',k:'Prophet, legendary',b:['A weaver who foretold a famine, a flood and a dead king, and was right each time.','The fourth prophecy was never written down. Everyone who heard it left town.'],f:'Years 97 to 139. World 311'},
+{s:wolf,f2:'Grenze Gotisch',c:'ice',foil:shards,n:'Cracked ice',d:'<b>Legendary, cracked-ice foil.</b> A general as the beast on the banner. Every shard changes colour by itself, so no two angles match.',bg:'#0a1c44',ink:'#dff4ff',t:'Kara of Velmor',k:'General, legendary',b:['Kara marched in the one season when nobody marched, and crossed the river on the ice.','Three walled towns opened their gates before spring. The thaw did what no army could, and sent Kara home.'],f:'Years 181 to 204. World 5'},
+{s:town8,f2:'Forum',c:'tiles',foil:glints,n:'Mosaic',d:'<b>Rare, glittering tiles.</b> A town as a floor of small stones. One tile in five is foil, and they wink on and off as the card moves.',bg:'#1b4f6e',ink:'#fff0cf',t:'Marton',k:'Town, rare',b:['Salt came in by one harbour and copper by the other, and Marton took a little of both.','It was besieged four times and bought its way out of all four.'],f:'Years 12 to 260. World 88'},
+{s:flood,f2:'Kaushan Script',c:'pearl',n:'Woodblock print',d:'<b>Rare, mother-of-pearl.</b> A disaster as an inked print. A soft pink and green sheen drifts over the paper like the inside of a shell.',bg:'#f0e3c2',ink:'#1b2a4c',t:'The Ulby Flood',k:'Disaster, rare',b:['The river rose in the night and took the lower town, the granary and the only bridge.','Those who had built on the hill were laughed at for years. Nobody laughed after that.'],f:'Spring of year 133. World 640'},
+{s:page,f2:'UnifrakturCook',c:'leaf',m:leaf,n:'Illuminated page',d:'<b>Uncommon, gold leaf.</b> An invention as a page from a monk\'s book, with a snail in the margin. Only the gold catches the light.',bg:'#ecdcb4',ink:'#5a2016',t:'The First Iron',k:'Invention, uncommon',b:['A smith in Peleby left copper stone in the fire too long, and it was not copper.','The first blade bent. The second did not, and within thirty years nobody made bronze ones.'],f:'Year 158. World 1187'}];
+// ---- the third five ----
+// 11. trade road: cut paper in layers, each sliding by its own depth
+const deep=(k,s)=>`<g style="transform:translate(calc((var(--x) - .5)*${k}px),calc((var(--y) - .5)*${(k*.5).toFixed(1)}px))">${s}</g>`;
+const cut=(d,f)=>`<path d="${d}" fill="#2b1030" opacity=".28" transform="translate(3 -5)"/><path d="${d}" fill="${f}"/>`;
+const camel=(x,y,s,c)=>`<g transform="translate(${x} ${y}) scale(${s})"><path d="M7 8L4 40M15 10L17 40M35 10L32 40M42 8L46 40" stroke="#3d1a4a" stroke-width="4.500" stroke-linecap="round"/><path d="M0 14C0-2 10-2 14-8c5-12 16-12 21 0 4 7 10 5 14 8 9 3 8-16 13-26 3-5 9-5 13-1l7 5-3 4-9 0c-6 12-6 28-20 31-10 3-40 5-50 1z" fill="#3d1a4a"/><path d="M-1 2q-6 8-3 16" stroke="#3d1a4a" stroke-width="2.5" fill="none"/><path d="M13-8q11-12 23 0l4 16H9z" fill="${c}"/><path d="M11 1h27" stroke="#ffe3a8" stroke-width="2.5" stroke-dasharray="3 3"/></g>`;
+const caravan=svg(`<defs><linearGradient id="a1" y2="1" x2="0"><stop stop-color="#2f7f93"/><stop offset=".45" stop-color="#f7b98a"/><stop offset=".7" stop-color="#ffe2a6"/></linearGradient><radialGradient id="a2"><stop stop-color="#fff3b8"/><stop offset="1" stop-color="#ffc94d" stop-opacity="0"/></radialGradient></defs><rect width="300" height="420" fill="url(#a1)"/>
+${deep(-16,`<circle cx="196" cy="126" r="70" fill="#fff" opacity=".22"/><circle cx="196" cy="126" r="54" fill="#fff4d2"/>${[[74,96],[92,88],[108,98]].map(p=>`<path d="M${p[0]} ${p[1]}q6-7 9 0 4-7 10-1" fill="none" stroke="#5e2a4a" stroke-width="2.2" stroke-linecap="round"/>`).join('')}`)}
+${deep(-9,cut('M-30 230L26 164 58 192 108 138 150 188 188 160 236 206 270 180 330 226V430H-30z','#e8896c')+'<path d="M108 138l-16 40 14-8 10 14 8-16z M26 164l-9 24 12-6 8 6z" fill="#fff0cf"/>')}
+${deep(-3,cut('M-30 250q70-44 150-12t110-6 100 6V430H-30z','#cc5a63')+`<g fill="#fff0cf"><path d="M226 232v-26h8v-10l8-9 8 9v10h10v26z"/><path d="M262 232v-18h16v18z"/></g><path d="M239 232v-11a4 4 0 0 1 8 0v11z" fill="#cc5a63"/>`)}
+${deep(5,cut('M-40 306q90-46 176-24t204-12V430H-40z','#8e3563')+camel(70,253,.76,'#2f9a94')+camel(132,251,.76,'#f2b03c')+camel(194,247,.76,'#e2574c')+`<circle cx="42" cy="272" r="26" fill="url(#a2)"/><path d="M34 288l7-28h9l8 28z" fill="#3d1a4a"/><circle cx="46" cy="253" r="6.500" fill="#3d1a4a"/><path d="M45 264L30 268" stroke="#3d1a4a" stroke-width="4" stroke-linecap="round"/><path d="M26 268h7l1 9h-9z" fill="#ffe27a"/>`)}
+${deep(13,cut('M-40 346q100-34 190-10t200-14V430H-40z','#57245c')+[[36,338,-1],[262,334,1]].map(([x,y,k])=>N(7).map(i=>`<path d="M${x} ${y}q${(i-3)*7} -30 ${(i-3)*15+k*4} ${-44+Math.abs(i-3)*11}q${(3-i)*2-5} 24 ${(3-i)*15-k*4} ${44-Math.abs(i-3)*11}z" fill="#1f7a78"/>`).join('')).join(''))}
+<path fill-rule="evenodd" d="M0 0h300v420H0zM22 338V130q0-22 18-30 4-24 28-28 12-22 40-18 16-22 42-30 26 8 42 30 28-4 40 18 24 4 28 28 18 8 18 30v208z" fill="#2b1030" opacity=".35" transform="translate(4 5)"/><path fill-rule="evenodd" d="M0 0h300v420H0zM22 338V130q0-22 18-30 4-24 28-28 12-22 40-18 16-22 42-30 26 8 42 30 28-4 40 18 24 4 28 28 18 8 18 30v208z" fill="#fbeed3"/>
+${[[34,34],[266,34],[74,34],[226,34],[34,70],[266,70]].map(p=>N(8).map(i=>`<path d="M${p[0]} ${p[1]}q5-5 0-13-5 8 0 13z" fill="#cc5a63" transform="rotate(${i*45} ${p[0]} ${p[1]})"/>`).join('')).join('')}
+${T(150,374,28,'Philosopher','#57245c','The Salt Road','font-weight="700"')}${T(150,396,15,'Alegreya Sans','#8e3563','Trade road, Velmor to Ulby','font-weight="700"')}`);
+
+// 12. plague: bone ink on black, with a second print that glows when the light goes
+const moth=(x,y,s,r)=>`<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})"><path d="M0-3C-10-20-30-16-28-2-26 8-10 8-3 4-14 10-14 22-6 20-2 18 0 12 0 8 0 12 2 18 6 20 14 22 14 10 3 4 10 8 26 8 28-2 30-16 10-20 0-3z"/><circle cx="-16" cy="-4" r="3.500"/><circle cx="16" cy="-4" r="3.500"/><path d="M0-6v18M-2-7l-6-9M2-7l6-9"/></g>`;
+const fume=`<path d="M52 262c-18-12 8-22-4-36s10-20 0-36M70 270c-12-14 10-20 2-34M244 300c18-14-8-24 6-40s-10-24 2-42M228 306c12-14-8-22 2-36"/>`;
+const sky12=`${moth(62,118,.9,-18)}${moth(246,132,1.05,16)}${moth(238,62,.6,-10)}`;
+const dots=N(22).map(()=>[26+rnd()*248,28+rnd()*230]).map(p=>star(p[0].toFixed(0)*1,p[1].toFixed(0)*1,4,'currentColor')).join('');
+const plague=svg(`<rect width="300" height="420" fill="#1b211f"/><rect x="10" y="10" width="280" height="400" fill="none" stroke="#d9d2b0" stroke-width="2.5"/><rect x="16" y="16" width="268" height="388" fill="none" stroke="#d9d2b0"/>
+<g fill="none" stroke="#8d8f7c" stroke-width="1.800" stroke-linecap="round">${sky12}${fume}</g><g color="#8d8f7c">${dots}</g>
+<path d="M58 338c4-70 40-92 66-104h64c30 14 52 42 58 104z" fill="#0c100f" stroke="#d9d2b0" stroke-width="2"/>${N(13).map(i=>`<path d="M${76+i*13} 336Q${100+i*9} 280 ${130+i*4} 244" fill="none" stroke="#d9d2b0" stroke-width=".9" opacity=".65"/>`).join('')}
+<path d="M108 238c-12-36-8-86 44-88 50 0 58 52 46 90-20 18-70 18-90-2z" fill="#0c100f" stroke="#d9d2b0" stroke-width="2"/>
+<path d="M118 176c8-20 60-22 70 0 6 20 2 38-12 46-14 6-24 14-38 34-16 24-40 40-62 46 18-18 24-34 28-54 4-22 6-52 14-72z" fill="#d9d2b0"/><path d="M188 176c6 20 2 38-12 46-14 6-24 14-38 34-16 24-40 40-62 46 30-18 44-36 54-58 8-18 20-20 32-30 10-8 16-20 14-44z" fill="#a39c7e"/>
+${N(11).map(i=>`<path d="M${112-i*2.4} ${212+i*7.6}q8 5 ${17-i*.7} ${3+i*.2}" fill="none" stroke="#3a3a2e" stroke-width="1.300"/>`).join('')}<path d="M118 214q10 18-6 44M126 210c4 24-14 56-34 78" fill="none" stroke="#3a3a2e" stroke-width="1.6" stroke-dasharray="4 3"/>
+<g stroke="#2a2a20" stroke-width="3"><circle cx="131" cy="190" r="15" fill="#6d6a50"/><circle cx="170" cy="188" r="15" fill="#6d6a50"/><circle cx="131" cy="190" r="9" fill="#0c100f"/><circle cx="170" cy="188" r="9" fill="#0c100f"/></g>
+<path d="M76 158c24-16 50-20 76-20s54 4 78 18c-10 14-40 16-78 16s-68-2-76-14z" fill="#0c100f" stroke="#d9d2b0" stroke-width="2"/><path d="M108 144l10-66c10-14 58-14 68 0l12 64c-24 12-66 12-90 2z" fill="#0c100f" stroke="#d9d2b0" stroke-width="2"/><path d="M110 132q42 14 86-2l2 12q-44 14-90 2z" fill="#a8321f"/>${N(7).map(i=>`<path d="M${124+i*9} ${82+Math.abs(i-3)}l${(i-3)*2} 48" stroke="#d9d2b0" stroke-width=".8" opacity=".6"/>`).join('')}
+${T(150,374,30,'Pirata One','#efe8c8','The Grey Cough')}${T(150,396,14.5,'Alegreya Sans','#c9c3a2','Plague, two winters long','font-weight="500"')}`);
+const inks=`${sky12}${fume}<circle cx="131" cy="190" r="9"/><circle cx="170" cy="188" r="9"/><path d="M118 214q10 18-6 44M126 210c4 24-14 56-34 78M110 100q-8-22 4-34M108 238c-12-36-8-86 44-88 50 0 58 52 46 90"/><rect x="10" y="10" width="280" height="400"/><path d="M152 262c-14 0-22 9-22 20 0 8 4 11 8 14v9h28v-9c4-3 8-6 8-14 0-11-8-20-22-20zM143 305v-7M152 305v-7M161 305v-7"/>`;
+const glow=`<i class="dark"></i>`+svg(`<g fill="none" stroke-linecap="round" color="#7dffa0"><g stroke="#37ff8b" stroke-width="9" opacity=".2">${inks}</g><g stroke="#5dffa0" stroke-width="4.500" opacity=".4">${inks}</g><g stroke="#dcffe6" stroke-width="1.800">${inks}</g>${dots}<g fill="#dcffe6"><circle cx="131" cy="190" r="6"/><circle cx="170" cy="188" r="6"/><circle cx="144" cy="283" r="4.500"/><circle cx="160" cy="283" r="4.500"/></g></g>`);
+
+// 13. marriage: enamel poured between gold wires
+const plume=N(9).map(i=>{const a=Math.PI*(.42+i*.105),l=78-Math.abs(i-4)*1.5,x=84,y=226,ex=x+l*Math.cos(a),ey=y+l*Math.sin(a),n=[-Math.sin(a)*13,Math.cos(a)*13];return`<path d="M${x} ${y}Q${(ex+n[0]*1.6).toFixed(1)} ${(ey+n[1]*1.6).toFixed(1)} ${(x+l*1.16*Math.cos(a)).toFixed(1)} ${(y+l*1.16*Math.sin(a)).toFixed(1)}Q${(ex-n[0]*1.6).toFixed(1)} ${(ey-n[1]*1.6).toFixed(1)} ${x} ${y}z" fill="${i%2?'#1d9a8a':'#2fb86a'}"/><circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="8" fill="#f28a2e"/><circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="4.500" fill="#1a2f9a"/>`}).join('');
+const bird=plume+`<path d="M78 262l-4 34M96 262l2 34M66 298h16M90 298h16" fill="none"/><path d="M122 112c-15-3-20 9-17 24 5 22-26 34-36 60-8 24 2 48 22 50 26 2 44-22 42-54-1-24-10-34-6-50 1-9 4-11 9-9l12-1-12-9c-2-6-7-10-14-11z" fill="#1c6fd0"/><path d="M80 194c14-14 34-10 38 6 2 22-14 40-34 40-12-12-14-32-4-46z" fill="#25b5b0"/><path d="M84 206q14-8 30 0M80 218q16-8 34 0M80 230q14-6 28 0" fill="none"/><circle cx="125" cy="123" r="3" fill="#fff"/><path d="M118 111l-6-15M123 110v-17M128 112l6-14" fill="none"/><circle cx="111" cy="93" r="3.500" fill="#f28a2e"/><circle cx="123" cy="90" r="3.500" fill="#e0355a"/><circle cx="135" cy="95" r="3.500" fill="#f28a2e"/>`;
+const enamel=`${N(5).flatMap(r=>N(6).map(c=>`<path d="M${22+c*51+(r%2)*25} ${52+r*62}q12-14 24 0t-12 14q-8-2-6-8" fill="none" stroke-width="1.500"/>`)).join('')}
+<path d="M142 336c6-50 4-90 2-140h12c-2 50-4 90 2 140z" fill="#8a4a2a"/>${[[150,176,30,'#e0355a'],[122,60,17,'#2fb86a'],[178,60,17,'#2fb86a'],[150,42,18,'#1d9a8a']].slice(1).map(p=>`<path d="M${p[0]} ${p[1]+p[2]}q${-p[2]*1.2} ${-p[2]*.9} 0 ${-p[2]*2}q${p[2]*1.2} ${p[2]*1.1} 0 ${p[2]*2}z" fill="${p[3]}"/>`).join('')}
+<path d="M150 196V60M150 104Q122 100 122 77M150 104Q178 100 178 77" fill="none"/><path d="M150 186c-46-30-48-62-26-68 14-3 22 6 26 14 4-8 12-17 26-14 22 6 20 38-26 68z" fill="#d42450"/><path d="M150 170c-28-20-30-38-18-42 8-2 14 4 18 12 4-8 10-14 18-12 12 4 10 22-18 42z" fill="#ff7a94"/><path d="M14 306q34-16 68 0t68 0 68 0 68 0v34H14z" fill="#2fb86a"/><path d="M14 322q34-14 68 0t68 0 68 0 68 0v20H14z" fill="#1a7a5a"/>${bird}<g transform="translate(300 0) scale(-1 1)">${bird}</g>`;
+const wed=svg(`<defs><linearGradient id="w1" x2="1" y2="1"><stop stop-color="#fbe59a"/><stop offset=".5" stop-color="#c98a22"/><stop offset="1" stop-color="#f7d774"/></linearGradient><clipPath id="w2"><rect x="16" y="16" width="268" height="322" rx="14"/></clipPath></defs><rect width="300" height="420" fill="url(#w1)"/><g clip-path="url(#w2)"><rect width="300" height="420" fill="#162a78"/><g stroke="#f3cc62" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">${enamel}</g></g><rect x="16" y="16" width="268" height="322" rx="14" fill="none" stroke="#7a4a10" stroke-width="2"/><rect x="16" y="346" width="268" height="60" rx="14" fill="#162a78" stroke="#7a4a10" stroke-width="2"/>
+${T(150,375,26,'Berkshire Swash','#fbe59a','Asha and Orin')}${T(150,395,14.5,'Alegreya Sans','#dfe6ff','Marriage, the end of two feuds','font-weight="500"')}`);
+const wires=`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 420"><defs><clipPath id="c"><rect x="16" y="16" width="268" height="322" rx="14"/></clipPath><mask id="m"><path fill="#fff" d="M0 0h300v420H0z"/><rect x="16" y="16" width="268" height="322" rx="14"/><rect x="16" y="346" width="268" height="60" rx="14"/><g clip-path="url(#c)" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">${enamel.replace(/fill="#[^"]*"/g,'fill="#000"')}</g></mask></defs><rect width="300" height="420" mask="url(#m)"/></svg>`)}")`;
+
+// 14. wonder: a lighthouse whose beam turns with the card
+const L=[150,112];
+const fan=(x,y,r)=>[1,.74,.48,.22].map((k,i)=>`<circle cx="${x}" cy="${y}" r="${(r*k).toFixed(1)}" fill="${i%2?'#0e4a4c':'#08282e'}" stroke="#e2b65a" stroke-width="1.500"/>`).join('');
+const deco=svg(`<defs><linearGradient id="d1" x2="1"><stop stop-color="#fff6dc"/><stop offset=".5" stop-color="#f0dfb4"/><stop offset=".5" stop-color="#c7a76a"/><stop offset="1" stop-color="#a98445"/></linearGradient><linearGradient id="d2" x2="1" y2="0"><stop stop-color="#fff7c8" stop-opacity=".95"/><stop offset="1" stop-color="#ffe27a" stop-opacity="0"/></linearGradient><linearGradient id="d3" x1="1" x2="0" y2="0"><stop stop-color="#fff7c8" stop-opacity=".95"/><stop offset="1" stop-color="#ffe27a" stop-opacity="0"/></linearGradient><clipPath id="d4"><path d="M20 20h260v312H20z"/></clipPath></defs>
+<rect width="300" height="420" fill="#071c22"/><g clip-path="url(#d4)"><rect width="300" height="420" fill="#0b3238"/>${N(36).map(i=>`<path d="M150 112L${at(330,i*Math.PI/18,...L)}" stroke="#e2b65a" stroke-width="${i%3?.7:1.800}" opacity=".5"/>`).join('')}${[46,62,96,102].map(r=>`<circle cx="150" cy="112" r="${r}" fill="none" stroke="#e2b65a" stroke-width="1.500" opacity=".7"/>`).join('')}
+<g style="transform-origin:150px 112px;transform:rotate(calc((var(--x) - .5)*64deg + (var(--y) - .3)*20deg))"><path d="M150 112L460 52V172z" fill="url(#d2)"/><path d="M150 112L-160 52V172z" fill="url(#d3)"/></g>
+<g stroke="#071c22" stroke-width="1.500"><path d="M96 336v-30h12v-34h14v-60h9v-66h38v66h9v60h14v34h12v30z" fill="url(#d1)"/><path d="M124 146h52v-9h-52zM132 137h36v-6h-36zM136 131V96h28v35z" fill="url(#d1)"/><path d="M139 128V99h22v29z" fill="#fff7c8"/><path d="M132 96h36l-6-10h-24zM140 86q10-20 20 0zM148 72V46h4v26z" fill="url(#d1)"/></g>
+<g stroke="#8a6a34" stroke-width="1.600" opacity=".8">${[138,144,156,162].map(x=>`<path d="M${x} 150v182"/>`).join('')}<path d="M116 276v56M184 276v56M127 216v52M173 216v52"/></g><path d="M141 332v-30a9 9 0 0 1 18 0v30z" fill="#071c22"/><circle cx="150" cy="112" r="22" fill="#fffbe0" opacity=".45"/><circle cx="150" cy="112" r="9" fill="#fff"/>
+${[0,1,2].map(r=>N(9).map(c=>fan(c*40-10+(r%2)*20,318+r*17,24)).join('')).join('')}</g>
+<g fill="none" stroke="#e2b65a"><rect x="9" y="9" width="282" height="402" stroke-width="3"/><path d="M20 20h260v312H20z" stroke-width="2"/><path d="M20 50h14V34h16V20M280 50h-14V34h-16V20" stroke-width="2"/><path d="M20 342h260M20 404h260" stroke-width="1.500"/></g>
+${T(150,374,23,'Limelight','#ffe6a6','Lamp of Caelost')}${T(150,395,14.5,'Alegreya Sans','#e9dcb8','Wonder, forty years in the building','font-weight="500"')}`);
+
+// 15. revolt: carved stone, with the heat inside following your hand
+const K=N(11).map(r=>N(9).map(c=>[(c-.5)*38+(rnd()-.5)*30,(r-.5)*38+(rnd()-.5)*30]));
+const slab=N(10).flatMap(r=>N(8).map(c=>`<path d="M${[K[r][c],K[r][c+1],K[r+1][c+1],K[r+1][c]].map(p=>p.map(v=>v.toFixed(1)).join(' ')).join('L')}z" fill="${['#26242a','#2d2a30','#201e24','#322e35'][Math.floor(rnd()*4)]}"/>`)).join('');
+const seg=(p,q)=>{const m=[(p[0]+q[0])/2+(rnd()-.5)*9,(p[1]+q[1])/2+(rnd()-.5)*9];return`M${[p,m,q].map(v=>v.map(n=>n.toFixed(1)).join(' ')).join('L')}`};
+const cracks=N(10).flatMap(r=>N(8).map(c=>(rnd()<.62?seg(K[r][c],K[r][c+1]):'')+(rnd()<.62?seg(K[r][c],K[r+1][c]):''))).join('');
+const ear=(x,y,a)=>`<g transform="translate(${x} ${y}) rotate(${a})"><path d="M0 0V-80" stroke="#8a5a1c" stroke-width="3.500"/>${N(6).map(i=>`<path d="M0 ${-42-i*9}q-13-3-11-16 10 3 11 16zM0 ${-42-i*9}q13-3 11-16-10 3-11 16z" fill="#f2b632" stroke="#7a4a10"/>`).join('')}<path d="M0-94q-6-8 0-17 6 9 0 17z" fill="#ffd45e" stroke="#7a4a10"/></g>`;
+const fist=svg(`<defs><linearGradient id="q1" x2="1" y2=".4"><stop stop-color="#b9afa8"/><stop offset="1" stop-color="#625b60"/></linearGradient></defs><rect width="300" height="420" fill="#1a181d"/>${slab}
+${ear(122,150,-20)+ear(136,146,-7)+ear(152,146,6)+ear(168,150,20)}
+<g stroke="#17151a" stroke-width="3" stroke-linejoin="round" fill="url(#q1)"><path d="M112 226h76l10 116h-96z"/><path d="M98 158h102l4 44c0 20-12 34-26 38h-56c-16-6-26-20-26-38z"/>${[[92,136],[119,128],[146,129],[173,137]].map(p=>`<rect x="${p[0]}" y="${p[1]}" width="28" height="64" rx="11"/>`).join('')}<path d="M206 176c10 8 8 26-4 32l-56 14c-14 2-20-16-6-22l34-12c4-14 20-20 32-12z"/></g>
+<g fill="none" stroke="#e6ddd4" stroke-width="2.500" stroke-linecap="round" opacity=".75">${[[98,146],[125,138],[152,139],[179,147]].map(p=>`<path d="M${p[0]} ${p[1]+8}q1-9 9-10"/>`).join('')}<path d="M146 206l32-11M118 236l-5 60"/></g>
+<g fill="none" stroke="#17151a" stroke-width="11"><rect x="96" y="284" width="108" height="18" rx="9"/></g><rect x="96" y="284" width="108" height="18" rx="9" fill="#4a4248" stroke="#8b8086" stroke-width="3"/>${[[80,304,30],[62,322,70],[222,304,-30],[238,324,-75]].map(p=>`<ellipse cx="${p[0]}" cy="${p[1]}" rx="13" ry="8" fill="none" stroke="#8b8086" stroke-width="5" transform="rotate(${p[2]} ${p[0]} ${p[1]})"/>`).join('')}
+<path d="M0 340L60 334 130 344 210 335 300 343V420H0z" fill="#121014"/>${T(150,376,28,'Germania One','#ffd9b0','THE BREAD REVOLT','textLength="246" lengthAdjust="spacingAndGlyphs"')}${T(150,398,15,'Alegreya Sans','#e6c3a4','Revolt, begun over one loaf','font-weight="500"')}`);
+const heat=svg(`<defs><clipPath id="q2"><path d="M0 0h300v336H0z"/></clipPath></defs><g clip-path="url(#q2)" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${cracks}" stroke="#ff3d00" stroke-width="10" opacity=".22"/><path d="${cracks}" stroke="#ff5a0a" stroke-width="5" opacity=".6"/><path d="${cracks}" style="stroke:hsl(calc(18deg + var(--x)*34deg) 100% 66%)" stroke-width="2"/></g>${N(46).map(()=>`<circle cx="${(rnd()*300).toFixed(0)}" cy="${(rnd()*320).toFixed(0)}" r="${(.7+rnd()*1.900).toFixed(1)}" fill="#ffc46a"/>`).join('')}`);
+
+const third=[
+{s:caravan,f2:'Philosopher',c:'depth',n:'Paper theatre',d:'<b>Uncommon, real depth.</b> A trade road in layers of cut paper. Tilt it and the hills, camels and grass slide past each other like a tiny stage.',bg:'#57245c',ink:'#ffe9cf',t:'The Salt Road',k:'Trade road, uncommon',b:['Nine days from Velmor to Ulby, or six with a good camel and a bad conscience.','Salt went one way and news the other. The news was usually worth more.'],f:'Years 76 to 214. World 7'},
+{s:plague,f2:'Pirata One',c:'phosphor',foil:glow,n:'Night print',d:'<b>Rare, glows in the dark.</b> A plague in bone-white ink. Move the light to the left and a second drawing shines through, with a skull hidden under the cloak.',bg:'#131816',ink:'#e6e0c0',t:'The Grey Cough',k:'Plague, rare',b:['It came up the river with the wool, and by midwinter one in five was gone.','The doctors wore beaks full of herbs. The herbs did nothing, but people felt better for the beaks.'],f:'Years 201 to 203. World 42'},
+{s:wed,f2:'Berkshire Swash',c:'enamel',m:wires,n:'Enamel and wire',d:'<b>Rare, polished gold wire.</b> A marriage as a jeweller\'s panel. The colours stay deep and still while light runs along every gold line.',bg:'#162a78',ink:'#fbe9b8',t:'Asha and Orin',k:'Marriage, rare',b:['Their houses had buried eleven people over a mill. The wedding was held in it.','Neither family danced. Their grandchild ruled both towns.'],f:'Year 118. World 1187'},
+{s:deco,f2:'Limelight',c:'deco',n:'Golden age poster',d:'<b>Legendary, turning beam.</b> A wonder drawn like a grand travel poster. The lamp swings round as you tilt the card, and the gold lines flash as it passes.',bg:'#0b3238',ink:'#ffe9b4',t:'Lamp of Caelost',k:'Wonder, legendary',b:['Three rulers paid for it and the fourth lit it. Ships could see it a day before they saw land.','It also showed raiders the way. Caelost built a wall the next year.'],f:'Years 140 to 180. World 4200'},
+{s:fist,f2:'Germania One',c:'ember',foil:heat,n:'Ember stone',d:'<b>Rare, glowing cracks.</b> A revolt carved in black stone with fire inside. The heat follows your pointer through the cracks.',bg:'#1c191f',ink:'#ffd9b0',t:'The Bread Revolt',k:'Revolt, rare',b:['The granary was full, the loaf was a day\'s wage, and somebody said so out loud.','By evening the granary was open. By spring the town had a council, and a price for bread carved in its wall.'],f:'Year 167. World 2024'}];
+const show=(id,list)=>document.getElementById(id).innerHTML=list.map(c=>`<section><div class="card ${c.c}" role="button" tabindex="0" aria-pressed="false" aria-label="${c.t}, ${c.k}. Turn over. The back reads: ${c.b.join(' ')}"><div class="tilt"><div class="flip"><div class="face">${c.s}<div class="foil"${c.m?` style='-webkit-mask:${c.m} 0 0/100% 100%;mask:${c.m} 0 0/100% 100%'`:''}>${c.foil||''}</div><div class="glare"></div></div><div class="face back" style="background:${c.bg};color:${c.ink}"><strong style="font-family:'${c.f2}',serif">${c.t}</strong><i>${c.k}</i>${c.b.map(p=>`<span>${p}</span>`).join('')}<small>${c.f}</small></div></div></div></div><h3>${c.n}</h3><p>${c.d}</p></section>`).join('');
+show('new',third);show('second',fresh);show('cards',cards);
+const light=document.getElementById('light'),all=[...document.querySelectorAll('.card')];
+const rest=e=>{e.style.setProperty('--x',light.value/100);e.style.setProperty('--y',.3);e.style.setProperty('--rx','0deg');e.style.setProperty('--ry','0deg')};
+light.addEventListener('input',()=>all.forEach(rest));
+all.forEach(e=>{const turn=()=>e.setAttribute('aria-pressed',e.classList.toggle('turned'));
+e.addEventListener('click',turn);e.addEventListener('keydown',k=>{if(k.key=='Enter'||k.key==' '){k.preventDefault();turn()}});
+e.addEventListener('pointermove',p=>{const r=e.getBoundingClientRect(),x=Math.min(1,Math.max(0,(p.clientX-r.left)/r.width)),y=Math.min(1,Math.max(0,(p.clientY-r.top)/r.height));e.style.setProperty('--x',x);e.style.setProperty('--y',y);e.style.setProperty('--ry',(x-.5)*26+'deg');e.style.setProperty('--rx',(.5-y)*20+'deg')});
+e.addEventListener('pointerleave',()=>rest(e));e.addEventListener('pointercancel',()=>rest(e))});
+}
+</script></body></html>
