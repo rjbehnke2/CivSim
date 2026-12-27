@@ -1218,6 +1218,8 @@ The owner won One land less than a year before the realm was conquered by a larg
 
 ## 7. Roadmap
 
+Ideas not yet decided, for fun and replayability, are in [IDEAS.md](IDEAS.md).
+
 ### Phase 1: Simulation core
 - [x] **M1:** RNG, stats, definitions, cohort/character, promotion sampler, tests
 - [x] **M1.5:** Open the core in Unity and confirm it compiles; set up local-package reference
