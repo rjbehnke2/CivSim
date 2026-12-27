@@ -65,8 +65,8 @@ namespace CivSim.Viewer
         public bool MenuShown { get { return menuPanel != null && !menuPanel.ClassListContains("hidden"); } }
         /// <summary>"main", "newgame", "load" or "history".</summary>
         public string MenuPage { get { return !menuNewGame.ClassListContains("hidden") ? "newgame" : !menuLoad.ClassListContains("hidden") ? "load" : !menuHistory.ClassListContains("hidden") ? "history" : "main"; } }
-        /// <summary>The history page: its line of totals, then each game.</summary>
-        public IEnumerable<string> HistoryTexts { get { yield return menuHistoryTotals.text; foreach (var row in menuHistoryList.Children()) yield return string.Join("\n", row.Children().OfType<Label>().Select(l => l.text)); } }
+        /// <summary>The history page: its totals, then each game.</summary>
+        public IEnumerable<string> HistoryTexts { get { yield return menuHistoryTotals.text; foreach (var row in menuHistoryList.Children()) yield return string.Join("\n", row.Query<Label>().ToList().Select(l => l.text)); } }
         public bool ContinueShown { get { return !menuContinueButton.ClassListContains("hidden"); } }
         public string ContinueNoteText { get { return menuContinueNote.text; } }
         public bool QuitShown { get { return !menuQuitButton.ClassListContains("hidden"); } }
@@ -381,13 +381,35 @@ namespace CivSim.Viewer
             if (page == "history") FillHistory();
         }
 
-        /// <summary>The finished games, the latest first, under a line of totals.</summary>
+        readonly List<GameRecord> historyRows = new List<GameRecord>();
+
+        /// <summary>"3 won, 1 lost.", then a line for each goal played, in the cards' order: "The great city: 2 won, 1 lost, best score 74".</summary>
+        public static string HistoryTotals(IReadOnlyList<GameRecord> games)
+        {
+            string Tally(IEnumerable<GameRecord> of) { return of.Count(g => g.Won) + " won, " + of.Count(g => !g.Won) + " lost"; }
+            var order = Scenarios.All.Select(d => d.Id).ToList();
+            var goals = games.GroupBy(g => g.Scenario).OrderBy(g => order.IndexOf(g.Key) < 0 ? order.Count : order.IndexOf(g.Key));
+            return Tally(games) + "." + string.Concat(goals.Select(g => "\n" + g.Last().Goal + ": " + Tally(g) + ", best score " + g.Max(r => r.Score).ToString("F0", Inv)));
+        }
+
+        /// <summary>Play the n-th listed game's world again: a new game with its goal and seed, shaped on the New game page.</summary>
+        public bool PlayAgain(int n)
+        {
+            if (n < 0 || n >= historyRows.Count) return false;
+            var g = historyRows[n];
+            int card = cardIds.IndexOf(g.Scenario);
+            if (card < 0) return false;
+            ShowNewGame();
+            SelectGameCard(card);
+            return StartNewGame(g.Seed.ToString(Inv));
+        }
+
+        /// <summary>The finished games, the latest first, under the totals.</summary>
         void FillHistory()
         {
             var games = GameHistory.Load();
-            int won = games.Count(g => g.Won);
-            menuHistoryTotals.text = games.Count == 0 ? "No finished games yet. A game is listed here when its goal is won or lost." : won + " won, " + (games.Count - won) + " lost.";
-            menuHistoryList.Clear();
+            menuHistoryTotals.text = games.Count == 0 ? "No finished games yet. A game is listed here when its goal is won or lost." : HistoryTotals(games);
+            menuHistoryList.Clear(); historyRows.Clear();
             for (int i = games.Count - 1; i >= 0; i--)
             {
                 var g = games[i];
@@ -396,7 +418,17 @@ namespace CivSim.Viewer
                 result.AddToClassList("history-result"); result.AddToClassList(g.Won ? "won" : "lost");
                 var details = new Label((string.IsNullOrEmpty(g.About) ? "" : Cap(g.About) + ". ") + g.Difficulty + ", year " + g.Year + ", seed " + g.Seed + " (" + g.Ended.ToString("d MMM yyyy", Inv) + ")");
                 details.AddToClassList("menu-note");
-                row.Add(result); row.Add(details);
+                var words = new VisualElement(); words.AddToClassList("history-words");
+                words.Add(result); words.Add(details);
+                row.Add(words);
+                int n = historyRows.Count;
+                historyRows.Add(g);
+                if (cardIds.Contains(g.Scenario))
+                {
+                    var again = new Button(() => PlayAgain(n)) { text = "Play again", tooltip = "A new game with this goal in this world" };
+                    again.AddToClassList("delete-button"); again.AddToClassList("again-button");
+                    row.Add(again);
+                }
                 menuHistoryList.Add(row);
             }
         }

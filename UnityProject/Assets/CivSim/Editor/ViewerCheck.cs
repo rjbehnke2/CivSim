@@ -75,6 +75,33 @@ namespace CivSim.Editor
             EditorApplication.Exit(ok ? 0 : 1);
         }
 
+        /// <summary>Only the faith legend's star, the Trade views and the levers of fate: a quick check while working on them.</summary>
+        public static void RunTradeFateBatch()
+        {
+            ok = true;
+            try
+            {
+                EditorSceneManager.OpenScene(ViewerSceneBuilder.ScenePath, OpenSceneMode.Single);
+                var app = Object.FindAnyObjectByType<ViewerApp>();
+                app.UseSkin(Skins.Asked() ?? Skins.Default);
+                app.NewWorld(2024);
+                var ui = app.BindUI(app.Document.visualTreeAsset.CloneTree());
+                app.StepSeasons(4 * 100);
+                ui.SetMapMode(MapView.MapMode.Faith);
+                CheckStar(app, ui);
+                CheckTrade(app, ui);
+                CheckFateControls(app, ui);
+            }
+            catch (Exception e) { Debug.LogException(e); ok = false; }
+            EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        /// <summary>The faith legend's holy site is the map's own star, not a dot.</summary>
+        static void CheckStar(ViewerApp app, ViewerUI ui)
+        {
+            Check(app.Map.StarSprite != null && ui.HolyLegendSprite == app.Map.StarSprite && ui.LegendItemTexts.Contains("holy site (star)"), "the faith legend marks holy sites with the map's star");
+        }
+
         static void Check(bool condition, string what)
         {
             if (condition) Debug.Log("[CivSim] viewer check ok: " + what);
@@ -506,6 +533,7 @@ namespace CivSim.Editor
             ui.SetMapMode(MapView.MapMode.Faith);
             Check(faithSize > stateSize, "temples are larger in Faith mode (" + faithSize.ToString("0.00", Inv) + " vs " + stateSize.ToString("0.00", Inv) + ")");
 
+            CheckStar(app, ui);
             // Holy sites: one marker per live settlement that is a religion's holy site.
             var holy = new HashSet<int>(w.Ideas.Where(i => !i.Extinct && i.Temples > 0 && i.HolySite > 0 && w.Settlements[i.HolySite - 1].Alive).Select(i => i.HolySite));
             var marked = new HashSet<int>();

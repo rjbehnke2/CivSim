@@ -29,8 +29,8 @@ namespace CivSim.Viewer
     {
         /// <summary>FateCondition codes 1-7, as the condition dropdown names them.</summary>
         public static readonly string[] ConditionNames = { "famine", "plague", "war", "a ruler's fall", "growth", "a riot", "a raid" };
-        /// <summary>A standing order's follow-up when it is first made.</summary>
-        public const LeverKind DefaultThenKind = LeverKind.Drought;
+        /// <summary>A standing order's follow-up when it is first made: relief for the famine it starts on.</summary>
+        public const LeverKind DefaultThenKind = LeverKind.Bounty;
 
         DropdownField conditionDropdown, thenLeverDropdown;
         Toggle omenToggle;

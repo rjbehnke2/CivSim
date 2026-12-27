@@ -107,7 +107,6 @@ namespace CivSim.Viewer
             Color? fill = null, edge = null;
             switch (kind)
             {
-                case "holy": fill = p.HolySite; break;
                 case "rivalry": fill = Solid(p.Rivalry); break;
                 case "knower": edge = p.KnowerRing; break;
                 case "first": edge = p.FirstInventorRing; break;

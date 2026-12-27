@@ -218,6 +218,7 @@ namespace CivSim.Viewer
         /// <summary>Technology legend: the technique counts given a swatch.</summary>
         public IReadOnlyList<int> LegendTechLevels { get { return legendTechLevels; } }
         /// <summary>Every label in the map's legend box (swatch and marker captions), in order.</summary>
+        public Sprite HolyLegendSprite { get { return faithLegend.Q(className: "holy")?.style.backgroundImage.value.sprite; } }
         public IEnumerable<string> LegendItemTexts { get { return faithLegend.Query<Label>(className: "legend-label").ToList().Select(l => l.text); } }
         public int HighlightedTech { get { return app.Map != null ? app.Map.HighlightTech : -1; } }
         public LineChart TechsChart { get { return techsChart; } }
@@ -2539,7 +2540,9 @@ namespace CivSim.Viewer
         {
             var markers = LegendRow(null);
             AddMarker(markers, "temple", "temple (its faith's colour)");
-            AddMarker(markers, "holy", "holy site (star)");
+            var star = AddMarker(markers, "holy", "holy site (star)");
+            star.style.backgroundImage = new StyleBackground(app.Map.StarSprite);
+            star.style.unityBackgroundImageTintColor = MapView.HolySiteColor;
             AddMarker(markers, "rivalry", "rivalry (thicker = stronger)");
 
             var count = new Dictionary<int, int>();
@@ -2589,7 +2592,7 @@ namespace CivSim.Viewer
             return row;
         }
 
-        static void AddMarker(VisualElement row, string kind, string text)
+        static VisualElement AddMarker(VisualElement row, string kind, string text)
         {
             var item = new VisualElement { pickingMode = PickingMode.Ignore };
             item.AddToClassList("faith-legend-item");
@@ -2602,6 +2605,7 @@ namespace CivSim.Viewer
             item.Add(mark);
             item.Add(l);
             row.Add(item);
+            return mark;
         }
 
         void AddLegendItem(Color c, string text, VisualElement parent)

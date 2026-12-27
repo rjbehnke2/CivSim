@@ -118,7 +118,7 @@ namespace CivSim.Viewer
             var sb = new StringBuilder();
             sb.Append("Merchants ").Append(Pct1(s.MerchantShare)).Append(" of labor (target ").Append(Pct1(s.MerchantTarget)).Append("), income ")
               .Append(F1(s.MerchantIncome)).Append(" goods a year (this year so far ").Append(F1(s.MerchantIncomeYear)).Append(")\n");
-            sb.Append(s.Market ? "Market town since year " + World.YearOf(s.MarketSince) + ", market score " + F2(s.MarketScore)
+            sb.Append(s.Market ? "Market town since " + When(s.MarketSince) + ", market score " + F2(s.MarketScore)
                 : "Not a market town (market score " + F2(s.MarketScore) + ")").Append('\n');
             sb.Append("Inequality ").Append(F2(s.Inequality)).Append('\n');
             sb.Append("Commodity trade this year ").Append(F1(s.CommodityTradeYear)).Append(" (in food); deposits worked ").Append(F1(s.MadeYear)).Append('\n');
@@ -296,7 +296,7 @@ namespace CivSim.Viewer
 
         public static string MarketLine(World w, Settlement s)
         {
-            return Names.Settlement(w, s.Id) + ": " + (s.Market ? "market town since year " + World.YearOf(s.MarketSince) : "not a market town") + ", score " + F2(s.MarketScore)
+            return Names.Settlement(w, s.Id) + ": " + (s.Market ? "market town since " + When(s.MarketSince) : "not a market town") + ", score " + F2(s.MarketScore)
                 + ", commodity trade this year " + F1(s.CommodityTradeYear) + ", merchants " + Pct1(s.MerchantShare);
         }
 

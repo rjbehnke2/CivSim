@@ -125,6 +125,8 @@ namespace CivSim.Viewer
         public Transform SitesRoot { get { return sitesRoot; } }
         public Transform EdgesRoot { get { return edgesRoot; } }
         public Transform TemplesRoot { get { return templesRoot; } }
+        /// <summary>The skin's star, white, as the map draws holy sites.</summary>
+        public Sprite StarSprite { get { return starSprite; } }
         public Transform HolySitesRoot { get { return holyRoot; } }
         public Transform RivalriesRoot { get { return rivalryRoot; } }
         public Transform TechRingsRoot { get { return techRoot; } }

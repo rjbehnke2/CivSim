@@ -1201,8 +1201,10 @@ The owner won One land less than a year before the realm was conquered by a larg
 
 - **What it does.** A goal won or lost in a game is recorded as the banner shows. The start screen's History page lists the finished games, the latest first, under total wins and losses: goal, result, score, whom it was about, difficulty, year, seed and date. Free play and games left unfinished are not listed.
 - **The file** (`Runtime/GameHistory.cs`): `kleio-history.json` beside the saves, apart from any of them; Core and the save format are unchanged. A damaged file is set aside, not written over.
+- **Totals** by goal, each with its best score, won or lost.
+- **Play again** starts a new game with the entry's goal and seed. The world is the same if the rules and data pack are, but a goal first begun later than year 60 now begins in year 60.
 - **A game counts once.** The same goal of the same game ended again, after a rewind or from an earlier save, replaces its entry. Games that ended before this was built are not added when loaded.
-- **Tests:** five checks in the viewer check's menu pass (`ViewerCheck.RunMenuBatch`).
+- **Tests:** seven checks in the viewer check's menu pass (`ViewerCheck.RunMenuBatch`). `ViewerCheck.RunTradeFateBatch` checks the Trade views, the fate levers and the faith legend alone, in about a minute.
 
 ### 6.19 M8: Technology (complete, first pass)
 

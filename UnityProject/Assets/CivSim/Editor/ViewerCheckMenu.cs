@@ -217,7 +217,7 @@ namespace CivSim.Editor
             ui.ClickMenuButton("outcomeNewGameButton"); // the banner's New game (it works hidden too)
             Check(ui.MenuShown && ui.MenuPage == "newgame" && !app.InGame && File.Exists(app.AutosavePath) && clock.SeasonsPerSecond == ViewerApp.BackdropSpeed,
                 "menu: the banner's New game autosaves the game and opens the cards, the old world running on behind them");
-            CheckHistory(ui);
+            CheckGameHistory(app, ui);
             foreach (var f in ViewerApp.SaveFiles()) app.DeleteSave(f);
             Check(ViewerApp.NewestSave() == null && !ViewerApp.SaveFiles().Any(), "menu: every save deletes");
 
@@ -356,14 +356,17 @@ namespace CivSim.Editor
 
         /// <summary>The history page after the endings above: a win, a loss, a win, and a loss in another game that was then
         /// loaded again; then an ending replaced, and a damaged file.</summary>
-        static void CheckHistory(ViewerUI ui)
+        static void CheckGameHistory(ViewerApp app, ViewerUI ui)
         {
             ui.ShowHistoryPage();
             var rows = ui.HistoryTexts.ToList();
             var games = GameHistory.Load();
-            Check(rows.Count == games.Count + 1 && rows[0] == games.Count(g => g.Won) + " won, " + games.Count(g => !g.Won) + " lost." && games.Any(g => g.Won) && games.Any(g => !g.Won)
+            Check(rows.Count == games.Count + 1 && rows[0] == ViewerUI.HistoryTotals(games) && games.Any(g => g.Won) && games.Any(g => !g.Won)
                 && rows[1].StartsWith("Lost: The great city, score ") && rows[1].Contains("seed " + games[games.Count - 1].Seed),
                 "history: finished games are listed, the latest first: " + string.Join(" | ", rows).Replace("\n", " / "));
+            var some = new[] { (Scenarios.City, true, 40.0), (Scenarios.Flame, false, 12.0), (Scenarios.City, false, 74.0) }
+                .Select(x => new GameRecord { Scenario = x.Item1, Goal = Scenarios.Def(x.Item1).Name, Won = x.Item2, Score = x.Item3 }).ToList();
+            Check(ViewerUI.HistoryTotals(some) == "1 won, 2 lost.\nKeep the flame: 0 won, 1 lost, best score 12\nThe great city: 1 won, 1 lost, best score 74", "history: totals and best score by goal");
             var last = games[games.Count - 1];
             Check(games.Count(last.SameGame) == 1, "history: loading a finished game does not list it again");
             last.Won = true;
@@ -371,6 +374,14 @@ namespace CivSim.Editor
             File.WriteAllText(GameHistory.FilePath, "{ broken");
             Check(GameHistory.Add(last) && GameHistory.Load().Count == 1 && Directory.GetFiles(ViewerApp.SaveFolder, "kleio-history-damaged-*").Length == 1,
                 "history: a damaged file is set aside and a new one begun");
+            string was = app.GameId;
+            ui.ShowHistoryPage();
+            bool began = ui.PlayAgain(0) && ui.MenuPage == "newgame";
+            app.FinishGenerating();
+            if (app.Backfilling) app.FinishBackfill();
+            var st = app.World.Player.Scenario;
+            Check(began && app.InGame && !ui.MenuShown && app.GameId != was && app.Seed == last.Seed && app.World.Year == ViewerApp.WarmupYears && st != null && st.Id == last.Scenario && st.Outcome == 0,
+                "history: Play again starts a new game with the same goal and seed (" + app.Seed + ")");
         }
 
         /// <summary>Start a card's game through the start screen and wait for it.</summary>

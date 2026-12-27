@@ -249,7 +249,7 @@ namespace CivSim.Editor
                 app.Select(s.Id);
                 string text = ui.SettlementTradeText;
                 var dep = Enumerable.Range(0, Commodities.Count).Where(k => w.Sites[s.SiteId - 1].Deposits[k]).Select(k => Commodities.All[k].Name).ToList();
-                string marketLine = s.Market ? "Market town since year " + World.YearOf(s.MarketSince) + ", market score " + T2(s.MarketScore) : "Not a market town (market score " + T2(s.MarketScore) + ")";
+                string marketLine = s.Market ? "Market town since " + (s.MarketSince < 0 ? "before memory" : "year " + World.YearOf(s.MarketSince)) + ", market score " + T2(s.MarketScore) : "Not a market town (market score " + T2(s.MarketScore) + ")";
                 if (!text.StartsWith("Merchants " + TP1(s.MerchantShare) + " of labor (target " + TP1(s.MerchantTarget) + "), income " + T1(s.MerchantIncome) + " goods a year")
                     || !text.Contains(marketLine) || !text.Contains("Inequality " + T2(s.Inequality)) || !text.Contains("Commodity trade this year " + T1(s.CommodityTradeYear))
                     || !text.EndsWith("Deposits here: " + (dep.Count > 0 ? string.Join(", ", dep) : "none")))

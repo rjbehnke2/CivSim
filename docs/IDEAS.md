@@ -109,7 +109,7 @@ AI could be a last question put to the world, not only a bonus: does it end fami
 
 **Suggestion.** A page on the start screen: each finished game with its goal, difficulty, result, score, realm, year and seed; wins and losses by goal; best scores and streaks. "Play this world again" starts the same seed over. The smallest item here, and it brings the player profile that cards, skins and difficulties all need, so it is a good first step.
 
-**Built, 2026-12-26.** The record and its page, with total wins and losses. Not yet: totals by goal, best scores and streaks, "Play this world again", games left unfinished, the end-of-game page.
+**Built, 2026-12-26.** The record and its page, with wins, losses and best score in all and by goal, and "Play again" (the same goal and seed). Not yet: streaks, games left unfinished, the end-of-game page.
 
 **To decide.** Does an abandoned game count as a loss? (Suggested: no, it is listed as "left".) Can the record be cleared?
 

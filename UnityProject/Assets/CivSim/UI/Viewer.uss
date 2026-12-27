@@ -321,7 +321,8 @@
 }
 
 .legend-mark.holy {
-  border-radius: 5px;
+  width: 13px;
+  height: 13px;
 }
 
 .legend-mark.rivalry {
@@ -1003,7 +1004,19 @@
   margin: 8px 0;
 }
 
+.history-words {
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+}
+
+.viewer-root .again-button {
+  width: 92px;
+}
+
 .history-row {
+  flex-direction: row;
+  align-items: center;
   padding: 8px 0;
   border-bottom-width: 1px;
   border-bottom-color: var(--k-line);
