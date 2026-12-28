@@ -41,7 +41,7 @@ namespace CivSim.Viewer
         public const string FirstHint = "Click a town on the map, choose a way to lend a hand on its card, then Act.";
         public const string ShapingText = "Shaping the world...";
 
-        VisualElement viewerRoot, menuPanel, menuMain, menuNewGame, menuLoad, menuLoadList, menuHistory, menuHistoryList, pauseLayer, pauseMain, pauseLoad, pauseLoadList, pauseSave, pauseSaveList, outcomeBanner, hintBar;
+        VisualElement viewerRoot, menuPanel, menuMain, menuNewGame, menuLoad, menuLoadList, menuHistory, menuHistoryList, menuCards, menuCardRow, pauseLayer, pauseMain, pauseLoad, pauseLoadList, pauseSave, pauseSaveList, outcomeBanner, hintBar;
         ScrollView gameCards;
         Button menuButton, menuContinueButton, menuQuitButton, newGameStartButton, pauseQuitButton;
         Label menuContinueNote, menuStatus, menuBackdropNote, gameCardDetail, newGameStatus, menuLoadStatus, menuHistoryTotals, pauseInfo, pauseStatus, outcomeTitle, outcomeText, hintText;
@@ -63,8 +63,11 @@ namespace CivSim.Viewer
 
         /// <summary>The start screen (any of its pages) is open.</summary>
         public bool MenuShown { get { return menuPanel != null && !menuPanel.ClassListContains("hidden"); } }
-        /// <summary>"main", "newgame", "load" or "history".</summary>
-        public string MenuPage { get { return !menuNewGame.ClassListContains("hidden") ? "newgame" : !menuLoad.ClassListContains("hidden") ? "load" : !menuHistory.ClassListContains("hidden") ? "history" : "main"; } }
+        /// <summary>"main", "newgame", "load", "history" or "cards".</summary>
+        public string MenuPage { get { return !menuNewGame.ClassListContains("hidden") ? "newgame" : !menuLoad.ClassListContains("hidden") ? "load" : !menuHistory.ClassListContains("hidden") ? "history" : !menuCards.ClassListContains("hidden") ? "cards" : "main"; } }
+        public void ScrollCards(float to) { Q<ScrollView>("menuCardScroll").scrollOffset = new Vector2(0, to); }
+        /// <summary>The sample cards on show (only while their page is open: each holds a texture).</summary>
+        public IReadOnlyList<CardView> CardsShown { get { return menuCardRow.Children().OfType<CardView>().ToList(); } }
         /// <summary>The history page: its totals, then each game.</summary>
         public IEnumerable<string> HistoryTexts { get { yield return menuHistoryTotals.text; foreach (var row in menuHistoryList.Children()) yield return string.Join("\n", row.Query<Label>().ToList().Select(l => l.text)); } }
         public bool ContinueShown { get { return !menuContinueButton.ClassListContains("hidden"); } }
@@ -105,6 +108,8 @@ namespace CivSim.Viewer
             menuLoadList = Q<VisualElement>("menuLoadList");
             menuHistory = Q<VisualElement>("menuHistory");
             menuHistoryList = Q<VisualElement>("menuHistoryList");
+            menuCards = Q<VisualElement>("menuCards");
+            menuCardRow = Q<VisualElement>("menuCardRow");
             menuHistoryTotals = Q<Label>("menuHistoryTotals");
             pauseLayer = Q<VisualElement>("pauseLayer");
             pauseMain = Q<VisualElement>("pauseMain");
@@ -136,6 +141,8 @@ namespace CivSim.Viewer
             On("menuLoadButton", ShowLoadPage);
             On("menuHistoryButton", ShowHistoryPage);
             On("menuHistoryBackButton", () => ShowMenuPage("main"));
+            On("menuCardsButton", () => ShowMenuPage("cards"));
+            On("menuCardsBackButton", () => ShowMenuPage("main"));
             On("menuGuideButton", () => ShowGuide());
             menuQuitButton = On("menuQuitButton", () => app.QuitGame());
             newGameStartButton = On("newGameStartButton", () => StartNewGame(newGameSeedField.value));
@@ -361,6 +368,8 @@ namespace CivSim.Viewer
             viewerRoot.RemoveFromClassList("menu-open");
             menuPanel.AddToClassList("hidden");
             menuPanel.RemoveFromClassList("wide");
+            menuPanel.RemoveFromClassList("cards");
+            menuCardRow.Clear();
         }
 
         public void ShowNewGame() { if (!MenuShown) ShowMenu(); ShowMenuPage("newgame"); }
@@ -373,6 +382,11 @@ namespace CivSim.Viewer
             menuNewGame.EnableInClassList("hidden", page != "newgame");
             menuLoad.EnableInClassList("hidden", page != "load");
             menuHistory.EnableInClassList("hidden", page != "history");
+            menuCards.EnableInClassList("hidden", page != "cards");
+            menuPanel.EnableInClassList("cards", page == "cards");
+            menuCardRow.Clear();
+            if (page == "cards") ScrollCards(0);
+            if (page == "cards") foreach (var card in CardView.Samples) menuCardRow.Add(new CardView(card));
             menuPanel.EnableInClassList("wide", page == "newgame");
             menuStatus.text = "";
             if (page == "main") RefreshMenuMain();

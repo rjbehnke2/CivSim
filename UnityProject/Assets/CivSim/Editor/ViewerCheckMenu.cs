@@ -60,6 +60,12 @@ namespace CivSim.Editor
             ui.ClickMenuButton("menuHistoryButton");
             Check(ui.MenuPage == "history" && ui.HistoryTexts.Count() == 1 && ui.HistoryTexts.First().StartsWith("No finished games yet"), "history: empty before a game is finished");
             ui.OnEscape();
+            ui.ClickMenuButton("menuCardsButton");
+            var cards = ui.CardsShown;
+            if (cards.Count > 0) cards[0].Turn();
+            Check(ui.MenuPage == "cards" && cards.Count == CardView.Samples.Length && cards.All(c => c.Ready) && cards[0].Turned && !cards[1].Turned, "cards: the trial page shows every sample card with their pictures, and one turns over");
+            ui.OnEscape();
+            Check(ui.MenuPage == "main" && ui.CardsShown.Count == 0, "cards: leaving the page lets them go");
             ui.HideMenu();
             Check(!ui.MenuShown && !ui.PanelsHidden, "menu: hiding the start screen brings the panels back");
 

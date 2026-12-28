@@ -1527,6 +1527,17 @@ namespace CivSim.Viewer
             Debug.Log("[CivSim viewer] menu capture: start screen, menu shown " + UI.MenuShown + ", backdrop year " + World.Year + ", clock playing " + Clock.Playing);
             for (int i = 0; i < 10; i++) yield return null;
 
+            UI.ClickMenuButton("menuCardsButton");
+            for (int i = 0; i < 30; i++) yield return null;
+            for (int i = 0; i < UI.CardsShown.Count; i++) UI.CardsShown[i].Point(new Vector2(0.15f + 0.3f * i, 0.2f));
+            for (int i = 0; i < 90; i++) yield return null;
+            ScreenCapture.CaptureScreenshot(stem + "-cardpage.png");
+            for (int i = 0; i < 10; i++) yield return null;
+            UI.ScrollCards(9999);
+            for (int i = 0; i < 30; i++) yield return null;
+            ScreenCapture.CaptureScreenshot(stem + "-cardpage2.png");
+            for (int i = 0; i < 10; i++) yield return null;
+
             UI.ShowNewGame();
             int city = -1;
             for (int i = 0; i < UI.GameCardIds.Count; i++) if (UI.GameCardIds[i] == Scenarios.City) city = i;

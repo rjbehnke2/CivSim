@@ -33,6 +33,7 @@
           <ui:Button name="menuNewGameButton" text="New game" class="menu-button" />
           <ui:Button name="menuLoadButton" text="Load" class="menu-button" />
           <ui:Button name="menuHistoryButton" text="History" class="menu-button" />
+          <ui:Button name="menuCardsButton" text="Cards (trial)" class="menu-button" />
           <ui:Button name="menuGuideButton" text="How to play" class="menu-button" />
           <ui:Button name="menuSoundButton" text="Settings" class="menu-button" />
           <ui:Button name="menuQuitButton" text="Quit" class="menu-button" />
@@ -60,6 +61,14 @@
           <ui:ScrollView name="menuLoadList" mode="Vertical" horizontal-scroller-visibility="Hidden" class="load-list" />
           <ui:Button name="menuLoadBackButton" text="Back" class="menu-button" />
           <ui:Label name="menuLoadStatus" text="" class="menu-status" />
+        </ui:VisualElement>
+        <ui:VisualElement name="menuCards" class="menu-page hidden">
+          <ui:Label text="Cards" class="menu-heading" />
+          <ui:Label text="Six samples to try. Move over a card to tilt it and move the light; click it to turn it over." class="menu-note" />
+          <ui:ScrollView name="menuCardScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="card-scroll">
+            <ui:VisualElement name="menuCardRow" class="card-row" />
+          </ui:ScrollView>
+          <ui:Button name="menuCardsBackButton" text="Back" class="menu-button" />
         </ui:VisualElement>
         <ui:VisualElement name="menuHistory" class="menu-page hidden">
           <ui:Label text="History" class="menu-heading" />

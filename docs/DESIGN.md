@@ -1206,6 +1206,15 @@ The owner won One land less than a year before the realm was conquered by a larg
 - **A game counts once.** The same goal of the same game ended again, after a rewind or from an earlier save, replaces its entry. Games that ended before this was built are not added when loaded.
 - **Tests:** seven checks in the viewer check's menu pass (`ViewerCheck.RunMenuBatch`). `ViewerCheck.RunTradeFateBatch` checks the Trade views, the fate levers and the faith legend alone, in about a minute.
 
+### 6.44 Collectible cards (IDEAS 1): a trial of six looks
+
+Cards are to be collectible only: they do nothing in a game (owner, 2026-12-27). The fifteen looks are in `docs/mockups/cards.html`.
+
+- **The trial.** "Cards (trial)" on the start screen shows six sample cards, each with an effect of its own: Paper theatre (depth), Night print (glow), Fortune card (foil), Cracked ice (shards), Ember stone (heat) and Golden age poster (a turning beam). They lean with the pointer and turn over on a click. Nothing is earned or saved yet.
+- **How it is drawn.** `Runtime/CardView.cs` is a UI Toolkit element with a texture of its own, drawn by one shader (`Resources/Cards/Card.shader`), which does the perspective, the effect, the edge and the shadow. It redraws only while something moves.
+- **Not done.** The pictures in `Resources/Cards` are samples exported from the mock-up by `tools/card_art.py`, names and stories included. Real cards need their words set by the game and their pictures put together from parts.
+- **Tests:** two checks in the menu pass. `CardShots.Run` draws a sheet of the cards at several lights (it needs graphics).
+
 ### 6.19 M8: Technology (complete, first pass)
 
 - **What exists:**
